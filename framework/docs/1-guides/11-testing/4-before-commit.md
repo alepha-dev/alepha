@@ -2,16 +2,16 @@
 
 Every code change must pass linting, type checking, and tests before being committed.
 
-A project created by `alepha init` has a script for each check in its `package.json`: `lint`, `typecheck`, `test`, `build` and `verify` each run the `alepha` command of the same name. The toolchain (oxlint, oxfmt, TypeScript, Vitest) comes with `alepha`, so there is nothing else to install or configure. To keep it between CI runs, see [Where the tools live](/docs/cli-commands-toolchain#where-the-tools-live).
+A project created by `alepha init` has a script for each check in its `package.json`: `lint`, `typecheck`, `test`, `build` and `verify` each run the `alepha` command of the same name. The tools come with `alepha`, so there is nothing else to install or configure. This page names those of the default toolchain, `node`: oxlint, oxfmt, tsrs and Vitest. With `toolchain: "bun"` in `alepha.config.ts`, the same commands run `bun lint` and `bun fmt`, `bun lint --type-check` and `bun test`: see [Two toolchains](/docs/cli-commands-toolchain#two-toolchains). To keep the tools between CI runs, see [Where the tools live](/docs/cli-commands-toolchain#where-the-tools-live).
 
 ## Required Checks
 
 Run these three commands after every modification:
 
 ```bash
-npm run lint       # Lint with oxlint, then format with oxfmt (auto-fixes)
+npm run lint       # Lint, then format (auto-fixes)
 npm run typecheck  # TypeScript type checking, no emit
-npm run test       # Run Vitest test suite
+npm run test       # Run the test suite
 ```
 
 If any command fails, fix the issue before committing. Do not skip these steps.
@@ -50,15 +50,15 @@ In a repository of several apps, run it at the root: it checks each of them. See
 
 ### lint
 
-Uses [oxlint](https://oxc.rs/docs/guide/usage/linter.html) with `--fix`, then [oxfmt](https://oxc.rs/docs/guide/usage/formatter.html). Automatically formats code, sorts imports, and applies lint rules; correctness findings it cannot fix stop the run. No configuration needed.
+On toolchain `node`, uses [oxlint](https://oxc.rs/docs/guide/usage/linter.html) with `--fix`, then [oxfmt](https://oxc.rs/docs/guide/usage/formatter.html). Automatically formats code, sorts imports, and applies lint rules; correctness findings it cannot fix stop the run. No configuration needed.
 
 ### typecheck
 
-Runs [tsrs](https://github.com/oxc-project/tsrs), a TypeScript 7 checker that comes with `alepha` (`oxlint --type-aware --type-check`, with no lint rules), not `tsc`. Catches type errors without producing output files. Each file is checked under its nearest `tsconfig.json`.
+On toolchain `node`, runs [tsrs](https://github.com/oxc-project/tsrs), a TypeScript 7 checker that comes with `alepha` (`oxlint --type-aware --type-check`, with no lint rules), not `tsc`. Catches type errors without producing output files. Each file is checked under its nearest `tsconfig.json`.
 
 ### test
 
-Runs [Vitest](https://vitest.dev/). Specs live in `test/` or co-located as `*.spec.ts`; browser tests use the `*.browser.spec.ts(x)` extension with a jsdom project under `test` in `alepha.config.ts` (see [React Tests](/docs/guides-testing-react-tests)).
+Runs [Vitest](https://vitest.dev/) on toolchain `node`, `bun test` on toolchain `bun`. Specs live in `test/` or co-located as `*.spec.ts`; browser tests use the `*.browser.spec.ts(x)` extension with a jsdom project under `test` in `alepha.config.ts` (see [React Tests](/docs/guides-testing-react-tests)).
 
 ### build
 
@@ -72,7 +72,7 @@ For detailed output from any Alepha CLI command, pass `--verbose`:
 npx alepha build --verbose
 ```
 
-It raises the log level to `trace` (framework internals included), switches to the `pretty` format, and streams the output of each step (oxlint, the type checker, Vitest, Vite) live instead of capturing it. Failures keep their stack trace. It is opt-in: nothing turns it on for you, an agent session included. See [Logging](/docs/guides-core-logging) for the formats and levels.
+It raises the log level to `trace` (framework internals included), switches to the `pretty` format, and streams the output of each step (the linter, the type checker, the tests, Vite) live instead of capturing it. Failures keep their stack trace. It is opt-in: nothing turns it on for you, an agent session included. See [Logging](/docs/guides-core-logging) for the formats and levels.
 
 ## Follow a Run from Another Program
 
@@ -82,14 +82,14 @@ Set `ALEPHA_PROGRESS_FILE` to a file path and a run writes its progress there, o
 ALEPHA_PROGRESS_FILE=/tmp/verify.ndjson npx alepha verify
 ```
 
-| `kind`    | Written by      | Holds                                                                                                               |
-| --------- | --------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `steps`   | `alepha verify` | Every step with its `state` (`pending`, `running`, `passed`, `failed`) and its duration `ms`                        |
-| `output`  | `alepha verify` | The last lines the step at index `step` printed                                                                     |
-| `tests`   | Vitest          | `passed`, `failed` and `skipped` tests, `filesDone` out of `files`, and the `shard` when the run is one slice of it |
-| `failure` | Vitest          | A failing test: `name`, `file`, `line` and `message`, as soon as it fails                                           |
+| `kind`    | Written by                           | Holds                                                                                                               |
+| --------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `steps`   | `alepha verify`                      | Every step with its `state` (`pending`, `running`, `passed`, `failed`) and its duration `ms`                        |
+| `output`  | `alepha verify`                      | The last lines the step at index `step` printed                                                                     |
+| `tests`   | `alepha test` (Vitest or `bun test`) | `passed`, `failed` and `skipped` tests, `filesDone` out of `files`, and the `shard` when the run is one slice of it |
+| `failure` | `alepha test` (Vitest or `bun test`) | A failing test: `name`, `file`, `line` and `message`, as soon as it fails                                           |
 
-Each line carries the `run` it belongs to. A Vitest run started by a step also carries `parent`, `<run>:<step index>`. A `steps` or `tests` line replaces the previous one of the same run. Without the variable nothing is written, and a file that cannot be written never fails the run.
+Each line carries the `run` it belongs to. A test run started by a step also carries `parent`, `<run>:<step index>`. A `steps` or `tests` line replaces the previous one of the same run. On `bun test`, the `failure` line of a test that timed out, or of a file that did not load, comes when its pass ends. Without the variable nothing is written, and a file that cannot be written never fails the run.
 
 `alepha test` reports by itself. When you run `vitest` directly, add the plugin to your config, in every entry of `projects` if you have several:
 
