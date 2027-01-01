@@ -18,7 +18,7 @@
     "clean": "yarn alepha clean",
     "lint": "alepha lint",
     "typecheck": "alepha typecheck",
-    "test": "yarn vitest run",
+    "test": "alepha test",
     "check:deps": "yarn workspaces foreach -Wpt exec depcheck .",
     "check:conventions": "node scripts/check-conventions.ts && alepha check",
     "check:i18n": "yarn workspaces foreach -Wpt run check:i18n",

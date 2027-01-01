@@ -24,7 +24,7 @@ services:
   #
   # It is a real S3 server, so every request must be signed with the root key
   # below (the specs create their bucket through `ensureTestBucket`), and
-  # VGW_REGION must match S3_REGION in scripts/vitest.projects.ts. The CI
+  # VGW_REGION must match S3_REGION in scripts/test-command.ts. The CI
   # workflows declare the same service; keep the three in step.
   #
   # RAM-backed and hard-capped: leftover objects cost bounded memory, never

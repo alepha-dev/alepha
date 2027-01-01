@@ -35,4 +35,4 @@ The write order is fixed: **the package's own table is written first**, then its
 
 ## Layout and tests
 
-Same barrels as its siblings: `./api` (`LorePlanRequirementsApi`), `./mcp` (`LorePlanRequirementsMcp`), `./web` (`LorePlanRequirementsWeb`), `./schemas` and `./testing`, registered by `apps/lore`'s entries after core, plan, remember and ship, and booted by `bootLore()`. Its vitest projects are spread by the root `vitest.config.ts`. `test/` holds the specs whose subject is this package; a spec that needs the whole app is a scenario in `apps/lore/test`.
+Same barrels as its siblings: `./api` (`LorePlanRequirementsApi`), `./mcp` (`LorePlanRequirementsMcp`), `./web` (`LorePlanRequirementsWeb`), `./schemas` and `./testing`, registered by `apps/lore`'s entries after core, plan, remember and ship, and booted by `bootLore()`. `test/` holds the specs whose subject is this package; a spec that needs the whole app is a scenario in `apps/lore/test`.

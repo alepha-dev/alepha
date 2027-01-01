@@ -66,7 +66,6 @@ yarn start             # Prod-like (build + bun dist) on http://localhost:3000
 yarn build             # Production build
 yarn typecheck         # alepha typecheck
 yarn lint              # alepha lint
-yarn test              # alepha test
 yarn db:generate       # Generate new migration from entity changes
 yarn v                 # From the repo root: lint, typecheck, audits, unit tests, build, both e2e suites (apps/e2e)
 yarn v --fast          # The inner loop: stops after the unit tests. CI stays the gate
@@ -322,13 +321,9 @@ UPDATE alepha_sequences SET name = 'feedbackShortId' WHERE name = 'petitionShort
 
 ## Tests
 
-### Two vitest runners, one file list (2026-08-06 / 2026-08-09)
+**Verify with `yarn test` from `lore/`**: that is what CI runs. A workspace has no test command of its own; `yarn test apps/lore` runs this one.
 
-**Verify with `yarn test` from the repo root**: that is what CI runs. It and `yarn w lore test` collect the same files with the same settings, because the root `vitest.config.ts` spreads each workspace's `projects` and every workspace config names only itself, a `jsdom` flag and its `env` through `workspaceProjects` (`framework/scripts/vitest.projects.ts`). A runner setting goes there, never in a caller.
-
-Before that, the two runners diverged twice, once in each direction: a path alias present only in the app config (a spec green in the workspace, dead at import time from the root), and Node ≥ 25's native `localStorage` shadowing jsdom's, disabled only at the root (`useFolioPanes.browser.spec.tsx` red in the workspace while CI stayed green). Both are the shape of the `ADD COLUMN … NOT NULL` trap above, a check that could not have gone red. Guarding the spec instead (`window.localStorage?.clear()`) was rejected: it would pass while running in the wrong environment.
-
-Notable specs in `apps/lore/test` (Vitest, in-memory SQLite). A spec whose subject is one package is listed in that package's `AGENTS.md`:
+Notable specs in `apps/lore/test` (in-memory SQLite). A spec whose subject is one package is listed in that package's `AGENTS.md`:
 
 - `mcp-security.spec.ts` — MCP auth, API keys, user isolation
 - `capability-gate.spec.ts` / `route-capability-guards.spec.ts` - the capability model across packages: the gate and the route guards

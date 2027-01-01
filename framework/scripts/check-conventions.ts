@@ -37,7 +37,6 @@ import {
   checkSurfaceTokens,
 } from "./conventions/check-react-conventions.ts";
 import { checkSubpathExports } from "./conventions/check-subpath-exports.ts";
-import { checkVitestProjects } from "./conventions/check-vitest-projects.ts";
 import {
   type ExportsEntry,
   loadWorktreeWorkspaces,
@@ -450,50 +449,6 @@ if (bareRouterViolations.length > 0) {
       "A bare useRouter() is typed against the router of whichever app compiles\n" +
       "this package. Write useRouter<any>() in code meant for any app, or name\n" +
       "the package's own router class.\n",
-  );
-  process.exit(1);
-}
-
-/*
- * 6. A workspace holding spec files owns a Vitest config, and the root config
- *    knows about it.
- *
- * Until Vitest 5, Vitest walked up from its cwd until it found a config.
- * Before per-workspace configs existed that walk always ended at the
- * repository root, whose `test.root` was the repository, so
- * `yarn w @alepha/protobuf test` ran all 892 specs in the monorepo and
- * `yarn w alepha test` ran 328 files that are not in `packages/alepha`. Every
- * one of those commands reported success, so nobody had a reason to look.
- * Vitest 5 no longer walks up, which only makes the miss quieter: a workspace
- * without its own config now runs its specs on bare defaults, with no service
- * env, no Paris timezone, no tsconfig aliases and no jsdom project.
- *
- * The failure this guards is the same shape in the other direction: a
- * workspace whose config exists but is missing from the root's import list
- * contributes nothing to `yarn test`, and a suite that silently shrinks looks
- * exactly like a suite that passes.
- *
- * `apps/e2e-cli` is the one exemption. It packs a tarball and scaffolds a real
- * project, and the root run has always excluded it; it owns a config and runs
- * from `yarn e2e-cli`.
- */
-const VITEST_ROOT_EXEMPT = {
-  "apps/e2e-cli":
-    "packs a tarball; runs from `yarn e2e-cli`, never `yarn test`",
-};
-
-const vitestViolations = checkVitestProjects(workspaces, {
-  exempt: VITEST_ROOT_EXEMPT,
-});
-
-if (vitestViolations.length > 0) {
-  console.error(
-    `\n${vitestViolations.length} vitest project violation(s):\n\n` +
-      `${vitestViolations.join("\n")}\n\n` +
-      "Every workspace with spec files owns a vitest.config.ts built from\n" +
-      "`workspaceProjects`, and the root vitest.config.ts imports it. That is\n" +
-      "what makes `yarn w <workspace> test` mean what it says and keeps\n" +
-      "`yarn test` the union of every workspace.\n",
   );
   process.exit(1);
 }

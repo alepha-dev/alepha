@@ -10,7 +10,6 @@
     "dev": "alepha dev",
     "lint": "alepha lint",
     "typecheck": "alepha typecheck",
-    "test": "alepha test",
     "build": "alepha build",
     "check:i18n": "alepha i18n check",
     "check:migrations": "alepha db migrations check",

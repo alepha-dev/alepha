@@ -14,7 +14,7 @@ import { MqttClientContract } from "./MqttClientContract.ts";
  * (11883) and from the `framework-mqtt-broker` job of `verify.yml` in CI, same port.
  *
  * Not in the root run: `*.broker.spec.ts` is excluded by
- * `scripts/vitest.projects.ts` and collected only by
+ * `scripts/test-command.ts` and collected only by
  * `vitest.broker.config.ts`, run by `yarn test:broker`. No broker, red: it
  * never skips.
  */

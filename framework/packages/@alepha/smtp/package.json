@@ -49,7 +49,6 @@
   "scripts": {
     "lint": "alepha lint && yarn build:check",
     "typecheck": "alepha typecheck",
-    "test": "alepha test",
     "build": "node ../../../scripts/build-package.ts",
     "build:check": "node ../../../scripts/build-package.ts --check"
   },

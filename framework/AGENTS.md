@@ -34,7 +34,7 @@ Lore lands the branches of landing quests only, so every change, however small, 
 
 ### Verifying
 
-- `yarn v` (`yarn alepha verify`) is the **inner loop, not the gate**: install, `yarn gen` (the docs generators), `yarn lint`, then typecheck and the four `check:*` audits in parallel, then `test`, `test:bun` and `test:broker` (the MQTT contract on Mosquitto). About 3 minutes. **It cannot catch a build failure, an SSR regression, or anything an e2e covers.**
+- `yarn v` (`yarn alepha verify`) is the **inner loop, not the gate**: install, `yarn gen` (the docs generators), `yarn lint`, then typecheck and the four `check:*` audits in parallel, then `test` and `test:broker` (the MQTT contract on Mosquitto). About 3 minutes. **It cannot catch a build failure, an SSR regression, or anything an e2e covers.**
   - Needs Docker running (postgres, redis, versitygw, mosquitto).
   - ⚠️ **It rewrites the generated docs, and fails until you stage them.** `yarn gen` regenerates `docs/2-reference`, `docs/3-packages` and every public package's `README.md` from the JSDoc, and `check:docs` refuses any that differs from the index. A JSDoc change is a two-part commit: review the pages, stage them, run again.
   - One run per machine across every worktree: a second `yarn v` queues, since both test lanes drive the one postgres on 15432. `ALEPHA_NO_EXCLUSIVE=1` bypasses the queue.
@@ -116,19 +116,20 @@ One piece of work is one quest, never a quest per commit. **Before raising a bac
 
 ## Testing
 
-Vitest with globals. Specs live in `__tests__/` or co-located as `*.spec.ts`. `*.browser.spec.ts(x)` runs under jsdom, everything else under node.
+Specs live in `__tests__/` or co-located as `*.spec.ts`, import `describe`, `it` and the rest from `"vitest"`, and run on **Bun** (#E278): `bun test` runs them as they are. **The file's name says what runs it**, and `yarn test` runs all of it:
 
-- All: `yarn test`. One workspace: `yarn w alepha test`. One project from the root: `yarn alepha test --project alepha` (comma-separated, globs). Filtered: `yarn w alepha vitest run <pattern>`. Coverage: `yarn vitest run --coverage`.
+| name                                | runs on                                                              |
+| ----------------------------------- | -------------------------------------------------------------------- |
+| `*.spec.ts(x)`, `*.bun.spec.ts`     | Bun, one process a file. The `.bun` ones are about Bun itself        |
+| `*.browser.spec.ts(x)`              | Bun, in jsdom, with the `browser` entries of the packages            |
+| `*.node.spec.ts`                    | Vitest on Node.js: a provider, a socket or a process of Node.js only |
+| `*.workerd.spec.ts`                 | Bun, which starts a real `workerd`                                   |
+| `*.broker.spec.ts`, `*.e2e.spec.ts` | their own commands: `yarn test:broker`, `yarn e2e-cli`               |
 
-### One Vitest project per workspace
-
-Every workspace holding specs owns a `vitest.config.ts` calling `workspaceProjects` from `scripts/vitest.projects.ts`; the root config imports and spreads them, so `yarn test` is the union and `yarn w <workspace> test` exactly one. Lore's and docs' workspaces call it too. The helper holds the shared settings (service env, which `env` replaces, Paris timezone, a timeout `TEST_TIMEOUT` overrides for a whole run, `globals`, jsdom via `jsdomProject` from `alepha/testing/vitest`) and turns the workspace's tsconfig `paths` into aliases, skipping a path prefixed by the workspace's own package name. Enforced by `check:conventions`:
-
-- A workspace with spec files owns a `vitest.config.ts`, and the root config imports it.
-- `jsdom: true` is passed if and only if the workspace has `*.browser.spec.*` files. It yields two projects, `<name>` and `<name>:jsdom`, selected together with `--project '<name>*'`.
-- `apps/e2e-cli` is the single exemption: own config, out of the root run, driven by `yarn e2e-cli`.
-
-⚠️ Project entries stay FLAT. A project config declaring `projects` of its own is silently collapsed into one project under the parent's settings.
+- All: `yarn test`. Part of it: `yarn test packages/alepha/src/orm`, any piece of a path, several at once. One test by name: `BUN_TEST_ARGS="-t 'the name'" yarn test <file>`. Coverage: `yarn test --coverage` (lines and functions).
+- A workspace has no `test` script and no test config: `test` of `alepha.config.ts`, from `scripts/test-command.ts`, holds the settings of the framework, Lore and docs (services, Paris timezone, timeout), and `vitest.config.ts` is for the `*.node.spec` files alone. Never run `vitest` or `bun test` by hand: without those settings a green run means nothing.
+- A spec reaches the runtime's own provider by its abstract name (`ServerProvider`, `DatabaseProvider`), never `NodeHttpServerProvider`. Node.js keeps the specs dedicated to it: write a `*.node.spec.ts` only for code that runs on Node.js alone.
+- The Bun is the one the CLI pins (`packages/alepha/assets/tools-bun.json`): the machine's when it is that version, else a copy the command installs.
 
 ### Ports
 

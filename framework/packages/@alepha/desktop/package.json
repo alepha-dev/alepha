@@ -82,7 +82,6 @@
   "scripts": {
     "build": "tsdown && node ../../../scripts/check-dts.ts",
     "lint": "alepha lint",
-    "test": "alepha test",
     "typecheck": "alepha typecheck"
   },
   "dependencies": {

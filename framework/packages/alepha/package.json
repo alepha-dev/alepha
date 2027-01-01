@@ -1091,7 +1091,6 @@
   "scripts": {
     "lint": "alepha lint && yarn build:check",
     "typecheck": "alepha typecheck",
-    "test": "vitest run",
     "build": "node ../../scripts/build-package.ts",
     "build:check": "yarn build --check"
   },

@@ -10,7 +10,6 @@
     "dev": "alepha dev",
     "e2e": "playwright test",
     "serve:workerd": "node scripts/serve-workerd.ts",
-    "test": "alepha test",
     "typecheck": "alepha typecheck"
   },
   "dependencies": {

@@ -8,7 +8,6 @@
     "dev:android": "alepha capacitor dev android",
     "dev:ios": "alepha capacitor dev ios",
     "ios": "alepha capacitor sync && cap run ios",
-    "test": "alepha test",
     "typecheck": "alepha typecheck"
   },
   "dependencies": {

@@ -15,8 +15,7 @@
   },
   "scripts": {
     "lint": "alepha lint",
-    "typecheck": "alepha typecheck",
-    "test": "alepha test"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "@alepha/lore": "workspace:*",

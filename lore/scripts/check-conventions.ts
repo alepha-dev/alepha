@@ -3,10 +3,9 @@
  * Guards the conventions that had quietly drifted, so they stop drifting.
  *
  * Shared monorepo checks (workspaces, subpath `@module` exports, CI workflow
- * concurrency/setup, one Vitest project per workspace) live in
- * `../framework/scripts/conventions/`. Lore-specific checks stay here: the
- * project-atom writer, the `@lore` package dependency graph, and retired
- * words/pillars.
+ * concurrency/setup) live in `../framework/scripts/conventions/`. Lore-specific
+ * checks stay here: the project-atom writer, the `@lore` package dependency
+ * graph, and retired words/pillars.
  *
  * Shipped `alepha check` rules (`no-date-now`, `no-bare-error`,
  * `no-error-class`, `no-zod-import`, `no-vi-mock`, `describe-it`,
@@ -30,7 +29,6 @@ import {
   checkSurfaceTokens,
 } from "../../framework/scripts/conventions/check-react-conventions.ts";
 import { checkSubpathExports } from "../../framework/scripts/conventions/check-subpath-exports.ts";
-import { checkVitestProjects } from "../../framework/scripts/conventions/check-vitest-projects.ts";
 import {
   loadWorktreeWorkspaces,
   type Manifest,
@@ -84,19 +82,6 @@ if (setupViolations.length > 0) {
       "and AFTER `setup-node` — otherwise `yarn` resolves through a shim the\n" +
       "runner image happened to leave on PATH, and the day that stops being\n" +
       "true every job fails at once.\n",
-  );
-  process.exit(1);
-}
-
-const vitestViolations = checkVitestProjects(workspaces);
-if (vitestViolations.length > 0) {
-  console.error(
-    `\n${vitestViolations.length} vitest project violation(s):\n\n` +
-      `${vitestViolations.join("\n")}\n\n` +
-      "Every workspace with spec files owns a vitest.config.ts built from\n" +
-      "`workspaceProjects`, and the root vitest.config.ts imports it. That is\n" +
-      "what makes `yarn w <workspace> test` mean what it says and keeps\n" +
-      "`yarn test` the union of every workspace.\n",
   );
   process.exit(1);
 }

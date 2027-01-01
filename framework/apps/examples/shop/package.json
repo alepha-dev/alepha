@@ -9,7 +9,6 @@
     "dev": "alepha dev",
     "e2e": "alepha e2e",
     "start": "yarn build && LOG_LEVEL=info LOG_FORMAT=pretty node dist",
-    "test": "alepha test",
     "typecheck": "alepha typecheck"
   },
   "dependencies": {

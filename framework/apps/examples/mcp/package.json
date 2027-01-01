@@ -6,7 +6,6 @@
     "dev": "alepha dev",
     "build": "alepha build --runtime node,workerd",
     "start": "yarn build && node dist",
-    "test": "alepha test",
     "typecheck": "alepha typecheck"
   },
   "dependencies": {

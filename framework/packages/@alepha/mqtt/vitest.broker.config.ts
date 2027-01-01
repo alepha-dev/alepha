@@ -6,9 +6,8 @@ import { defineConfig } from "vitest/config";
 /**
  * The real broker's half of the MQTT contract suite, and nothing else.
  *
- * `**\/*.broker.spec.{ts,tsx}` is excluded from every workspace project in
- * `scripts/vitest.projects.ts`, as `*.bun.spec` is, so the six `test` shards
- * never collect it; this config is the only one that does, run by the root
+ * `**\/*.broker.spec.{ts,tsx}` is excluded in `scripts/test-command.ts`, so
+ * `yarn test` never collects it; this config is the only one that does, run by the root
  * `yarn test:broker` (in `yarn v`, and the `framework-mqtt-broker` job of
  * `verify.yml`). It needs Mosquitto on 11883 (`docker compose up -d`).
  *

@@ -3,6 +3,10 @@ import { defineConfig } from "alepha/cli/config";
 import { infra } from "alepha/cli/infra";
 
 import { repoFmt, repoLint } from "../framework/scripts/lint.config.ts";
+import {
+  RepoTestCommand,
+  repoTest,
+} from "../framework/scripts/test-command.ts";
 import { CheckDocsCommand } from "./scripts/check-docs.ts";
 import { DocsCommand } from "./scripts/gen-docs.ts";
 import { LlmsCommand } from "./scripts/gen-llms.ts";
@@ -75,11 +79,13 @@ export default defineConfig({
       },
     },
   },
+  test: repoTest({ DATABASE_URL: ":memory:" }),
   plugins: [
     DocsCommand,
     TreeCommand,
     LlmsCommand,
     CheckDocsCommand,
+    RepoTestCommand,
     infra({
       // Deployed by Lore (#Q2701): `lore()` names the copy `docs/production`
       // in Lore project `alepha`, and Lore derives the Worker name

@@ -23,9 +23,8 @@ export * from "./progress.ts";
  *
  * The project says `extends: true`, so it inherits the declaring config's own
  * `test` block (timeouts, env, globals) the way a sibling node project does.
- * A caller that stamps its settings into every entry instead, as this
- * repository's `vitest.projects.ts` does, spreads the result and overrides
- * `extends` itself.
+ * A caller that stamps its settings into every entry instead spreads the result
+ * and overrides `extends` itself.
  *
  * @param include the browser spec patterns, relative to the project root.
  *

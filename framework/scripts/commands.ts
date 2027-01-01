@@ -59,7 +59,7 @@ export class AlephaCommands {
   });
 
   /**
-   * The services `vitest.config.ts` points at, exactly the set `compose.yml`
+   * The services the specs reach, exactly the set `compose.yml`
    * provides. When they are down, the suite fails with hundreds of opaque
    * PostgresError/S3NetworkError lines that name no cause, so `verify` probes
    * first and says the one thing worth saying.
@@ -110,9 +110,8 @@ export class AlephaCommands {
     // The key is derived from the package name and never from the cwd, so
     // every worktree of this repository shares the single slot. That is the
     // point: what two checkouts contend for is not the machine's RAM but the
-    // four services `vitest.config.ts` points every one of them at, on fixed
-    // ports 15432, 16379 and 19090. `test` and `test:bun` both drive that one
-    // postgres, so two concurrent lanes are two suites interleaving in the
+    // services the specs of every one of them reach, on fixed ports 15432,
+    // 16379 and 19090, one postgres among them, so two concurrent lanes are two suites interleaving in the
     // same database, which is the shape of a flake that never reproduces the
     // same way twice.
     //
@@ -196,12 +195,8 @@ export class AlephaCommands {
         ]);
         await this.assertServicesUp();
 
-        // Sequential, not a parallel group: `test:bun` drives the same postgres
-        // on 15432 as `test` does, so running them together is one process
-        // interleaving with itself, and a good suspect for a flake that never
-        // reproduces the same way twice.
+        // Every spec on Bun, then those about Node.js on Vitest (#E278).
         await run(`yarn test`);
-        await run(`yarn test:bun`);
         // The MQTT contract suite on Mosquitto (#E88). Last and on its own: it
         // is the one step that needs the broker, and a red one here reads as
         // "the MQTT contract failed", not as a random unit test.

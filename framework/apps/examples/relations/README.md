@@ -4,7 +4,7 @@ Proof of concept for `$relations` — declared relations with a fully inferred
 `include`, built alongside Drizzle v1.
 
 ```bash
-yarn vitest run apps/examples/relations    # 9 spec files
+yarn test apps/examples/relations            # 9 spec files
 cd apps/examples/relations && yarn typecheck # proves the type assertions
 ```
 

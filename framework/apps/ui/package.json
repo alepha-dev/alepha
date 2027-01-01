@@ -10,7 +10,6 @@
     "e2e:ui": "playwright test --ui",
     "lint": "alepha lint",
     "start": "node dist",
-    "test": "alepha test",
     "typecheck": "alepha typecheck"
   },
   "dependencies": {

@@ -23,14 +23,14 @@ yarn v
 ```
 
 `yarn v` runs: install → lint → (typecheck, check:deps, check:conventions,
-check:docs, check:migrations) in parallel → test → test:bun → test:broker.
+check:docs, check:migrations) in parallel → test → test:broker.
 About three minutes, most of it the unit suite. It needs
 [Docker](https://www.docker.com/) running, for the Postgres, Redis, S3 and
 Mosquitto containers the integration tests use.
 
 **It is the inner loop, not the gate.** It does not build, and it runs no e2e.
 What proves a change is **pushing the branch**: every branch triggers the full
-CI graph (`checks`, `test` x6, `e2e-apps`, `e2e-cli`), which runs in parallel
+CI graph (`checks`, `test`, `e2e-apps`, `e2e-cli`), which runs in parallel
 on GitHub's runners in about five minutes. Push early, keep working, read the
 result when it lands.
 
@@ -67,7 +67,7 @@ For package-specific work:
 
 ```bash
 yarn w alepha typecheck
-yarn w alepha test
+yarn test packages/alepha
 ```
 
 ### Dependency ranges

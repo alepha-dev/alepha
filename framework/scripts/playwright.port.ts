@@ -48,8 +48,7 @@ export type E2eApp = keyof typeof E2E_SLOTS;
 /**
  * The e2e port for one suite, shared by every Playwright config in the repo.
  *
- * Same reasoning as `vitest.projects.ts`: a setting that must hold across five
- * configs lives in one place, and a caller contributes nothing but its own
+ * A setting that must hold across five configs lives in one place, and a caller contributes nothing but its own
  * name.
  *
  * **An e2e port is never a dev port.** Until this was rewritten the two were

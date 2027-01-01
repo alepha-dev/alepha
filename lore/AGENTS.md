@@ -70,7 +70,7 @@ Every push to `lore/land` (the landing job's stack) and every outside contributo
 
 - `yarn v` (`yarn alepha verify`) runs what CI runs, the Docker image aside: install, lint, then typecheck and the audits (`check:deps`, `check:conventions`, `check:i18n`, `check:migrations`), `yarn test`, `yarn build`, `yarn e2e` and `yarn e2e-cli`. The installed Bay's suite is apart (`yarn e2e-machine`): it needs Linux, Docker and a network. No service is needed: every spec runs on SQLite.
 - `yarn v --fast` is the **inner loop**: it stops after `yarn test`, so it cannot catch a build failure, an SSR regression or anything an e2e covers.
-- `yarn w lore test` / `yarn w @alepha/lore test` for one workspace, `yarn w lore vitest run <pattern>` for one file.
+- `yarn test apps/lore` or `yarn test packages/@lore/plan` for one workspace, `yarn test folio-file` for one file: any piece of a path, from `lore/`.
 - The end-to-end suites live in `apps/e2e` (#Q2628, read `apps/e2e/AGENTS.md`): `web/` is the Playwright suite (`yarn e2e`, or `yarn w e2e web <spec>` for one file) and `cli/` the CLI suite (`yarn e2e-cli`) plus the installed Bay one (`yarn e2e-machine`). Both drive built artefacts and import no `apps/lore/src`: `yarn e2e` needs `yarn w lore build` first (each worker starts `apps/lore/dist`), and `yarn e2e-cli` needs `yarn build`.
 
 ### Releasing
@@ -133,7 +133,7 @@ Lore's user documentation is `docs/`, published at `alepha.dev/lore/docs/<slug>`
 
 ## Testing
 
-Vitest with globals. Specs live in `__tests__/` or `test/`, or co-located as `*.spec.ts`. `*.browser.spec.ts(x)` runs under jsdom, everything else under node. Every workspace with specs owns a `vitest.config.ts` calling `workspaceProjects` from `framework/scripts/vitest.projects.ts` with `env: { DATABASE_URL: ":memory:" }` (Lore's specs reach no test service), and the root `vitest.config.ts` spreads them.
+Specs import from `"vitest"` and run on Bun, `*.browser.spec.ts(x)` in jsdom (see "Testing" in `framework/AGENTS.md`). They live in `__tests__/` or `test/`, or co-located as `*.spec.ts`. The settings are `test` of `alepha.config.ts`, with `DATABASE_URL: ":memory:"`: Lore's specs reach no test service.
 
 E2E ports come from `e2ePort` / `e2eWorkerPort` in `framework/scripts/playwright.port.ts` (the 4300-4999 band, derived from the checkout path, bind-tested). Lore's dev server is on 3303.
 
