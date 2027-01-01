@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, type State } from "alepha";
 import { CliProvider } from "alepha/command";
 import {
   FileSystemProvider,
@@ -270,6 +270,7 @@ describe("VerifyCommand", () => {
       options: {
         config?: Parameters<typeof defineConfig>[0];
         apps?: Record<string, WorkspaceAppConfig>;
+        vendorDir?: string;
       } = {},
     ) => {
       // The files are in memory, so a config cannot be imported.
@@ -286,6 +287,15 @@ describe("VerifyCommand", () => {
         .with({ provide: WorkspaceApps, use: TestWorkspaceApps });
       if (options.config) {
         defineConfig(options.config)(alepha);
+      }
+      if (options.vendorDir) {
+        // What `vendor({ dir })` sets, by its atom's key as verify reads it.
+        alepha.store.set(
+          "alepha.cli.vendor.options" as keyof State,
+          {
+            dir: options.vendorDir,
+          } as never,
+        );
       }
       const fs = alepha.inject(MemoryFileSystemProvider);
       for (const [path, content] of Object.entries(files)) {
@@ -351,6 +361,36 @@ describe("VerifyCommand", () => {
       expect(commands.filter((it) => it.includes("packages/"))).toEqual([
         "packages/shared > alepha typecheck",
       ]);
+    });
+
+    it("runs no step in a vendored package", async () => {
+      const vendored = {
+        ...seed,
+        "/repo/package.json":
+          '{ "workspaces": ["apps/*", ".vendor/alepha", ".vendor/@alepha/*"] }',
+        "/repo/.vendor/alepha/package.json": "{}",
+        "/repo/.vendor/alepha/tsconfig.json": "{}",
+        "/repo/.vendor/alepha/src/sum.spec.ts": "",
+        "/repo/.vendor/@alepha/ui/package.json": "{}",
+        "/repo/.vendor/@alepha/ui/tsconfig.json": "{}",
+      };
+      const commands = await runAt(vendored);
+      expect(commands.filter((it) => it.includes(".vendor"))).toEqual([]);
+      expect(commands).not.toContain("alepha test");
+
+      const elsewhere = await runAt(
+        {
+          ...vendored,
+          "/repo/package.json":
+            '{ "workspaces": ["apps/*", "third_party/alepha"] }',
+          "/repo/third_party/alepha/package.json": "{}",
+          "/repo/third_party/alepha/tsconfig.json": "{}",
+          "/repo/third_party/alepha/src/sum.spec.ts": "",
+        },
+        { vendorDir: "./third_party/" },
+      );
+      expect(elsewhere.filter((it) => it.includes("third_party"))).toEqual([]);
+      expect(elsewhere).toContain("apps/api > alepha typecheck");
     });
 
     it("builds no Expo app", async () => {

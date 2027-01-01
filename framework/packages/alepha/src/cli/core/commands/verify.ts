@@ -1,4 +1,4 @@
-import { $inject, Alepha } from "alepha";
+import { $inject, Alepha, type State } from "alepha";
 import { $command, Runner } from "alepha/command";
 import { FileSystemProvider } from "alepha/system";
 
@@ -208,7 +208,7 @@ export class VerifyCommand {
     apps: WorkspaceApp[],
   ): Promise<WorkspaceApp[]> {
     const packages: WorkspaceApp[] = [];
-    for (const name of await this.workspace.workspaces(root)) {
+    for (const name of await this.ownWorkspaces(root)) {
       const folder = this.fs.join(root, name);
       if (
         !apps.some((app) => app.name === name) &&
@@ -218,6 +218,27 @@ export class VerifyCommand {
       }
     }
     return packages;
+  }
+
+  /**
+   * The workspaces of `root`, less the vendored packages (`.vendor/alepha`,
+   * `.vendor/@alepha/*`): they carry their own monorepo's configs, which only
+   * resolve upstream, and are checked where they are developed.
+   *
+   * The `vendor()` options are read by their atom's key, as `alepha typecheck`
+   * does: `alepha/cli/vendor` imports `alepha/cli`. The default folder is left
+   * out even when the root does not mount `vendor()`.
+   */
+  protected async ownWorkspaces(root: string): Promise<string[]> {
+    const vendor = this.alepha.store.get(
+      "alepha.cli.vendor.options" as keyof State,
+    ) as { dir?: string } | undefined;
+    const dir = (vendor?.dir ?? ".vendor")
+      .replace(/^\.\//, "")
+      .replace(/\/+$/, "");
+    return (await this.workspace.workspaces(root)).filter(
+      (name) => name !== dir && !name.startsWith(`${dir}/`),
+    );
   }
 
   protected lintSteps(cfg: VerifyOptions): VerifyStep[] {
@@ -262,9 +283,7 @@ export class VerifyCommand {
     }
     const roots = [
       root,
-      ...(await this.workspace.workspaces(root)).map((it) =>
-        this.fs.join(root, it),
-      ),
+      ...(await this.ownWorkspaces(root)).map((it) => this.fs.join(root, it)),
     ];
     for (const it of roots) {
       if (await this.hasTests(it)) {
