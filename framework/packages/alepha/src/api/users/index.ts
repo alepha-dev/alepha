@@ -1,6 +1,7 @@
 import { $module } from "alepha";
 import { AlephaCacheDatabase } from "alepha/cache/database";
 import { AlephaServerAuth } from "alepha/server/auth";
+import { AlephaServerEtag } from "alepha/server/etag";
 
 import { SessionAudits } from "./audits/SessionAudits.ts";
 import { UserAudits } from "./audits/UserAudits.ts";
@@ -18,6 +19,7 @@ import { MyPasswordController } from "./controllers/MyPasswordController.ts";
 import { MyProfileController } from "./controllers/MyProfileController.ts";
 import { MySessionController } from "./controllers/MySessionController.ts";
 import { RealmController } from "./controllers/RealmController.ts";
+import { TestAccountController } from "./controllers/TestAccountController.ts";
 import { UserController } from "./controllers/UserController.ts";
 import { UserJobs } from "./jobs/UserJobs.ts";
 import { UserNotifications } from "./notifications/UserNotifications.ts";
@@ -32,6 +34,8 @@ import { PasskeyService } from "./services/PasskeyService.ts";
 import { RegistrationService } from "./services/RegistrationService.ts";
 import { SessionCrudService } from "./services/SessionCrudService.ts";
 import { SessionService } from "./services/SessionService.ts";
+import { TestAccountService } from "./services/TestAccountService.ts";
+import { TestAccountTicketCodec } from "./services/TestAccountTicketCodec.ts";
 import { TotpService } from "./services/TotpService.ts";
 import { UsernameSlugger } from "./services/UsernameSlugger.ts";
 import { UserProfileMapper } from "./services/UserProfileMapper.ts";
@@ -57,6 +61,7 @@ export * from "./controllers/MyPasswordController.ts";
 export * from "./controllers/MyProfileController.ts";
 export * from "./controllers/MySessionController.ts";
 export * from "./controllers/RealmController.ts";
+export * from "./controllers/TestAccountController.ts";
 export * from "./controllers/UserController.ts";
 export * from "./errors/PasskeyError.ts";
 export * from "./entities/identities.ts";
@@ -92,6 +97,8 @@ export * from "./schemas/revocableIdentityDataSchema.ts";
 export * from "./schemas/sessionQuerySchema.ts";
 export * from "./schemas/sessionResourceSchema.ts";
 export * from "./schemas/signInMethodSchema.ts";
+export * from "./schemas/testAccountSchema.ts";
+export * from "./schemas/testAccountTicketSchema.ts";
 export * from "./schemas/updateMyProfileBodySchema.ts";
 export * from "./schemas/updateUserSchema.ts";
 export * from "./schemas/userQuerySchema.ts";
@@ -110,6 +117,8 @@ export * from "./services/SessionCrudService.ts";
 export * from "./services/SessionService.ts";
 export * from "./services/UsernameSlugger.ts";
 export * from "./services/UserProfileMapper.ts";
+export * from "./services/TestAccountService.ts";
+export * from "./services/TestAccountTicketCodec.ts";
 export * from "./services/TotpService.ts";
 export * from "./services/UserService.ts";
 export * from "./storage/UserStorage.ts";
@@ -148,9 +157,11 @@ export const AlephaApiUsers = $module({
    * `RealmController` injects its `ServerAuthProvider`, and that controller
    * is pure, so created on its first request. Left to that injection the
    * module would arrive after start, its provider missing the `configure`
-   * hook it holds (#Q3485).
+   * hook it holds (#Q3485). `AlephaServerEtag` too: only the `$etag` of that
+   * same controller asks for it, and the realm config answered 500 in an app
+   * that nothing else brought it to.
    */
-  imports: [AlephaCacheDatabase, AlephaServerAuth],
+  imports: [AlephaCacheDatabase, AlephaServerAuth, AlephaServerEtag],
   services: [
     RealmProvider,
     SessionService,
@@ -193,6 +204,10 @@ export const AlephaApiUsers = $module({
     // admin endpoints for them either.
     AdminAvatarController,
     AvatarPermissions,
+    // Registered by `$realm({ features: { testAccounts: true } })` only.
+    TestAccountController,
+    TestAccountService,
+    TestAccountTicketCodec,
   ],
 });
 

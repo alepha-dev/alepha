@@ -2,6 +2,7 @@ import { type Infer, z } from "alepha";
 import { authenticationProviderSchema } from "alepha/server/auth";
 
 import { realmAuthSettingsAtom } from "../atoms/realmAuthSettingsAtom.ts";
+import { testAccountChoiceSchema } from "./testAccountSchema.ts";
 
 /**
  * Public projection of the realm auth settings, served unauthenticated on
@@ -42,6 +43,12 @@ export const realmConfigSchema = z.object({
     .string()
     .describe(
       "Public site key for the captcha widget (when settings.captchaRequired is true)",
+    )
+    .optional(),
+  testAccounts: z
+    .array(testAccountChoiceSchema)
+    .describe(
+      "The accounts the sign-in page offers with no password (TEST_ACCOUNTS, on a loopback server only)",
     )
     .optional(),
 });

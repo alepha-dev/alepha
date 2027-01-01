@@ -330,6 +330,7 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "auth.login.passwordRequired": "Enter your password",
   "auth.login.passkey": "Sign in with a passkey",
   "auth.login.passkeyInvalid": "That passkey could not sign you in.",
+  "auth.login.testAccount": "Use a test account",
   "auth.login.phone": "Phone number",
   "auth.login.phoneRequired": "Enter your phone number",
   "auth.login.signUp": "Sign up",

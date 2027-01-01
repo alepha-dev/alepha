@@ -1,4 +1,4 @@
-import { $inject, z } from "alepha";
+import { $inject, Alepha, z } from "alepha";
 import { CaptchaProvider } from "alepha/captcha";
 import { $action } from "alepha/server";
 import { ServerAuthProvider } from "alepha/server/auth";
@@ -10,6 +10,7 @@ import {
   type RealmConfig,
   realmConfigSchema,
 } from "../schemas/realmConfigSchema.ts";
+import { TestAccountService } from "../services/TestAccountService.ts";
 import { UsernameSlugger } from "../services/UsernameSlugger.ts";
 
 /**
@@ -18,6 +19,7 @@ import { UsernameSlugger } from "../services/UsernameSlugger.ts";
 export class RealmController {
   protected readonly url = "/realms";
   protected readonly group = "realms";
+  protected readonly alepha = $inject(Alepha);
   protected readonly realmProvider = $inject(RealmProvider);
   protected readonly serverAuthProvider = $inject(ServerAuthProvider);
   protected readonly captchaProvider = $inject(CaptchaProvider);
@@ -66,9 +68,25 @@ export class RealmController {
         captchaSiteKey: settings.captchaRequired
           ? this.captchaProvider.getSiteKey()
           : undefined,
+        testAccounts: this.testAccounts(realmName),
       };
     },
   });
+
+  /**
+   * Asked with the headers of the HTTP request being answered, not this
+   * action's own: a page rendered by the server reads the config in process.
+   */
+  protected testAccounts(realmName: string): RealmConfig["testAccounts"] {
+    if (!this.alepha.has(TestAccountService)) {
+      return undefined;
+    }
+    const request = this.alepha.store.getUntracked("alepha.http.request");
+    const choices = this.alepha
+      .inject(TestAccountService)
+      .choices(realmName, request?.headers ?? {});
+    return choices.length > 0 ? choices : undefined;
+  }
 
   public readonly checkUsernameAvailability = $action({
     method: "POST",

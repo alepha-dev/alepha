@@ -43,7 +43,7 @@ class App {
   });
 
   ticket = $route({
-    path: "/_lore/persona",
+    path: "/_auth/door",
     handler: async ({ reply }) => {
       await this.gate.pass(reply);
       return "ticket";
@@ -51,7 +51,7 @@ class App {
   });
 
   near = $route({
-    path: "/_lore/personas",
+    path: "/_auth/doors",
     handler: () => "near",
   });
 
@@ -71,7 +71,7 @@ const boot = async (env: Record<string, string> = {}) => {
     },
   });
   const gate = alepha.inject(ServerSiteGateProvider);
-  gate.allow("/_lore/persona");
+  gate.allow("/_auth/door");
   const app = alepha.inject(App);
   await alepha.start();
   const host = alepha.inject(ServerProvider).hostname;
@@ -255,13 +255,13 @@ describe("ServerSiteGateProvider", () => {
   }) => {
     const { alepha, get } = await boot();
 
-    const ticket = await get("/_lore/persona");
+    const ticket = await get("/_auth/door");
     expect(ticket.status).toBe(200);
     const value = (ticket.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
     expect(value).toMatch(/^alepha_site_gate=/);
     expect((await get("/", { cookie: value })).status).toBe(200);
 
-    expect((await get("/_lore/personas")).status).toBe(401);
+    expect((await get("/_auth/doors")).status).toBe(401);
     await alepha.stop();
   });
 });

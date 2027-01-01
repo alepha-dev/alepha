@@ -347,6 +347,7 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "auth.login.passwordRequired": "Saisissez votre mot de passe",
   "auth.login.passkey": "Se connecter avec une clé d'accès",
   "auth.login.passkeyInvalid": "Cette clé d'accès n'a pas pu vous connecter.",
+  "auth.login.testAccount": "Utiliser un compte de test",
   "auth.login.phone": "Numéro de téléphone",
   "auth.login.phoneRequired": "Saisissez votre numéro de téléphone",
   "auth.login.signUp": "Créer un compte",

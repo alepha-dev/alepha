@@ -40,6 +40,7 @@ import { AuthMfaStep } from "./AuthMfaStep.tsx";
 import { AuthPasskeyAutofill } from "./AuthPasskeyAutofill.tsx";
 import { AuthProviderButtons } from "./AuthProviderButtons.tsx";
 import { AuthRealmHeader } from "./AuthRealmHeader.tsx";
+import { AuthTestAccounts } from "./AuthTestAccounts.tsx";
 import { safeRedirect } from "./safeRedirect.ts";
 import {
   TurnstileWidget,
@@ -577,10 +578,11 @@ export const AuthLogin = (props: AuthLoginProps) => {
   // the OAuth buttons and the sign-up link live there, never on step 2.
   const firstStep = !challenge && step.kind === "identify";
   const oneScreen = !emailFirst && passwordUsable;
+  const testAccounts = props.realmConfig.testAccounts ?? [];
   const showDivider =
     firstStep &&
     (emailFirst || oneScreen || passkeysOffered) &&
-    externalMethods.length > 0;
+    (externalMethods.length > 0 || testAccounts.length > 0);
   // Propagate BOTH realm and the post-auth redirect to the register / reset
   // links: dropping `redirect` here strands a user who signs up mid-flow
   // (e.g. an OIDC authorize continuation) on the home page. Mirrors the
@@ -803,14 +805,18 @@ export const AuthLogin = (props: AuthLoginProps) => {
               />
             )}
 
+            {firstStep && testAccounts.length > 0 && (
+              <AuthTestAccounts accounts={testAccounts} redirect={redirect} />
+            )}
+
             {/* Another way to sign in a module brings (`AuthLoginSlots`):
-                a demo account picker. */}
+                a company's own portal. */}
             {firstStep &&
               slots?.methods.map((Slot, index) => (
                 <Slot
                   key={index}
                   redirect={redirect}
-                  divided={externalMethods.length > 0}
+                  divided={externalMethods.length + testAccounts.length > 0}
                 />
               ))}
 

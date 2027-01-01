@@ -3,7 +3,7 @@ import type { ComponentType } from "react";
 /**
  * Places on the sign-in page for content a module brings: inside the
  * sign-in card, under its own sign-in methods (`methods`: another way to
- * sign in, such as a demo account picker), or below the card (`below`: a
+ * sign in, such as a company's own portal), or below the card (`below`: a
  * notice, a link).
  *
  * A registry rather than a prop, so a module fills it from its `register`

@@ -56,6 +56,7 @@ import { SessionAudits } from "../audits/SessionAudits.ts";
 import { UserAudits } from "../audits/UserAudits.ts";
 import { AdminAvatarController } from "../controllers/AdminAvatarController.ts";
 import { MyAvatarController } from "../controllers/MyAvatarController.ts";
+import { TestAccountController } from "../controllers/TestAccountController.ts";
 import type { identities } from "../entities/identities.ts";
 import type { sessions } from "../entities/sessions.ts";
 import { DEFAULT_USER_REALM_NAME, type users } from "../entities/users.ts";
@@ -70,6 +71,7 @@ import { CodeSignInService } from "../services/CodeSignInService.ts";
 import { MfaService } from "../services/MfaService.ts";
 import { PasskeyService } from "../services/PasskeyService.ts";
 import { SessionService } from "../services/SessionService.ts";
+import { TestAccountService } from "../services/TestAccountService.ts";
 import { UserStorage } from "../storage/UserStorage.ts";
 
 export type RealmPrimitive = IssuerPrimitive &
@@ -111,6 +113,7 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
     oauth: false,
     parameters: false,
     avatars: false,
+    testAccounts: false,
     ...options.features,
   };
 
@@ -527,6 +530,18 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
     code: $auth({ name: "code", issuer: realm, code: true }),
   }));
 
+  // Nothing of it exists in an app that did not ask: no route, no variable.
+  if (features.testAccounts) {
+    alepha.with(TestAccountController);
+    alepha.with(() => ({
+      testAccount: $auth({
+        name: TestAccountService.PROVIDER,
+        issuer: realm,
+        testAccount: true,
+      }),
+    }));
+  }
+
   if (features.parameters) {
     alepha.with(AlephaApiParameters);
     const settingsParam = $parameter({
@@ -648,6 +663,22 @@ export interface RealmFeatures {
    * @default false
    */
   avatars?: boolean;
+
+  /**
+   * Let accounts named by the environment sign in with no password: for
+   * browser tests, local work and demo copies.
+   *
+   * The flag alone opens nothing. `TEST_ACCOUNTS`, a JSON list, puts a picker
+   * on the sign-in page of a server bound to a loopback address, and is
+   * refused on any other. `TEST_ACCOUNTS_KEY` lets a deployed copy take signed
+   * links, one use each.
+   *
+   * An app's own setup of such an account goes in the
+   * `testAccount:signIn:before` hook.
+   *
+   * @default false
+   */
+  testAccounts?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

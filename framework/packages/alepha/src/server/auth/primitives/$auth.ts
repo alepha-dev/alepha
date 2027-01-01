@@ -171,6 +171,17 @@ export type AuthInternal = {
     }
   | {
       /**
+       * Sign-in of a test account, through `/_auth/test-account`.
+       *
+       * Registered by `$realm({ features: { testAccounts: true } })` under the
+       * name `test-account`, so the session names a provider that exists. It
+       * has no button of its own in `authenticationMethods`: the login page
+       * reads the realm's `testAccounts`.
+       */
+      testAccount: true;
+    }
+  | {
+      /**
        * Like OAuth2, but uses OIDC (OpenID Connect) for authentication and user information retrieval.
        * OIDC is an identity layer on top of OAuth2, providing user authentication and profile information.
        *

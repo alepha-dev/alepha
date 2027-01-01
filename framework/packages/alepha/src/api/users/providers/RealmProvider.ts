@@ -232,6 +232,7 @@ export class RealmProvider {
       apiKeys: false,
       parameters: false,
       avatars: false,
+      testAccounts: false,
       ...realmOptions.features,
     };
 

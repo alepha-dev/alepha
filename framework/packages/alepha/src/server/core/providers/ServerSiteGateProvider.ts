@@ -89,8 +89,8 @@ export class ServerSiteGateProvider {
   }
 
   /**
-   * Opens a path prefix: `/_lore/persona` lets through `/_lore/persona` and
-   * everything under it, not `/_lore/personas`. A module calls it for a route
+   * Opens a path prefix: `/_auth/door` lets through `/_auth/door` and
+   * everything under it, not `/_auth/doors`. A module calls it for a route
    * whose own credential replaces the gate's (a signed ticket, a webhook
    * signature).
    */
