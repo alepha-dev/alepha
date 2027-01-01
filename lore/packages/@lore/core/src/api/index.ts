@@ -27,6 +27,7 @@ import { AdminProjectController } from "./controllers/AdminProjectController.ts"
 import { AdminReportController } from "./controllers/AdminReportController.ts";
 import { AgentHostController } from "./controllers/AgentHostController.ts";
 import { BuildReportController } from "./controllers/BuildReportController.ts";
+import { BuildReportsController } from "./controllers/BuildReportsController.ts";
 import { CodeRepositoryController } from "./controllers/CodeRepositoryController.ts";
 import { DashboardController } from "./controllers/DashboardController.ts";
 import { GitHubWebhookController } from "./controllers/GitHubWebhookController.ts";
@@ -130,6 +131,7 @@ import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 import { BotSignatures } from "./services/BotSignatures.ts";
 import { BranchJobs } from "./services/BranchJobs.ts";
 import { BuildReportService } from "./services/BuildReportService.ts";
+import { BuildReportsOverview } from "./services/BuildReportsOverview.ts";
 import { BuiltinBotRegistry } from "./services/BuiltinBotRegistry.ts";
 import { CardTileMetric } from "./services/CardTileMetric.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
@@ -220,6 +222,7 @@ import { ProjectActivityService } from "./services/ProjectActivityService.ts";
 import { ProjectArchiveGuard } from "./services/ProjectArchiveGuard.ts";
 import { ProjectAudience } from "./services/ProjectAudience.ts";
 import { ProjectBotDirectory } from "./services/ProjectBotDirectory.ts";
+import { ProjectBuildReportService } from "./services/ProjectBuildReportService.ts";
 import { ProjectCacheSync } from "./services/ProjectCacheSync.ts";
 import { ProjectChannelService } from "./services/ProjectChannelService.ts";
 import { ProjectDashboardBoardService } from "./services/ProjectDashboardBoardService.ts";
@@ -680,6 +683,9 @@ export const LoreCoreApi = $module({
     BuildReportJobs,
     BuildReportService,
     BuildReportController,
+    BuildReportsOverview,
+    BuildReportsController,
+    ProjectBuildReportService,
     CoverageThreshold,
     ProjectQualityReportService,
     QualityController,
@@ -1439,6 +1445,7 @@ export {
 
 // ---- Quality (#Q3070), core's since #Q4217 ----
 export { BuildReportController } from "./controllers/BuildReportController.ts";
+export { BuildReportsController } from "./controllers/BuildReportsController.ts";
 export { BuildReportJobs } from "./jobs/BuildReportJobs.ts";
 export { BuildReportService } from "./services/BuildReportService.ts";
 export { QualityController } from "./controllers/QualityController.ts";

@@ -197,6 +197,7 @@ export const ROUTES_FULL_WIDTH = new Set([
   "reportsTeam",
   "reportsMembers",
   "reportsQuality",
+  "reportsBuild",
   "projectArtifacts",
   "projectArtifact",
   "projectFolios",

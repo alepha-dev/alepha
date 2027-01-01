@@ -17,23 +17,24 @@ Reading it needs the permission **Read the reports** (`stats:read`), which a
 Each tab appears with the capability behind it. See
 [Capabilities](/lore/docs/project-capabilities).
 
-| Tab          | Needs           | Answers                                                                 |
-| ------------ | --------------- | ----------------------------------------------------------------------- |
-| **Overview** | -               | The project at a glance, and what needs a look                          |
-| **Flow**     | Plan            | How quests moved: completed, created, how long they took, what is open  |
-| **Releases** | Plan (Releases) | The open release, what each release carried, and its epics              |
-| **Feedback** | Plan (Feedback) | Feedback from received to shipped                                       |
-| **Agents**   | Prompts         | Agent jobs: how many, how they ended, how long they ran, what they used |
-| **Delivery** | Ship            | Deploys and errors                                                      |
-| **Quality**  | Quality option  | Coverage and tests CI pushed: see [Quality](/lore/docs/project-quality) |
-| **Folios**   | Remember        | What was written and revised, what is linked, what is left to tidy      |
+| Tab          | Needs           | Answers                                                                             |
+| ------------ | --------------- | ----------------------------------------------------------------------------------- |
+| **Overview** | -               | The project at a glance, and what needs a look                                      |
+| **Flow**     | Plan            | How quests moved: completed, created, how long they took, what is open              |
+| **Releases** | Plan (Releases) | The open release, what each release carried, and its epics                          |
+| **Feedback** | Plan (Feedback) | Feedback from received to shipped                                                   |
+| **Agents**   | Prompts         | Agent jobs: how many, how they ended, how long they ran, what they used             |
+| **Delivery** | Ship            | Deploys and errors                                                                  |
+| **Quality**  | Quality option  | Coverage and tests CI pushed: see [Quality](/lore/docs/project-quality)             |
+| **Build**    | Build option    | App sizes and verify durations: see [Build report](/lore/docs/project-build-report) |
+| **Folios**   | Remember        | What was written and revised, what is linked, what is left to tidy                  |
 
 Four tabs name things that have a permission of their own, and need it beside
 **Read the reports**: Feedback (`feedback:read`), Agents (`machine:read`),
 Delivery (`error:read`) and Folios (`folio:read`).
 
-**Overview** has a tile for each main figure of what is on, up to eight, each
-opening the tab that explains it. **Needs a look** lists what waits for
+**Overview** has a tile for each main figure of what is on, up to eight, and two
+more with Build, each opening the tab that explains it. **Needs a look** lists what waits for
 somebody: the quest that blocks the most others, open errors, failed agent jobs
 and the oldest quests in progress.
 
@@ -58,6 +59,7 @@ gives the page as you see it, and the period stays when you change tab.
 | **Agents**   | Prompt, machine, started by, result              |
 | **Delivery** | Error type                                       |
 | **Quality**  | Branch                                           |
+| **Build**    | Branch, app                                      |
 
 A row of a ranking is a filter too: click an area under **Completed by** and
 the whole tab narrows to it. Click it again to remove the filter.
@@ -116,7 +118,7 @@ lore project report overview --project acme --days 7
 ```
 
 The sections have the tabs' names: `overview` (the default), `flow`,
-`releases`, `feedback`, `agents`, `delivery`, `quality` and `folios`. Without
+`releases`, `feedback`, `agents`, `delivery`, `quality`, `build` and `folios`. Without
 `--days`, the period is the last 30 days. See
 [The lore CLI](/lore/docs/reference-cli).
 

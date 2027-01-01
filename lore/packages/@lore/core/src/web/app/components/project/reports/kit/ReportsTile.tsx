@@ -11,9 +11,10 @@ export interface ReportsTileProps {
   icon: LucideIcon;
   title: string;
   /**
-   * How much of the grid it takes: a figure, half a row, or a whole one.
+   * How much of the grid it takes: a figure, half a row as tall as
+   * a figure, half a row, or a whole one.
    */
-  size?: "figure" | "half" | "full";
+  size?: "figure" | "wide" | "half" | "full";
   legend?: ReportsLegendEntry[];
   /**
    * What sits at the end of the header: the tile's own switch.
@@ -42,6 +43,7 @@ const ReportsTile = (props: ReportsTileProps) => {
       aria-label={props.title}
       className={cn(
         "group/tile bg-card relative flex min-w-0 flex-col gap-2.5 rounded-xl py-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--border-hover)] max-sm:row-auto max-sm:max-h-[420px]",
+        props.size === "wide" && "@min-[641px]:col-span-2",
         props.size === "half" && "row-span-2 @min-[641px]:col-span-2",
         props.size === "full" &&
           "row-span-3 @min-[641px]:col-span-2 @min-[900px]:col-span-4",

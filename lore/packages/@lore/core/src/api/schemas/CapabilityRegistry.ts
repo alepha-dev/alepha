@@ -738,6 +738,15 @@ export class CapabilityRegistry {
           wizard: false,
           preselected: false,
         },
+        // The Build TAB (#Q6818), which needs neither Quality nor the Build
+        // capability. A push is accepted whatever the switch says too.
+        {
+          key: "build",
+          labelKey: "project.capability.reports.option.build.label",
+          descriptionKey: "project.capability.reports.option.build.description",
+          wizard: false,
+          preselected: false,
+        },
       ],
       mcpTools: [],
       searchKinds: [],

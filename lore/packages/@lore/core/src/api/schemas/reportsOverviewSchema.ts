@@ -85,6 +85,17 @@ export const reportsOverviewSchema = z.object({
       failing: z.integer(),
     })
     .optional(),
+  /**
+   * The whole verify in minutes, and the packed size of every app in bytes.
+   */
+  build: z
+    .object({
+      branch: z.text(),
+      machine: z.text().optional(),
+      verify: reportsFigureSchema,
+      packed: reportsFigureSchema,
+    })
+    .optional(),
   folios: z
     .object({ total: z.integer(), created: reportsFigureSchema })
     .optional(),

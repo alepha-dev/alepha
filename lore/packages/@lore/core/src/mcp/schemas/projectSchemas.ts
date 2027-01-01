@@ -342,7 +342,7 @@ export const projectReportParamsSchema = projectParamsSchema.extend({
     .string()
     .default("overview")
     .describe(
-      "Which report: `overview` (every enabled capability, the place to start), `flow` (quests completed, cycle and lead time, open and slow work), `releases` (progress, epics), `feedback` (received, answered, shipped), `agents` (jobs, tokens, results), `delivery` (deploys, errors), `quality` (coverage, tests) or `folios` (written, revised, unlinked).",
+      "Which report: `overview` (every enabled capability, the place to start), `flow` (quests completed, cycle and lead time, open and slow work), `releases` (progress, epics), `feedback` (received, answered, shipped), `agents` (jobs, tokens, results), `delivery` (deploys, errors), `quality` (coverage, tests), `build` (bundle sizes, verify durations) or `folios` (written, revised, unlinked).",
     ),
   days: z
     .integer()

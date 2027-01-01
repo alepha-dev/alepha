@@ -26,6 +26,10 @@ export interface ReportsLineChartProps {
    * neighbours: for a measure some runs do not take.
    */
   gaps?: boolean;
+  /**
+   * How many readings the axis names. 5 when absent.
+   */
+  ticks?: number;
   format?: (value: number) => string;
 }
 
@@ -51,7 +55,7 @@ const ReportsLineChart = (props: ReportsLineChartProps) => {
       <ChartContainer config={config} className="aspect-auto h-full w-full">
         <LineChart
           data={props.data}
-          margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+          margin={{ top: 8, right: 8, bottom: 0, left: 4 }}
         >
           <CartesianGrid vertical={false} />
           <XAxis
@@ -67,7 +71,7 @@ const ReportsLineChart = (props: ReportsLineChartProps) => {
             tickLine={false}
             axisLine={false}
             width="auto"
-            tickCount={5}
+            tickCount={props.ticks ?? 5}
             domain={props.zoom ? ["auto", "auto"] : [0, "auto"]}
             tickFormatter={(value: number) => format(value)}
           />

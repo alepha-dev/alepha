@@ -36,9 +36,13 @@ export const reportsQuerySchema = z.object({
    */
   memberId: z.uuid().optional(),
   /**
-   * The branch a quality figure is for. `main` when absent.
+   * The branch a quality or build figure is for. `main` when absent.
    */
   branch: z.text().optional(),
+  /**
+   * The app a build's sizes are for. The first with sizes when absent.
+   */
+  app: z.text().optional(),
   /**
    * A quest's size, 1 to 5.
    */

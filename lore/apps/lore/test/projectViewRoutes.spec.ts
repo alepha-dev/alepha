@@ -259,6 +259,7 @@ describe("projectViewRoutes", () => {
         "reportsQuests",
         "reportsMembers",
         "reportsQuality",
+        "reportsBuild",
       ]),
     );
 

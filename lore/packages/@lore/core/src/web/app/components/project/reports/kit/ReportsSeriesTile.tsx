@@ -37,7 +37,7 @@ export interface ReportsSeriesTileProps {
    */
   gaps?: boolean;
   format?: (value: number) => string;
-  size?: "half" | "full";
+  size?: "wide" | "half" | "full";
   control?: ReactNode;
   /**
    * The dashboard metric showing the same thing, when there is one.
@@ -98,6 +98,7 @@ const ReportsSeriesTile = (props: ReportsSeriesTileProps) => {
           series={series}
           zoom={props.zoom}
           gaps={props.gaps}
+          ticks={props.size === "wide" ? 3 : undefined}
           format={write}
         />
       ) : (

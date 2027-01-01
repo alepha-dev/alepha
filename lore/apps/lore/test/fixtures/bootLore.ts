@@ -10,6 +10,7 @@ import {
   CoreRouter,
   LoreAccountSections,
   LoreCoreWeb,
+  BuildReportRouter,
   QualityRouter,
   HostRouter,
 } from "@lore/core/web";
@@ -55,6 +56,7 @@ export type LoreRouter = CoreRouter &
   RequirementsRouter &
   KnowledgeRouter &
   BuildRouter &
+  BuildReportRouter &
   QualityRouter &
   DeployRouter &
   PromptsRouter &
@@ -113,6 +115,7 @@ export const bootLore = (
     alepha.inject(KnowledgeRouter);
     alepha.inject(BuildRouter);
     alepha.inject(QualityRouter);
+    alepha.inject(BuildReportRouter);
     alepha.inject(DeployRouter);
     alepha.inject(ChatRouter);
     alepha.inject(PromptsRouter);

@@ -72,6 +72,35 @@ export class ReportsFormat {
   }
 
   /**
+   * A size in decimal units, to three digits: `609 B`, `72.9 kB`, `2.66 MB`.
+   */
+  bytes(value?: number): string {
+    if (value === undefined) {
+      return this.none;
+    }
+    const size = Math.abs(value);
+    const [unit, amount] =
+      size < 1000
+        ? (["B", value] as const)
+        : size < 999_500
+          ? (["kB", value / 1000] as const)
+          : size < 999_500_000
+            ? (["MB", value / 1e6] as const)
+            : (["GB", value / 1e9] as const);
+    return this.unit(
+      unit,
+      amount,
+      unit === "B"
+        ? 0
+        : Math.abs(amount) < 10
+          ? 2
+          : Math.abs(amount) < 100
+            ? 1
+            : 0,
+    );
+  }
+
+  /**
    * A bucket of the axis, by its first day: `14 Dec`, or `Dec 2026` by month.
    */
   date(date: string, grain: "day" | "week" | "month" = "day"): string {
@@ -98,6 +127,25 @@ export class ReportsFormat {
               args: [this.number(value / previous, 0)],
             })
           : `${percent > 0 ? "+" : ""}${this.number(percent, 0)}%`,
+    };
+  }
+
+  /**
+   * How far `value` moved, in its own unit, for a figure a percentage would
+   * round to nothing.
+   */
+  change(
+    value: number | undefined,
+    previous: number | undefined,
+    write: (value: number) => string,
+  ): ReportsDelta | undefined {
+    if (value === undefined || previous === undefined) {
+      return undefined;
+    }
+    const difference = value - previous;
+    return {
+      direction: Math.sign(difference),
+      text: `${difference > 0 ? "+" : ""}${write(difference)}`,
     };
   }
 
@@ -145,7 +193,7 @@ export class ReportsFormat {
   }
 
   protected unit(
-    unit: "s" | "min" | "h" | "d" | "k" | "M",
+    unit: "s" | "min" | "h" | "d" | "k" | "M" | "B" | "kB" | "MB" | "GB",
     value: number,
     digits: number,
   ): string {

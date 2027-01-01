@@ -266,6 +266,7 @@ export default defineConfig({
         "reports.agents.result.",
         "reports.agents.startedBy.",
         "reports.delivery.state.",
+        "reports.build.phase.",
         "uptime.checksOver.",
         "uptime.kind.",
         "uptime.status.",

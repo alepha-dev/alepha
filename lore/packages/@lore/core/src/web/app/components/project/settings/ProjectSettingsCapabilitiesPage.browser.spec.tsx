@@ -82,12 +82,14 @@ describe("the Capabilities settings page", () => {
     const names = view
       .getAllByRole("switch")
       .map((it) => it.getAttribute("aria-label"));
-    // Reports' Quality option sits under its switch (#Q4217).
-    expect(names.slice(0, 5)).toEqual([
+    // Reports' Quality (#Q4217) and Build (#Q6818) options sit under its
+    // switch.
+    expect(names.slice(0, 6)).toEqual([
       "Chat",
       "Prompts",
       "Reports",
       "Quality",
+      "Build",
       "Plan",
     ]);
     expect(

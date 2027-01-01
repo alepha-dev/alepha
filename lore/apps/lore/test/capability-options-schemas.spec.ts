@@ -26,7 +26,10 @@ describe("capability options schemas", () => {
     prompts: promptsCapabilityOptionsSchema,
     // Core's own switches (#Q4007), with no module. Reports holds Quality
     // since Build went (#Q4217).
-    reports: z.object({ quality: z.boolean().default(false) }),
+    reports: z.object({
+      quality: z.boolean().default(false),
+      build: z.boolean().default(false),
+    }),
   };
 
   it("has a module schema for every capability", ({ expect }) => {

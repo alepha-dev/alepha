@@ -14,6 +14,7 @@ import { useReportsFormat } from "./useReportsFormat.ts";
 export interface ReportsFigureTileProps {
   icon: LucideIcon;
   title: string;
+  size?: "figure" | "wide";
   figure: ReportsFigure;
   /**
    * How the value, and the readings of its line, are written.
@@ -121,6 +122,7 @@ const ReportsFigureTile = (props: ReportsFigureTileProps) => {
     <ReportsTile
       icon={props.icon}
       title={props.title}
+      size={props.size}
       metric={props.metric}
       csv={
         props.route

@@ -9,6 +9,7 @@ import {
   ProjectShellRegistry,
   ProjectTrail,
   MachineShell,
+  BuildReportShell,
   QualityShell,
   SECTION_HREF_ROUTES,
 } from "@lore/core/web";
@@ -102,6 +103,7 @@ describe("the leaf crumb of a detail page", () => {
     alepha.inject(BuildI18n);
     alepha.inject(BuildShell);
     alepha.inject(QualityShell);
+    alepha.inject(BuildReportShell);
     // The prompts' settings section, whose Jobs tab is also on a job's
     // page: it must add no crumb of its own there (#Q4582).
     alepha.inject(PromptsShell);

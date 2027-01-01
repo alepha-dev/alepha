@@ -20,6 +20,7 @@ export type ReportsFilterKey =
   | "priority"
   | "memberId"
   | "branch"
+  | "app"
   | "size"
   | "prompt"
   | "machine"
@@ -46,6 +47,7 @@ export class ReportsUrlQuery {
     "result",
     "page",
     "type",
+    "app",
   ] as const;
 
   protected readonly alepha = $inject(Alepha);

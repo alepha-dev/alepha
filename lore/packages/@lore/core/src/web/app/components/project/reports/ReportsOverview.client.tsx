@@ -6,6 +6,7 @@ import {
   CircleCheck,
   Flag,
   Inbox,
+  Package,
   Rocket,
   ShieldCheck,
   Terminal,
@@ -38,7 +39,7 @@ export interface ReportsOverviewProps {
 const ReportsOverview = (props: ReportsOverviewProps) => {
   const { tr } = useI18n();
   const format = useReportsFormat();
-  const { flow, feedback, release, jobs, delivery, quality, folios } =
+  const { flow, feedback, release, jobs, delivery, quality, build, folios } =
     props.overview;
 
   const count = (value?: number) => format.count(value);
@@ -164,6 +165,36 @@ const ReportsOverview = (props: ReportsOverviewProps) => {
         : tr("reports.overview.testsPassing", { args: [count(quality.tests)] }),
     });
   }
+  if (build) {
+    tiles.push(
+      {
+        route: "reportsBuild",
+        icon: Timer,
+        title: tr("reports.build.verify"),
+        figure: build.verify,
+        format: (value) => format.seconds(value),
+        zoom: true,
+        footer: tr("reports.quality.on", {
+          args: [
+            build.branch,
+            build.machine ?? tr("reports.build.machine.unknown"),
+          ],
+        }),
+      },
+      {
+        route: "reportsBuild",
+        icon: Package,
+        title: tr("reports.build.total"),
+        figure: build.packed,
+        format: (value) => format.bytes(value),
+        delta: format.change(build.packed.value, build.packed.previous, (it) =>
+          format.bytes(it),
+        ),
+        zoom: true,
+        footer: build.branch,
+      },
+    );
+  }
   if (folios) {
     tiles.push({
       route: "reportsFolios",
@@ -228,8 +259,9 @@ const ReportsOverview = (props: ReportsOverviewProps) => {
 
   return (
     <ReportsGrid>
-      {/* Two rows of four: the folios fill the place of a module that is off. */}
-      {tiles.slice(0, 8).map((tile) => (
+      {/* Two rows of four, where the folios fill the place of a module that is
+          off, and a third one with Build (#Q6818). */}
+      {tiles.slice(0, build ? 12 : 8).map((tile) => (
         <ReportsFigureTile key={tile.title} {...tile} />
       ))}
       {flow ? (

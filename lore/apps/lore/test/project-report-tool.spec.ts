@@ -70,6 +70,7 @@ describe("project_report", () => {
     ["agents", "jobs"],
     ["delivery", "deploys"],
     ["quality", "branches"],
+    ["build", "phases"],
     ["folios", "created"],
   ])("answers %s", async (section, key) => {
     const ctx = await setup();
@@ -85,7 +86,7 @@ describe("project_report", () => {
     const ctx = await setup();
 
     await expect(ctx.report("nope")).rejects.toThrow(
-      "agents, delivery, feedback, flow, folios, overview, quality, releases",
+      "agents, build, delivery, feedback, flow, folios, overview, quality, releases",
     );
     await ctx.alepha.stop();
   });

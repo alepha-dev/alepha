@@ -164,9 +164,9 @@ export const createTestProject = async (
     },
     { key: "remember", options: {} },
     { key: "ship", options: { track: true, deploy: false } },
-    // On for every project by default (#Q4007), with Quality on, as it was
-    // under Build (#Q4217).
-    { key: "reports", options: { quality: true } },
+    // On for every project by default (#Q4007).
+    // Quality on, as it was under Build (#Q4217).
+    { key: "reports", options: { quality: true, build: true } },
     // Off by default in the app (#E175), on here: a spec about a run must
     // not fail on the switch. A spec about Prompts off turns it off.
     { key: "prompts", options: {} },

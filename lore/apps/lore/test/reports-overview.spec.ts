@@ -1,5 +1,5 @@
 import { ReportsOverviewRegistry } from "@lore/core/api";
-import { type CapabilityKey, hostJobs } from "@lore/core/schemas";
+import { buildReports, type CapabilityKey, hostJobs } from "@lore/core/schemas";
 import { CoreTestEntities, createTestProject } from "@lore/core/testing";
 import { createTestQuest, WorkTestEntities } from "@lore/plan/testing";
 import { DeliveryReportsController } from "@lore/ship/api";
@@ -24,6 +24,10 @@ class JobRows {
   public readonly rows = $repository(hostJobs);
 }
 
+class BuildRows {
+  public readonly rows = $repository(buildReports);
+}
+
 /**
  * The Overview tab (#Q5981): each module's part, gated by its capability and
  * by the read its rows ask for.
@@ -46,6 +50,7 @@ describe("ReportsOverviewRegistry", () => {
     alepha.inject(CoreTestEntities);
     alepha.inject(WorkTestEntities);
     alepha.inject(JobRows);
+    alepha.inject(BuildRows);
     alepha.inject(DeployRows);
     alepha.inject(RuntimeViolationRecorder);
     await alepha.start();
@@ -79,6 +84,34 @@ describe("ReportsOverviewRegistry", () => {
         } as UserAccountToken);
     return { project, read };
   };
+
+  it("holds the whole verify and every app's packed size, with Build on (#Q6818)", async ({
+    expect,
+  }) => {
+    const on = await setup([{ key: "reports", options: { build: true } }]);
+    const off = await setup([{ key: "reports", options: { quality: true } }]);
+    for (const { project } of [on, off]) {
+      await alepha.inject(BuildRows).rows.create({
+        projectId: project.id,
+        day: ago(0).slice(0, 10),
+        branch: "main",
+        commitSha: "abcdef1",
+        durationMs: 120_000,
+        steps: [],
+        apps: [
+          { app: "apps/web", packed: 30 },
+          { app: "apps/admin", packed: 12 },
+        ],
+      });
+    }
+
+    expect((await on.read()).build).toMatchObject({
+      branch: "main",
+      verify: { value: 2 },
+      packed: { value: 42 },
+    });
+    expect(await off.read()).not.toHaveProperty("build");
+  });
 
   it("holds a part of every module the project has", async ({ expect }) => {
     const { read } = await setup();

@@ -1,5 +1,9 @@
 import { projectFixture } from "@lore/core/testing";
-import { QualityShell, ReportsTabRegistry } from "@lore/core/web";
+import {
+  BuildReportShell,
+  QualityShell,
+  ReportsTabRegistry,
+} from "@lore/core/web";
 import { WorkShell } from "@lore/plan/web";
 import { PromptsShell } from "@lore/prompts/web";
 import { DeployShell } from "@lore/ship/web";
@@ -14,6 +18,7 @@ const registry = (() => {
   const alepha = Alepha.create();
   alepha.inject(WorkShell);
   alepha.inject(QualityShell);
+  alepha.inject(BuildReportShell);
   alepha.inject(DeployShell);
   alepha.inject(PromptsShell);
   const tabs = alepha.inject(ReportsTabRegistry);
@@ -43,6 +48,12 @@ describe("reportsTabs", () => {
     expect(registry.honours("reportsFlow")).toContain("area");
     expect(registry.honours("reportsFlow")).not.toContain("branch");
     expect(registry.honours("reportsQuality")).toContain("branch");
+    expect(registry.honours("reportsBuild")).toEqual([
+      "period",
+      "compare",
+      "branch",
+      "app",
+    ]);
     expect(registry.honours("reportsDelivery")).not.toContain("branch");
     expect(registry.honours("nowhere")).toEqual([]);
   });
@@ -50,12 +61,13 @@ describe("reportsTabs", () => {
   const names = (
     capabilities: Array<"plan" | "prompts" | "ship" | "reports">,
     quality = false,
+    build = false,
   ) =>
     registry
       .tabs(
         projectFixture({
           capabilities,
-          options: { reports: { quality } },
+          options: { reports: { quality, build } },
         }),
       )
       .map((tab) => tab.route);
@@ -113,6 +125,14 @@ describe("reportsTabs", () => {
       "reportsOverview",
       "reportsQuality",
     ]);
+  });
+
+  it("gives the Build tab with Quality and the Build capability off (#Q6818)", () => {
+    expect(names(["reports"], false, true)).toEqual([
+      "reportsOverview",
+      "reportsBuild",
+    ]);
+    expect(names(["reports"], true, false)).not.toContain("reportsBuild");
   });
 
   it("hides the Quality tab while Reports' quality option is off", () => {

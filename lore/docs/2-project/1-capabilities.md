@@ -64,9 +64,10 @@ A list of quests and a board are always there when Plan is on. See
 
 **Reports**
 
-| Option      | What it adds                                                                                        |
-| ----------- | --------------------------------------------------------------------------------------------------- |
-| **Quality** | Coverage and test counts pushed by CI, a tab of Reports. See [Quality](/lore/docs/project-quality). |
+| Option      | What it adds                                                                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Quality** | Coverage and test counts pushed by CI, a tab of Reports. See [Quality](/lore/docs/project-quality).                                                          |
+| **Build**   | Build sizes and verify durations pushed by CI, a tab of Reports. It does not need the Build capability. See [Build report](/lore/docs/project-build-report). |
 
 **Ship**
 
@@ -82,7 +83,7 @@ A list of quests and a board are always there when Plan is on. See
 Click the cog button beside the project name at the top of the sidebar to enter
 Settings mode — the sidebar switches to **Back to project** and the visible
 settings sections — then open **General ▸ Capabilities**. The page opens with
-**General**: Chat, Prompts and Reports, with Reports' Quality option.
+**General**: Chat, Prompts and Reports, with Reports' Quality and Build options.
 Each pillar follows, a switch with the options that add a sidebar entry beneath
 it; Ship lists all its options there. Plan's other options are on **Settings ▸
 Quests**, and **Block a release on a failing Must** on **Settings ▸ Quests ▸

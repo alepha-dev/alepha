@@ -16,6 +16,7 @@ import { currentProjectAtom } from "./app/atoms/currentProjectAtom.ts";
 import { currentProjectMemberAtom } from "./app/atoms/currentProjectMemberAtom.ts";
 import { reportsValuesAtom } from "./app/atoms/reportsValuesAtom.ts";
 import { userProjectsAtom } from "./app/atoms/userProjectsAtom.ts";
+import { BuildReportRouter } from "./app/BuildReportRouter.ts";
 import AccountDeleteWarning from "./app/components/account/AccountDeleteWarning.tsx";
 import { LoreAccountSections } from "./app/components/account/LoreAccountSections.ts";
 import MemberFeedConnection from "./app/components/MemberFeedConnection.tsx";
@@ -52,6 +53,7 @@ import { ProjectIconColor } from "./app/services/ProjectIconColor.ts";
 import { PublicUrl } from "./app/services/PublicUrl.ts";
 import { StackTraceParser } from "./app/services/StackTraceParser.ts";
 import { ThemesProvider } from "./app/services/ThemesProvider.ts";
+import { BuildReportShell } from "./app/shell/BuildReportShell.ts";
 import { MachineShell } from "./app/shell/MachineShell.ts";
 import { QualityShell } from "./app/shell/QualityShell.ts";
 import type coreEn from "./locales/en.ts";
@@ -175,6 +177,8 @@ export const LoreCoreWeb = $module({
     // settings page and its tiles.
     alepha.with(QualityRouter);
     alepha.inject(QualityShell);
+    alepha.with(BuildReportRouter);
+    alepha.inject(BuildReportShell);
     alepha.inject(QualityDashboardMetrics);
     alepha.inject(QualityNumericCatalog);
     // The account dialog and Lore's sections of it (#E140): no route, the
@@ -209,7 +213,9 @@ export { CoreRouter } from "./app/CoreRouter.ts";
 export { HostRouter } from "./app/HostRouter.ts";
 export { MachineShell } from "./app/shell/MachineShell.ts";
 export { default as MachineModuleBadge } from "./app/components/machine/MachineModuleBadge.tsx";
+export { BuildReportRouter } from "./app/BuildReportRouter.ts";
 export { QualityRouter } from "./app/QualityRouter.ts";
+export { BuildReportShell } from "./app/shell/BuildReportShell.ts";
 export { QualityShell } from "./app/shell/QualityShell.ts";
 export { BotConsent } from "./app/registries/BotConsent.ts";
 export { projectCreateMenuAtom } from "./app/atoms/projectCreateMenuAtom.ts";
@@ -764,6 +770,7 @@ declare module "alepha/react/router" {
     loreCoreProject: ProjectRouter;
     loreCoreHosts: HostRouter;
     loreCoreQuality: QualityRouter;
+    loreCoreBuildReport: BuildReportRouter;
   }
 }
 

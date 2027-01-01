@@ -39,6 +39,35 @@ A protected pipeline run has a key already: see
 
 A project keeps its last 500 reports.
 
+## The Build tab
+
+Turn on the **Build** option of Reports in **Settings ▸ General ▸
+Capabilities**, and open **Reports ▸ Build**. The option is separate from
+Quality and from the Build capability.
+
+The tab reads one branch at a time, `main` unless the **Branch** filter says
+otherwise, and one app: the first that has sizes, unless the **App** filter
+says otherwise.
+
+| Figure                                | Counts                                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------- |
+| **Client JavaScript**, **Client CSS** | The files a browser may download, each compressed                       |
+| **Server**                            | The server's JavaScript, uncompressed                                   |
+| **Packed**                            | The archive a deploy sends                                              |
+| **Client chunks**, **Dependencies**   | JavaScript files of the client, and packages the build contains         |
+| **Whole verify**                      | The run from its start to its end                                       |
+| **Lint**, **Tests**, **Build**...     | The steps of one kind added up, over every app. The longest comes first |
+| **Total size**                        | The packed archives of every app added up                               |
+
+- **A figure is what the newest run measured**, and its change is against the
+  newest run of the period before. `-` means the run did not measure it.
+- **Phases do not add up to the whole verify**, since some steps run at the same
+  time, and steps of no known kind count in the whole only.
+- **Each machine has its own line**, and a duration is compared only with one from
+  the same machine.
+
+**Runs** lists every report of the period, and its menu copies it as CSV.
+
 ## A nightly measure
 
 A duration says something only when nothing else ran beside it. In a pipeline,
@@ -65,7 +94,8 @@ machine to be free, and holds the other jobs until it ends:
 
 ## From the command line
 
-| Command                  | What it does                                         |
-| ------------------------ | ---------------------------------------------------- |
-| `alepha verify --report` | Run the verification and write its figures to a file |
-| `lore build push`        | Send them to the project (`--branch`, `--machine`)   |
+| Command                     | What it does                                         |
+| --------------------------- | ---------------------------------------------------- |
+| `alepha verify --report`    | Run the verification and write its figures to a file |
+| `lore build push`           | Send them to the project (`--branch`, `--machine`)   |
+| `lore project report build` | The figures of the tab, for a period                 |

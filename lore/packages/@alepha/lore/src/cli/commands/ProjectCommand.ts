@@ -374,7 +374,7 @@ export class ProjectCommand {
   public readonly report = $command({
     name: "report",
     description:
-      "Print a Reports section as JSON: overview, flow, releases, feedback, agents, delivery, quality or folios",
+      "Print a Reports section as JSON: overview, flow, releases, feedback, agents, delivery, quality, build or folios",
     args: z
       .text({
         title: "section",

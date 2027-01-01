@@ -29,6 +29,7 @@ export const reportsUrlSchema = z.object({
   priority: z.text().optional(),
   memberId: z.text().optional(),
   branch: z.text().optional(),
+  app: z.text().optional(),
   size: z.text().optional(),
   prompt: z.text().optional(),
   machine: z.text().optional(),

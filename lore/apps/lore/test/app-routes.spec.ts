@@ -67,6 +67,8 @@ const NAV_ROUTE_NAMES = [
   "codeRepoHome",
   // Reports' Quality tab (#Q4217): QualityShell.ts.
   "reportsQuality",
+  // Reports' Build tab (#Q6818): BuildReportShell.ts.
+  "reportsBuild",
   // Apps section + the per-app tab bar — capabilityNav.ts, AppLayout.tsx,
   // AppSettings.tsx
   "projectApps",
@@ -119,6 +121,7 @@ const NAV_ROUTE_NAMES = [
   "reportsQuests",
   "reportsMembers",
   "reportsQuality",
+  "reportsBuild",
   // Folios — FolioBrowser / the folio workspace
   "projectFoliosNew",
   "projectFoliosFolio",
