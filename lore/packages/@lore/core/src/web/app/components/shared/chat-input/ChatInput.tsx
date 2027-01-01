@@ -184,6 +184,11 @@ export interface ChatInputProps {
    * Controls rendered beside `+` on the left of the composer bar (#Q5422).
    */
   toolbarStart?: ReactNode;
+  /**
+   * On a phone, `toolbarStart` takes a line of its own above `+`, the mic and
+   * Send: for controls too wide to share theirs and stay readable (#Q6865).
+   */
+  toolbarStartOwnLine?: boolean;
   sendLabel?: string;
   /**
    * Disables the send button whatever is typed: files still uploading, say.
@@ -776,8 +781,19 @@ const ChatInput = (props: ChatInputProps) => {
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2 px-2.5 pt-1 pb-2.5">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2 px-2.5 pt-1 pb-2.5",
+          props.toolbarStartOwnLine && "max-sm:flex-wrap max-sm:gap-y-1",
+        )}
+      >
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-1.5",
+            // Its children join the bar, where the controls take a whole line.
+            props.toolbarStartOwnLine && "max-sm:contents",
+          )}
+        >
           {props.onFiles && (
             <>
               <input
@@ -833,10 +849,21 @@ const ChatInput = (props: ChatInputProps) => {
               </DropdownMenu>
             </>
           )}
-          {props.toolbarStart}
+          {props.toolbarStartOwnLine ? (
+            <div className="flex min-w-0 max-sm:order-first max-sm:basis-full">
+              {props.toolbarStart}
+            </div>
+          ) : (
+            props.toolbarStart
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div
+          className={cn(
+            "flex items-center gap-1.5",
+            props.toolbarStartOwnLine && "max-sm:ml-auto",
+          )}
+        >
           {dictation?.supported && (
             <Tooltip>
               <TooltipTrigger

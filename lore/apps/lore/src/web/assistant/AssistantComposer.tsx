@@ -490,6 +490,9 @@ const AssistantComposer = (props: AssistantComposerProps) => {
           liveSteer ? tr("assistant.job.steerSend") : tr("chatInput.send")
         }
         dictation={dictation}
+        // What a new session is asked with has to be readable, and it is what
+        // a phone has no room for beside the mic and Send (#Q6865).
+        toolbarStartOwnLine={!isJob && !props.conversationId}
         toolbarStart={
           // A job-mode bot's session (#E240) takes no override pills.
           props.session &&

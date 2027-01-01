@@ -31,6 +31,7 @@ const scriptAssistant = async (
   reply: string,
   sent: unknown[] = [],
   hold?: Promise<void>,
+  session: Record<string, unknown> = {},
 ) => {
   const scripted: Record<string, unknown> = {
     getAssistantStatus: {
@@ -49,6 +50,7 @@ const scriptAssistant = async (
       skills: [],
       warm: true,
       activeStatus: "idle",
+      ...session,
     },
   };
 
@@ -353,6 +355,99 @@ test.describe("the assistant", () => {
     await page.getByRole("menuitem", { name: "New session" }).click();
     await page.waitForURL(`**/${slug}/sessions/new**`);
     await expect(page.getByPlaceholder("Ask Lore")).toBeFocused();
+  });
+
+  test("a phone's new session shows its model, source and machine whole, clear of the mic and Send (#Q6865)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const ts = Date.now();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await registerAndVerify(page, `pills${ts}@example.com`, "GoodPassw0rd");
+    const { slug } = await createProjectViaWizard(
+      page,
+      `Pills${ts}`.slice(0, 20),
+      { capabilities: ["plan", "chat"] },
+    );
+    await scriptAssistant(page, "Hello.", [], undefined, {
+      defaultModel: "claude-sonnet-5-5",
+      machineId: "00000000-0000-4000-8000-0000000000a1",
+      machines: [
+        { id: "00000000-0000-4000-8000-0000000000a1", slug: "vps-1" },
+        {
+          id: "00000000-0000-4000-8000-0000000000a2",
+          slug: "production-frankfurt-build-machine-02",
+        },
+      ],
+    });
+    await page.goto(`/${slug}/quests`);
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("button", { name: "Create" })
+      .click();
+    await page.getByRole("menuitem", { name: "New session" }).click();
+    await page.waitForURL(`**/${slug}/sessions/new**`);
+
+    const pills = ["machine", "model", "source"].map((it) =>
+      page.getByTestId(`assistant-pill-${it}`),
+    );
+    const controls = [
+      ...pills,
+      page.getByTestId("assistant-composer-more"),
+      page.getByTestId("assistant-composer-dictate"),
+      page.getByTestId("assistant-composer-send"),
+    ];
+    const expectClear = async () => {
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const control of controls) {
+          await expect(control).toBeVisible();
+        }
+        const boxes = await Promise.all(
+          controls.map(async (it) => (await it.boundingBox())!),
+        );
+        for (const [index, box] of boxes.entries()) {
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+          for (const other of boxes.slice(index + 1)) {
+            const apart =
+              box.x + box.width <= other.x + 0.5 ||
+              other.x + other.width <= box.x + 0.5 ||
+              box.y + box.height <= other.y + 0.5 ||
+              other.y + other.height <= box.y + 0.5;
+            expect(apart, `at ${width}px`).toBe(true);
+          }
+        }
+        // Cut, a long name still says more than its first letters.
+        for (const pill of pills) {
+          const box = (await pill.boundingBox())!;
+          expect(box.width, `at ${width}px`).toBeGreaterThan(50);
+        }
+        const [machine, model] = await Promise.all(
+          pills
+            .slice(0, 2)
+            .map((it) =>
+              it.locator(".truncate").evaluate((e) => e.clientWidth),
+            ),
+        );
+        expect(machine, `the machine at ${width}px`).toBeGreaterThan(20);
+        expect(model, `the model at ${width}px`).toBeGreaterThan(35);
+      }
+    };
+    // Measured in the page's own font, not the one shown while it loads.
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    await expectClear();
+
+    await pills[0].click();
+    await page
+      .getByTestId(
+        "assistant-pill-machine-production-frankfurt-build-machine-02",
+      )
+      .click();
+    await expect(pills[0]).toContainText("production");
+    await expectClear();
   });
 
   test("a phone's Bots page shows the project's logo, and switches bot from its bar (#Q6112)", async ({
