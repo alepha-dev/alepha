@@ -64,14 +64,28 @@ export class QualityReportReader {
    * The furthest per-file `endTime` minus the run's own `startTime`, which is
    * the wall clock rather than the sum of the files - a suite that runs eight
    * files in parallel took as long as its slowest, not eight times as long.
+   *
+   * ⚠️ A report merged from shards (`vitest --merge-reports`) says when the
+   * MERGE began, after every file ended. The run then began with its earliest
+   * file. A file that ran no test has no time of its own and carries the
+   * merge's, so it is left out (#Q6803). Nothing in the report says where a
+   * shard starts: one that waited for a runner, or was run again, counts its
+   * wait.
    */
   protected durationOf(tests: Record<string, any>): number {
-    const files: Array<{ endTime?: number }> = tests.testResults ?? [];
-    const startTime = Number(tests.startTime ?? 0);
-    const lastEnd = files.reduce(
-      (furthest, file) => Math.max(furthest, Number(file.endTime ?? 0)),
-      0,
+    const files: Array<{ startTime?: number; endTime?: number }> =
+      tests.testResults ?? [];
+    const reportStart = Number(tests.startTime ?? 0);
+    const startTime = files.reduce(
+      (earliest, file) =>
+        Math.min(earliest, Number(file.startTime ?? reportStart)),
+      reportStart,
     );
+    const merged = startTime < reportStart;
+    const lastEnd = files.reduce((furthest, file) => {
+      const end = Number(file.endTime ?? 0);
+      return merged && end >= reportStart ? furthest : Math.max(furthest, end);
+    }, 0);
 
     // A report with no files, or one whose clock reads backwards, is a zero
     // rather than a negative: the column is `min(0)` and a negative duration

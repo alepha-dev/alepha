@@ -201,6 +201,31 @@ describe("lore quality push", () => {
     });
 
     /**
+     * Nightly merges its shards' reports (#Q6803), and the merged report's
+     * `startTime` is the merge's own, after every file. The last file is one
+     * whose tests are all skipped: Vitest gives it the merge's time too.
+     */
+    it("measures a report merged from shards from its earliest file", async () => {
+      const ctx = await push({
+        env: { GITHUB_SHA: "0b35cb3", GITHUB_REF_NAME: "main" },
+        files: {
+          "/repo/coverage/coverage-summary.json":
+            JSON.stringify(coverageSummary),
+          "/repo/coverage/test-results.json": JSON.stringify({
+            ...testResults,
+            startTime: 1_788_195_900_000,
+            testResults: [
+              ...testResults.testResults,
+              { startTime: 1_788_195_900_000, endTime: 1_788_195_900_000 },
+            ],
+          }),
+        },
+      });
+
+      expect(ctx.link.pushes[0].body.durationMs).toBe(131_771);
+    });
+
+    /**
      * The reports are input, never payload. A regression here is not a
      * slightly bigger request: it is a 413 on every push, which is exactly
      * how this shipped the first time.
