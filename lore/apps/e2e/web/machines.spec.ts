@@ -226,7 +226,10 @@ test.describe("Machines", () => {
     await expect(slugInput).toHaveValue("ovh-9", { timeout: 15_000 });
 
     // Deleting it from the list, which says what deleting does not do.
-    await page.getByRole("link", { name: "All machines" }).click();
+    await page
+      .getByRole("navigation", { name: "breadcrumb" })
+      .getByRole("link", { name: "Machines", exact: true })
+      .click();
     await page.waitForURL(`**/${project.slug}/settings/machines`, {
       timeout: 15_000,
     });

@@ -2,12 +2,7 @@ import { Badge, Button, useToast } from "@alepha/ui";
 import { PlateLayout } from "@alepha/ui/shell";
 import { useAction, useQueryClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import {
-  Link,
-  NestedView,
-  useRouter,
-  useRouterState,
-} from "alepha/react/router";
+import { NestedView, useRouter, useRouterState } from "alepha/react/router";
 import {
   Activity,
   Boxes,
@@ -15,6 +10,8 @@ import {
   ListChecks,
   Loader2,
   Settings,
+  Wifi,
+  WifiOff,
   Workflow,
 } from "lucide-react";
 import { useMemo } from "react";
@@ -23,10 +20,9 @@ import MachineUpgradeBadges from "./MachineUpgradeBadges.tsx";
 import { useMachine } from "./useMachine.ts";
 
 /**
- * The console for one machine, the TypeScript Bay (#Q5091): a header saying
- * which machine it is, whether it is connected and which Bay it runs, a bar
- * of tabs, and the tab under them. Each tab is its own URL, as on a host's
- * console (`BayLayout`).
+ * The console for one machine, the TypeScript Bay (#Q5091): a bar of tabs
+ * ending on whether the machine is connected, which Bay it runs and the
+ * upgrade under way (#Q6821), and the tab under it. Each tab is its own URL.
  *
  * ⚠️ **This is not a permission boundary.** `getMachine` is the gate
  * (`machine:read` in this project); what a member may change is the API's
@@ -105,6 +101,7 @@ const MachineLayout = () => {
   }
 
   const activeRoute = routerState.name ?? "machineOverview";
+  const StatusIcon = machine.online ? Wifi : WifiOff;
 
   return (
     <PlateLayout
@@ -112,75 +109,70 @@ const MachineLayout = () => {
       tabs={tabs}
       active={activeRoute}
       scroll={!SELF_SCROLLING_TABS.has(activeRoute)}
-      plate={
-        <div className="flex flex-col gap-2 px-4 pt-3 pb-3 md:px-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-semibold">{machine.slug}</h1>
-            {machine.label && (
-              <span className="text-muted-foreground text-sm">
-                {machine.label}
-              </span>
-            )}
-            <Badge variant={machine.online ? "default" : "outline"}>
-              {machine.online
-                ? tr("machines.state.online")
-                : tr("machines.state.offline")}
+      // The breadcrumb names the machine, so the page draws no title band.
+      title={machine.slug}
+      tabsActions={
+        <div
+          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+          data-testid="machine-facts"
+        >
+          <Badge
+            variant="tint"
+            tone={machine.online ? "success" : "warning"}
+            data-testid="machine-status"
+          >
+            <StatusIcon className="size-3" aria-hidden />
+            {machine.online
+              ? tr("machines.state.online")
+              : tr("machines.state.offline")}
+          </Badge>
+          {machine.version && (
+            <span
+              className="text-muted-foreground font-mono"
+              data-testid="machine-version"
+            >
+              {machine.version}
+            </span>
+          )}
+          <MachineUpgradeBadges machine={machine} />
+          {machine.pendingUpgradeVersion && (
+            <span className="inline-flex items-center gap-2">
+              {!machine.pendingUpgradeAuto && (
+                <Badge
+                  variant="tint"
+                  tone="warning"
+                  data-testid="machine-upgrade-pending"
+                >
+                  {`${tr("machines.state.upgradePending")} (${machine.pendingUpgradeVersion})`}
+                </Badge>
+              )}
+              {machine.home && machine.can.update && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outlined"
+                  loading={cancelUpgrade.loading}
+                  onClick={() => void cancelUpgrade.run()}
+                  data-testid="machine-upgrade-cancel-header"
+                >
+                  {tr("machines.action.cancelUpgrade")}
+                </Button>
+              )}
+            </span>
+          )}
+          {!machine.pendingUpgradeVersion && activeUpgrade && (
+            <Badge
+              variant="tint"
+              tone="info"
+              className="gap-1"
+              data-testid="machine-upgrading"
+            >
+              <Loader2 className="size-3 animate-spin" aria-hidden />
+              {activeUpgrade.targetVersion
+                ? `${tr("machines.state.upgrading")} (${activeUpgrade.targetVersion})`
+                : tr("machines.state.upgrading")}
             </Badge>
-            {machine.version && (
-              <span className="text-muted-foreground font-mono text-xs">
-                {`Bay ${machine.version}`}
-              </span>
-            )}
-            <MachineUpgradeBadges machine={machine} />
-            {machine.pendingUpgradeVersion && (
-              <span className="inline-flex items-center gap-2">
-                {!machine.pendingUpgradeAuto && (
-                  <Badge
-                    variant="tint"
-                    tone="warning"
-                    data-testid="machine-upgrade-pending"
-                  >
-                    {`${tr("machines.state.upgradePending")} (Bay ${machine.pendingUpgradeVersion})`}
-                  </Badge>
-                )}
-                {machine.home && machine.can.update && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outlined"
-                    loading={cancelUpgrade.loading}
-                    onClick={() => void cancelUpgrade.run()}
-                    data-testid="machine-upgrade-cancel-header"
-                  >
-                    {tr("machines.action.cancelUpgrade")}
-                  </Button>
-                )}
-              </span>
-            )}
-            {!machine.pendingUpgradeVersion && activeUpgrade && (
-              <Badge
-                variant="tint"
-                tone="info"
-                className="gap-1"
-                data-testid="machine-upgrading"
-              >
-                <Loader2 className="size-3 animate-spin" aria-hidden />
-                {activeUpgrade.targetVersion
-                  ? `${tr("machines.state.upgrading")} (Bay ${activeUpgrade.targetVersion})`
-                  : tr("machines.state.upgrading")}
-              </Badge>
-            )}
-            {projectSlug && (
-              <Link
-                href={router.path("projectSettingsMachines", {
-                  params: { projectSlug },
-                })}
-                className="text-muted-foreground hover:text-foreground ms-auto text-sm"
-              >
-                {tr("machine.back")}
-              </Link>
-            )}
-          </div>
+          )}
         </div>
       }
     >

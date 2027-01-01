@@ -1931,7 +1931,6 @@ export default {
   "machines.toast.upgradeCancelled": "Cancelled pending upgrade for $1",
   "machines.toast.deleted": "Machine deleted",
   "machines.toast.detached": "Machine detached",
-  "machine.back": "All machines",
   "machine.tab.overview": "Overview",
   "machine.tab.apps": "Apps",
   "machine.tab.metrics": "Metrics",

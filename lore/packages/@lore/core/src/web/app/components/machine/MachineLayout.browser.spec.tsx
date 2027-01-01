@@ -37,6 +37,7 @@ const MACHINE = "00000000-0000-4000-8000-0000000000a1";
 
 const world = {
   withRunners: true,
+  online: true,
   version: "1.3.0",
   targetVersion: "1.4.0",
   upgradable: false,
@@ -135,7 +136,7 @@ class FakeLinkProvider extends LinkProvider {
           id: MACHINE,
           slug: "vps-1",
           label: "VPS 1",
-          online: true,
+          online: world.online,
           home: true,
           homeProjectId: 7,
           homeProjectSlug: "acme",
@@ -236,6 +237,7 @@ describe("MachineLayout", () => {
   afterEach(async () => {
     cleanup();
     world.withRunners = true;
+    world.online = true;
     world.version = "1.3.0";
     world.targetVersion = "1.4.0";
     world.upgradable = false;
@@ -315,6 +317,39 @@ describe("MachineLayout", () => {
     }
   });
 
+  it("says its status and version at the end of the tab bar, with no title band (#Q6821)", async ({
+    expect,
+  }) => {
+    for (const [online, status] of [
+      [true, "Online"],
+      [false, "Offline"],
+    ] as const) {
+      world.online = online;
+      for (const tab of ["", "/apps", "/metrics", "/commands", "/settings"]) {
+        const view = await mountAt(`/acme/machines/vps-1${tab}`);
+        const facts = await within(view.container).findByTestId(
+          "machine-facts",
+        );
+        expect(
+          facts.closest('[data-slot="plate-tabs-actions"]'),
+          tab,
+        ).toBeTruthy();
+        expect(facts.textContent, tab).toBe(`${status}1.3.0`);
+        // The breadcrumb names the machine: here only screen readers do.
+        const heading = within(view.container).getByRole("heading", {
+          level: 1,
+        });
+        expect(heading.textContent, tab).toBe("vps-1");
+        expect(heading.className, tab).toContain("sr-only");
+        const band = view.container.querySelector('[data-slot="plate-band"]');
+        expect(band?.textContent, tab).not.toContain("VPS 1");
+        cleanup();
+        await alepha?.stop();
+        alepha = undefined;
+      }
+    }
+  });
+
   it("shows the Runners tab when the machine reports runners and hides it otherwise (#Q5672)", async ({
     expect,
   }) => {
@@ -367,8 +402,7 @@ describe("MachineLayout", () => {
     const badge = await within(view.container).findByTestId(
       "machine-upgrade-pending",
     );
-    expect(badge.textContent).toContain("Upgrade pending");
-    expect(badge.textContent).toContain("1.4.0");
+    expect(badge.textContent).toBe("Upgrade pending (1.4.0)");
     expect(
       within(view.container).getByTestId("machine-upgrade-cancel"),
     ).toBeTruthy();
@@ -428,7 +462,9 @@ describe("MachineLayout", () => {
     });
 
     await waitFor(() => {
-      expect(view.container.textContent).toContain("Bay 1.4.0");
+      expect(
+        within(view.container).getByTestId("machine-version").textContent,
+      ).toBe("1.4.0");
       expect(
         within(view.container).queryByTestId("machine-upgrading"),
       ).toBeNull();
@@ -497,7 +533,9 @@ describe("MachineLayout", () => {
       await router.push("/acme/machines/vps-2");
     });
     await waitFor(() => {
-      expect(view.container.textContent).toContain("vps-2");
+      expect(
+        within(view.container).getByRole("heading", { level: 1 }).textContent,
+      ).toBe("vps-2");
     });
     const afterSwitch = world.getMachineCount;
     await act(async () => {

@@ -1978,7 +1978,6 @@ export default {
   "machines.toast.upgradeCancelled": "Mise à jour en attente annulée pour $1",
   "machines.toast.deleted": "Machine supprimée",
   "machines.toast.detached": "Machine détachée",
-  "machine.back": "Toutes les machines",
   "machine.tab.overview": "Aperçu",
   "machine.tab.apps": "Apps",
   "machine.tab.metrics": "Mesures",
