@@ -104,7 +104,9 @@ changed bot shows a **changed** badge.
 What you set is used wherever the bot runs. For a run of a prompt, what the
 run itself names wins, then what the prompt names, then the bot's settings,
 then the project's defaults: picking a model in the run dialog still beats the
-bot's model.
+bot's model. The **Run** dialog opens on the prompt's machine and account, else
+on **Auto** and the project's default account: pick the bot's there when you
+want them.
 
 **Reset to defaults**, on the row of a changed built-in bot, deletes the
 project's settings for it after asking: it follows the project's defaults and
