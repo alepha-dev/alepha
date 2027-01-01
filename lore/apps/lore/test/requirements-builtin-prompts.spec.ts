@@ -263,17 +263,19 @@ describe("Requirements built-in prompts", () => {
     // A local build, never a deployed copy nor a ticket.
     expect(text).not.toContain("persona_signin_url");
     expect(text).not.toContain("app_instance_list");
-    expect(text).not.toContain("_lore/persona?ticket=");
+    expect(text).not.toContain("test-account?ticket=");
     expect(text).toContain("Start the built server (not a dev server)");
     expect(text).toContain("never production and never a deployed copy");
     expect(text).toContain("Never type a password and never sign up");
     // The picker first, then the POST fallback with the persona's id.
-    expect(text).toContain("persona picker (`AlephaLorePersonaCards`)");
-    expect(text).toContain("to `/_lore/persona`, with `persona` the id above");
-    expect(text).toContain(`- #A1 Léa: persona id "${persona.id}"`);
+    expect(text).toContain('"Use a test account", pick the persona there');
+    expect(text).toContain(
+      "to `/_auth/test-account`, with `account` the id above",
+    );
+    expect(text).toContain(`- #A1 Léa: account "${persona.id}"`);
     // Both refusals end not_run with a reason.
     expect(text).toContain(
-      '`not_run`, with the reason "the app does not install @alepha/lore/personas"',
+      '`not_run`, with the reason "the app\'s realm takes no test account"',
     );
     expect(text).toContain("If it answers a conflict");
     // The run records no copy, and names the build it played.
@@ -328,8 +330,8 @@ describe("Requirements built-in prompts", () => {
     const explore = await render("explore-as-persona", { persona: "A1" });
     expect(explore).toContain('persona #A1, "Léa"');
     expect(explore).toContain("- #U1 Create a promo code");
-    expect(explore).toContain(`- #A1 Léa: persona id "${persona.id}"`);
-    expect(explore).toContain("export LORE_PERSONA_MODE='local'");
+    expect(explore).toContain(`- #A1 Léa: account "${persona.id}"`);
+    expect(explore).toContain("export TEST_ACCOUNTS='[");
     expect(explore).not.toContain("persona_signin_url");
 
     const folio = (
@@ -423,9 +425,9 @@ describe("Requirements built-in prompts", () => {
       expect(text).toContain("As: #A1 Léa, #A2 Marc");
       expect(text).toContain("1. Marc: Types the code");
       expect(text).toContain("Record ONE run per use case");
-      expect(text).toContain(`- #A1 Léa: persona id "${persona.id}"`);
-      expect(text).toContain(`- #A2 Marc: persona id "${marc.id}"`);
-      expect(text).toContain("export LORE_PERSONA_MODE='local'");
+      expect(text).toContain(`- #A1 Léa: account "${persona.id}"`);
+      expect(text).toContain(`- #A2 Marc: account "${marc.id}"`);
+      expect(text).toContain("export TEST_ACCOUNTS='[");
       expect(text).not.toContain("persona_signin_url");
       expect(text).not.toContain("{{");
     });
@@ -449,7 +451,7 @@ describe("Requirements built-in prompts", () => {
       expect(text).toContain('every stale use case of the Lore project "Acme"');
       expect(text).toContain("### #U1 Create a promo code (stale)");
       expect(text).not.toContain("#U2 Redeem a code");
-      expect(text).toContain(`- #A1 Léa: persona id "${persona.id}"`);
+      expect(text).toContain(`- #A1 Léa: account "${persona.id}"`);
       expect(text).not.toContain("#A2 Marc");
       expect(text).not.toContain("{{");
       const again = await render("test-stale-use-cases", {});
@@ -485,7 +487,7 @@ describe("Requirements built-in prompts", () => {
         ),
       ) as Record<string, string>;
 
-    it("carries throwaway secrets drawn at each render, 127.0.0.1, local mode, the played personas without avatar, and an empty site gate", async ({
+    it("carries a throwaway secret drawn at each render, 127.0.0.1, the played personas as test accounts, and an empty site gate", async ({
       expect,
     }) => {
       const first = blockOf(await render("test-use-case", { useCase: "1" }));
@@ -495,27 +497,19 @@ describe("Requirements built-in prompts", () => {
 
       expect(env.SERVER_HOST).toBe("127.0.0.1");
       expect(Number(env.SERVER_PORT)).toBeGreaterThanOrEqual(20_000);
-      expect(env.LORE_PERSONA_MODE).toBe("local");
       expect(env.APP_SECRET!.length).toBeGreaterThanOrEqual(32);
-      expect(env.LORE_PERSONA_KEY!.length).toBeGreaterThanOrEqual(32);
       expect(again.APP_SECRET).not.toBe(env.APP_SECRET);
-      expect(again.LORE_PERSONA_KEY).not.toBe(env.LORE_PERSONA_KEY);
       expect(env.SITE_GATE_USERNAME).toBe("");
       expect(env.SITE_GATE_PASSWORD).toBe("");
 
-      const snapshot = JSON.parse(env.LORE_PERSONAS!);
-      expect(snapshot).toEqual({
-        v: 1,
-        personas: [
-          {
-            id: String(persona.id),
-            number: 1,
-            name: "Léa",
-            title: "Shop manager",
-            email: "lea@acme.test",
-          },
-        ],
-      });
+      expect(JSON.parse(env.TEST_ACCOUNTS!)).toEqual([
+        {
+          id: String(persona.id),
+          name: "Léa",
+          title: "Shop manager",
+          email: "lea@acme.test",
+        },
+      ]);
       // No ticket is ever minted for a local run.
       expect(first).not.toContain("ticket");
     });
@@ -536,12 +530,12 @@ describe("Requirements built-in prompts", () => {
         persona: String(obrien.number),
       });
       const env = run(blockOf(text));
-      const [entry] = JSON.parse(env.LORE_PERSONAS!).personas;
+      const [entry] = JSON.parse(env.TEST_ACCOUNTS!);
       expect(entry.name).toBe("Seán O'Brien");
       expect(entry.title).toBe('Buyer\'s "lead"');
       expect(entry.id).toBe(String(obrien.id));
       expect(text).toContain(
-        `- #A${obrien.number} Seán O'Brien: persona id "${obrien.id}"`,
+        `- #A${obrien.number} Seán O'Brien: account "${obrien.id}"`,
       );
     });
   });

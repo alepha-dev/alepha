@@ -88,8 +88,14 @@ a persona**. **Delete** is under the three dots.
 
 ## Signing in as a persona
 
-An app built with Alepha signs its personas in with no password through
-`@alepha/lore/personas`. Where depends on who signs in:
+An app built with Alepha signs its personas in with no password, once its
+realm takes [test accounts](/docs/guides-security-test-accounts):
+
+```ts
+$realm({ features: { testAccounts: true } });
+```
+
+Where depends on who signs in:
 
 - A **test or explore prompt** plays a build of its own, started with a
   persona environment the prompt carries, and signs in through its login
@@ -124,18 +130,16 @@ another setting when it was turned off keeps it, to set it back to **Off**:
 
 ### On a local build
 
-A test or explore prompt carries `LORE_PERSONA_MODE=local`, a throwaway
-`LORE_PERSONA_KEY` and `LORE_PERSONAS`, the personas the run plays (see
-[Tests and runs](/lore/docs/plan-verify)). The agent starts the built app with
-them on `127.0.0.1` and signs in on its login page. The app refuses to start
-in `local` mode unless it listens on a loopback address (`127.0.0.1`, `::1`
-or `localhost`), so nobody else can reach that page:
+A test or explore prompt carries `TEST_ACCOUNTS`, the personas the run plays
+(see [Tests and runs](/lore/docs/plan-verify)). The agent starts the built app
+with them on `127.0.0.1` and signs in on its login page. The app refuses to
+start with that variable unless it listens on a loopback address, so nobody
+else can reach that page:
 
-- with the persona picker (**Sign in as a persona**, under the sign-in form),
-  when the app installs `AlephaLorePersonaCards`;
-- without it, by posting the form the picker would to `/_lore/persona`, with
-  the persona's id, from a page of the app. An app that installs
-  `AlephaLorePersonas` alone needs nothing more.
+- with **Use a test account**, under the sign-in form of `@alepha/ui`;
+- on a login page of the app's own, by posting the same form, `account` (the
+  persona's id) and `redirect`, to `/_auth/test-account` from a page of the
+  app.
 
 No copy is deployed and no sign-in link is minted.
 

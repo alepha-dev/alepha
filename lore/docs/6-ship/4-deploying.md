@@ -185,7 +185,7 @@ Three families of name are refused, and the refusal says so:
   `STORAGE_PATH`, `SERVER_HOST`, `SERVER_PORT` and the `S3_*` names.
 - The names Lore writes itself from the copy's **Settings** tab:
   `SITE_GATE_USERNAME` and `SITE_GATE_PASSWORD` (**Protect the app**), and
-  `LORE_PERSONA_KEY` and `LORE_PERSONA_MODE` (**Persona sign-in**, see
+  `TEST_ACCOUNTS_KEY` (**Persona sign-in**, see
   [Personas](/lore/docs/plan-personas)). They show on this tab
   marked **Managed by Lore**, and only their setting changes them.
 

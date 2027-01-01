@@ -27,11 +27,10 @@ import {
 import { DeployTargetRows } from "./support/deployTargets.ts";
 
 /**
- * A copy's persona access mode and the two Lore-managed rows it travels as
- * (#Q4596): `LORE_PERSONA_KEY`, minted once per turn-on, and
- * `LORE_PERSONA_MODE`. Both are rows of the copy's secret set, so the deploy
- * and a Bay machine's pull carry them; a person can neither set nor delete
- * one by name.
+ * A copy's persona access mode and the Lore-managed row it travels as
+ * (#Q4596): `TEST_ACCOUNTS_KEY`, minted once per turn-on. It is a row of the
+ * copy's secret set, so the deploy and a Bay machine's pull carry it; a person
+ * can neither set nor delete it by name.
  */
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 
@@ -137,62 +136,44 @@ describe("a copy's persona mode", () => {
   it("is off by default, with no key in the set", async () => {
     const w = await world();
     expect(w.instance.personaMode).toBe("off");
-    expect(await opened(w)).not.toHaveProperty("LORE_PERSONA_KEY");
+    expect(await opened(w)).not.toHaveProperty("TEST_ACCOUNTS_KEY");
   });
 
-  it("writes the key and the mode as rows the deploy opens", async () => {
+  it("writes the key as a row the deploy opens", async () => {
     const w = await world();
     const updated = await setMode(w, { personaMode: "agents" });
 
     expect(updated.personaMode).toBe("agents");
     const set = await opened(w);
-    expect(set.LORE_PERSONA_MODE).toBe("agents");
-    expect(set.LORE_PERSONA_KEY).toMatch(/^[A-Za-z0-9_-]{64}$/);
+    expect(set.TEST_ACCOUNTS_KEY).toMatch(/^[A-Za-z0-9_-]{64}$/);
   });
 
   it("keeps the key stable across opens", async () => {
     const w = await world();
     await setMode(w, { personaMode: "agents" });
-    const first = (await opened(w)).LORE_PERSONA_KEY;
+    const first = (await opened(w)).TEST_ACCOUNTS_KEY;
     // Two deploys open the set twice: the same key both times.
-    expect((await opened(w)).LORE_PERSONA_KEY).toBe(first);
+    expect((await opened(w)).TEST_ACCOUNTS_KEY).toBe(first);
   });
 
-  it("has no public mode, and delivers a mode row sealed as public as agents (#Q5259)", async () => {
+  it("has no public mode (#Q5259)", async () => {
     const w = await world();
     await expect(
       setMode(w, { personaMode: "public" as "agents" }),
     ).rejects.toThrow();
-
-    await setMode(w, { personaMode: "agents" });
-    // A row sealed before the mode was removed: the migration rewrote the
-    // copy's mode, not this sealed value.
-    await alepha.inject(AppSecretService).setManaged({
-      instanceId: w.instance.id,
-      key: "LORE_PERSONA_MODE",
-      value: "public",
-      readable: true,
-    });
-    expect((await opened(w)).LORE_PERSONA_MODE).toBe("agents");
-    expect(
-      await alepha
-        .inject(AppSecretService)
-        .openManaged(w.instance.id, "LORE_PERSONA_MODE"),
-    ).toBe("agents");
   });
 
-  it("deletes both rows when set off, and mints a new key when turned on again", async () => {
+  it("deletes the key when set off, and mints a new key when turned on again", async () => {
     const w = await world();
     await setMode(w, { personaMode: "agents" });
-    const first = (await opened(w)).LORE_PERSONA_KEY;
+    const first = (await opened(w)).TEST_ACCOUNTS_KEY;
 
     await setMode(w, { personaMode: "off" });
     const off = await opened(w);
-    expect(off).not.toHaveProperty("LORE_PERSONA_KEY");
-    expect(off).not.toHaveProperty("LORE_PERSONA_MODE");
+    expect(off).not.toHaveProperty("TEST_ACCOUNTS_KEY");
 
     await setMode(w, { personaMode: "agents" });
-    expect((await opened(w)).LORE_PERSONA_KEY).not.toBe(first);
+    expect((await opened(w)).TEST_ACCOUNTS_KEY).not.toBe(first);
   });
 
   it("refuses any mode but off on production without a confirmation", async () => {
@@ -201,7 +182,7 @@ describe("a copy's persona mode", () => {
     await expect(setMode(w, { personaMode: "agents" })).rejects.toThrow(
       /production copy/,
     );
-    expect(await opened(w)).not.toHaveProperty("LORE_PERSONA_KEY");
+    expect(await opened(w)).not.toHaveProperty("TEST_ACCOUNTS_KEY");
 
     const updated = await setMode(w, {
       personaMode: "agents",
@@ -224,8 +205,7 @@ describe("a copy's persona mode", () => {
     const pulled = await alepha
       .inject(AppSecretService)
       .open(w.instance.id, { except: BAY_OWNED_SECRET_KEYS });
-    expect(pulled.LORE_PERSONA_MODE).toBe("agents");
-    expect(pulled.LORE_PERSONA_KEY).toBeTruthy();
+    expect(pulled.TEST_ACCOUNTS_KEY).toBeTruthy();
   });
 
   it("records on the deployment the mode it was queued with", async () => {
@@ -297,9 +277,9 @@ describe("a copy's persona mode", () => {
           { user: w.user },
         )
       ).data;
-      expect(listed.reserved).toContain("LORE_PERSONA_KEY");
+      expect(listed.reserved).toContain("TEST_ACCOUNTS_KEY");
       expect(listed.reserved).toContain("SITE_GATE_PASSWORD");
-      const key = listed.items.find((it) => it.key === "LORE_PERSONA_KEY");
+      const key = listed.items.find((it) => it.key === "TEST_ACCOUNTS_KEY");
       expect(key?.managed).toBe(true);
       expect(key?.kind).toBe("secret");
 
@@ -309,7 +289,7 @@ describe("a copy's persona mode", () => {
             params: {
               projectId: w.project.id,
               instanceId: w.instance.id,
-              key: "LORE_PERSONA_KEY",
+              key: "TEST_ACCOUNTS_KEY",
             },
           },
           { user: w.user },

@@ -1,26 +1,21 @@
-import type { LorePersona } from "@alepha/lore/personas";
+import type { TestAccount } from "alepha/api/users";
 
 import type { Persona } from "../entities/personas.ts";
 import { PersonaEmail } from "../schemas/PersonaEmail.ts";
 
 /**
- * A persona as Lore hands it to an app (#E186): in a sign-in ticket, and in
- * the `LORE_PERSONAS` snapshot a local test or explore run starts its build
- * with (`LocalRunEnv`).
+ * A persona as the framework's test account (#E186, #Q6876): what a sign-in
+ * link carries, and an entry of the `TEST_ACCOUNTS` a local test or explore
+ * run starts its build with (`LocalRunEnv`).
  *
- * Card and sign-in fields only: never who the persona is, its goals or its
- * frustrations, and never its picture. Lore writes no snapshot into a
- * deployed copy (#Q5259): a deployed copy signs personas in through tickets
- * alone, so there is no picker on its login page to feed.
+ * Sign-in fields only: never who the persona is, its goals, its frustrations
+ * or its picture. Lore writes no list into a deployed copy (#Q5259): a
+ * deployed copy signs personas in through links alone.
  */
 export class PersonaSnapshotService {
-  /**
-   * A persona as a ticket and a picker card need it.
-   */
-  public toLorePersona(row: Persona, projectSlug: string): LorePersona {
+  public toTestAccount(row: Persona, projectSlug: string): TestAccount {
     return {
       id: String(row.id),
-      number: row.number,
       name: row.name,
       ...(row.role ? { title: row.role } : {}),
       email: PersonaEmail.of(row, projectSlug),

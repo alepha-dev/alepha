@@ -47,44 +47,6 @@ export default defineConfig([
     dts: false,
     outDir: "dist/sigil",
   },
-  // Persona sign-in (#E186): a server entry with its route, and a browser
-  // entry with the shared schemas only, like `./sigil`.
-  {
-    entry: "src/personas/index.ts",
-    format: ["esm"],
-    sourcemap: true,
-    fixedExtension: false,
-    outDir: "dist/personas",
-    dts: true,
-    deps,
-  },
-  {
-    entry: "src/personas/index.browser.ts",
-    platform: "browser",
-    sourcemap: true,
-    fixedExtension: false,
-    dts: false,
-    outDir: "dist/personas",
-  },
-  // The login page cards (#Q4600): their own subpath, the one that imports
-  // `@alepha/ui`, an optional peer.
-  {
-    entry: "src/personas/cards/index.ts",
-    format: ["esm"],
-    sourcemap: true,
-    fixedExtension: false,
-    outDir: "dist/personas/cards",
-    dts: true,
-    deps,
-  },
-  {
-    entry: "src/personas/cards/index.browser.ts",
-    platform: "browser",
-    sourcemap: true,
-    fixedExtension: false,
-    dts: false,
-    outDir: "dist/personas/cards",
-  },
   {
     entry: "src/cli/index.ts",
     format: ["esm"],

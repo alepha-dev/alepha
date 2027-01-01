@@ -1,13 +1,13 @@
-import { LORE_PERSONA_PATH, PersonaTicketCodec } from "@alepha/lore/personas";
 import { auditActor, auditScope } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { AppPersonaModeService, AppSecretService } from "@lore/ship/api";
 import { appInstances, appSecrets, deployments } from "@lore/ship/schemas";
 import { $inject, type Infer } from "alepha";
-import { DateTimeProvider } from "alepha/datetime";
+import { TestAccountTicketCodec } from "alepha/api/users";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, NotFoundError } from "alepha/server";
+import { alephaServerAuthRoutes } from "alepha/server/auth";
 
 import type { Persona } from "../entities/personas.ts";
 import { personaTickets } from "../entities/personaTickets.ts";
@@ -15,8 +15,9 @@ import { PersonaSnapshotService } from "./PersonaSnapshotService.ts";
 import { PlanRequirementsAudits } from "./PlanRequirementsAudits.ts";
 
 /**
- * Mints persona sign-in tickets (#Q4599): signed with the copy's
- * `LORE_PERSONA_KEY`, about 60 seconds, single use, carrying the persona
+ * Mints persona sign-in tickets (#Q4599), the framework's test account
+ * tickets (`TestAccountTicketCodec`): signed with the copy's
+ * `TEST_ACCOUNTS_KEY`, about 60 seconds, single use, carrying the persona
  * itself and where to land. Open as, `lore persona signin`, the MCP tool
  * `persona_signin_url` and the Playwright fixture all come here.
  *
@@ -39,8 +40,7 @@ export class PersonaTicketService {
   protected readonly secretRows = $repository(appSecrets);
   protected readonly secrets = $inject(AppSecretService);
   protected readonly snapshots = $inject(PersonaSnapshotService);
-  protected readonly codec = $inject(PersonaTicketCodec);
-  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly codec = $inject(TestAccountTicketCodec);
   protected readonly audits = $inject(PlanRequirementsAudits);
 
   /**
@@ -167,29 +167,19 @@ export class PersonaTicketService {
 
     const project = await this.projects.findById(input.persona.projectId);
     const slug = project?.slug || `project-${input.persona.projectId}`;
-    const now = Math.floor(this.dateTime.nowMillis() / 1000);
-    const exp = now + PersonaTicketCodec.TTL_SECONDS;
-    const jti = crypto.randomUUID();
-    const token = await this.codec.sign(
-      {
-        v: 1,
-        aud: await this.codec.audienceOf(key),
-        jti,
-        iat: now,
-        exp,
-        ...(input.redirect ? { redirect: input.redirect } : {}),
-        persona: this.snapshots.toLorePersona(input.persona, slug),
-      },
+    const { token, ticket } = await this.codec.create(
+      this.snapshots.toTestAccount(input.persona, slug),
       key,
+      { redirect: input.redirect },
     );
-    const expiresAt = new Date(exp * 1000).toISOString();
+    const expiresAt = new Date(ticket.exp * 1000).toISOString();
 
     await this.tickets.create({
       projectId: input.persona.projectId,
       personaId: input.persona.id,
       instanceId: copy.id,
       callerId: input.caller?.id,
-      jti,
+      jti: ticket.jti,
       expiresAt,
     });
     await this.audits.persona.logSuccess("signin", {
@@ -202,7 +192,7 @@ export class PersonaTicketService {
 
     const base = (copy.url ?? "").replace(/\/+$/, "");
     return {
-      url: `${base}${LORE_PERSONA_PATH}?ticket=${encodeURIComponent(token)}`,
+      url: `${base}${alephaServerAuthRoutes.testAccount}?ticket=${encodeURIComponent(token)}`,
       expiresAt,
       app: copy.app,
       env: copy.env,

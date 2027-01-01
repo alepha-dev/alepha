@@ -1,4 +1,3 @@
-import { PersonaTicketCodec } from "@alepha/lore/personas";
 import { ProjectCapabilityController } from "@lore/core/api";
 import {
   PersonaController,
@@ -10,6 +9,7 @@ import { personaTickets } from "@lore/plan-requirements/schemas";
 import { AppController, AppSecretService } from "@lore/ship/api";
 import { appInstances, deployments } from "@lore/ship/schemas";
 import { AuditService } from "alepha/api/audits";
+import { TestAccountTicketCodec } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -121,26 +121,22 @@ describe("persona sign-in tickets", () => {
 
     const res = await mint(member, lea.number, { redirect: "/orders" });
     expect(res.data.url).toMatch(
-      /^https:\/\/staging\.shop\.example\/_lore\/persona\?ticket=/,
+      /^https:\/\/staging\.shop\.example\/_auth\/test-account\?ticket=/,
     );
 
     const key = (await ctx.alepha
       .inject(AppSecretService)
-      .openManaged(made.id, "LORE_PERSONA_KEY")) as string;
+      .openManaged(made.id, "TEST_ACCOUNTS_KEY")) as string;
     const token = decodeURIComponent(res.data.url.split("ticket=")[1]!);
-    const now = Math.floor(
-      ctx.alepha.inject(DateTimeProvider).nowMillis() / 1000,
-    );
-    const verified = await new PersonaTicketCodec().verify(token, key, now);
-    expect(verified.ok).toBe(true);
-    if (!verified.ok) return;
-    expect(verified.ticket.persona).toMatchObject({
+    const { ticket } = await ctx.alepha
+      .inject(TestAccountTicketCodec)
+      .verify(token, key);
+    expect(ticket?.account).toMatchObject({
       id: String(lea.id),
       name: "Léa Martin",
       title: "Shop manager",
     });
-    expect(verified.ticket.redirect).toBe("/orders");
-    expect(verified.ticket.exp - verified.ticket.iat).toBe(60);
+    expect(ticket?.redirect).toBe("/orders");
 
     const rows = await ctx.alepha.inject(Rows).tickets.findMany({});
     expect(rows).toEqual([
@@ -148,7 +144,7 @@ describe("persona sign-in tickets", () => {
         personaId: lea.id,
         instanceId: made.id,
         callerId: member,
-        jti: verified.ticket.jti,
+        jti: ticket?.jti,
       }),
     ]);
     const audits = await ctx.alepha

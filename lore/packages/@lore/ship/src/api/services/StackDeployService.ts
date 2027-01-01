@@ -53,9 +53,9 @@ import { StackVariableService } from "./StackVariableService.ts";
  * service `hub`), is **paired** with it: the stack deploy is its deploy.
  * Lore writes what the copy's set must carry (the persona snapshot) before
  * the command is queued, records a `deployments` row for the copy on the
- * same command, and hands its Lore-managed rows (`LORE_PERSONA_KEY`, ...)
+ * same command, and hands its Lore-managed rows (`TEST_ACCOUNTS_KEY`, ...)
  * to the machine as stack variables suffixed with the service's name
- * (`LORE_PERSONA_KEY_HUB`), which the compose file passes on. A change to
+ * (`TEST_ACCOUNTS_KEY_HUB`), which the compose file passes on. A change to
  * such a copy's environment redeploys the stack environment's revision.
  *
  * Which commit the copy runs is known once the machine says which image it
@@ -945,7 +945,7 @@ export class StackDeployService {
   /**
    * The Lore-managed rows of the copies paired with a stack deploy (the
    * copies its command recorded a deploy row for), each suffixed with the
-   * copy's service: `LORE_PERSONA_KEY` of `hub` is `LORE_PERSONA_KEY_HUB`.
+   * copy's service: `TEST_ACCOUNTS_KEY` of `hub` is `TEST_ACCOUNTS_KEY_HUB`.
    * Never a value a person typed: only the names Lore writes itself.
    */
   protected async pairedVariablesFor(

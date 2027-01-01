@@ -47,35 +47,33 @@ shell `export` lines:
 export APP_SECRET='…'          # drawn for this prompt, thrown away after
 export SERVER_HOST='127.0.0.1'
 export SERVER_PORT='24817'     # drawn at random: another free port if taken
-export LORE_PERSONA_MODE='local'
-export LORE_PERSONA_KEY='…'    # drawn for this prompt
-export LORE_PERSONAS='{"v":1,"personas":[…]}'
+export TEST_ACCOUNTS='[…]'     # the personas the run plays
 export SITE_GATE_USERNAME=''
 export SITE_GATE_PASSWORD=''
 ```
 
-- The secrets are new at every copy or run, and belong to nobody: a deployed
-  copy's key never leaves Lore.
+- The secret is new at every copy or run, and belongs to nobody: a deployed
+  copy's never leaves Lore.
 - The server listens on `127.0.0.1` only, since anyone reaching its login
-  page could sign in as a persona: in `local` mode the app refuses to start
-  on any other address.
-- `LORE_PERSONAS` holds the personas the run plays: a use case's actors, or
+  page could sign in as a persona: the app refuses to start with
+  `TEST_ACCOUNTS` on any other address.
+- `TEST_ACCOUNTS` holds the personas the run plays: a use case's actors, or
   a persona and those it plays with. The site gate is left off.
 
 ### Signing in
 
 An agent never types a password and never makes an account of its own. The
-app installs [`@alepha/lore/personas`](/lore/docs/plan-personas), and with the
-environment above:
+app's realm takes [test accounts](/docs/guides-security-test-accounts), and
+with the environment above:
 
-1. On a login page that shows the persona picker, it picks the persona.
-2. Without the picker (an app with `AlephaLorePersonas` alone), it posts the
-   form the picker would, from a page of the app, to `/_lore/persona`, with
-   the persona's id the prompt prints beside its reference.
+1. On a login page that shows **Use a test account**, it picks the persona.
+2. On a login page of the app's own, it posts the same form, from a page of
+   the app, to `/_auth/test-account`, with the persona's id the prompt prints
+   beside its reference.
 
 A criterion that needs the persona's role is **Not run**, with the reason,
-when the app does not install `@alepha/lore/personas`, or when the persona's
-e-mail is already taken by an account the app's own seed made.
+when the app's realm takes no test account, or when the persona's e-mail is
+already taken by an account the app's own seed made.
 
 The run is recorded with no app and no environment, and its note names the
 build played: its branch or ref, and its commit.

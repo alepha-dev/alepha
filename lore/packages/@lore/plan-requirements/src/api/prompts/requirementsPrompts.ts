@@ -11,9 +11,9 @@ import {
  * nobody answers a run, so no step asks for anything.
  *
  * ⚠️ English, never localized: their words name the tools they call. A
- * test or explore prompt carries an env block (#Q4751) whose `APP_SECRET`
- * and `LORE_PERSONA_KEY` are throwaway on purpose, drawn at each render for
- * a local build: never a deployed copy's secret, which no prompt carries.
+ * test or explore prompt carries an env block (#Q4751) whose `APP_SECRET` is
+ * throwaway on purpose, drawn at each render for a local build: never a
+ * deployed copy's secret, which no prompt carries.
  */
 
 /**
@@ -33,32 +33,31 @@ On a build of your own, never production and never a deployed copy:
 ${env}
 \`\`\`
 
-   \`SERVER_PORT\` is drawn at random: if it is taken, export another free port. Keep \`SERVER_HOST\` on 127.0.0.1, never 0.0.0.0: the persona picker would sign anyone on the network in, and the app refuses to start in local mode on any address but a loopback one. The secrets are throwaway, drawn for this run: use no other, and none from the app's \`.env\`. Leave the site gate empty, whatever the \`.env\` says.
+   \`SERVER_PORT\` is drawn at random: if it is taken, export another free port. Keep \`SERVER_HOST\` on 127.0.0.1, never 0.0.0.0: its login page signs anyone who reaches it in as a persona, and the app refuses to start with \`TEST_ACCOUNTS\` on any address but a loopback one. The secret is throwaway, drawn for this run: use no other, and none from the app's \`.env\`. Leave the site gate empty, whatever the \`.env\` says.
 4. Play it in a real browser, as the persona would: with \`playwright-cli\` when it is on the host (\`command -v playwright-cli\`), opening only the server you started. Without a browser, say what you could not play and why: reading the code is not a run.
 5. Stop the server when you are done.`;
 
 /**
- * How a test or explore run signs in on its local build (#Q4751): the
- * login page's persona picker when the app shows it, else the same-origin
- * POST it would send. `persona` is the snapshot entry's id, Lore's persona
- * id: `PersonaSignInService.fromCard` matches nothing else.
+ * How a test or explore run signs in on its local build (#Q4751): the login
+ * page's picker of test accounts when the app shows it, else the same-origin
+ * POST it would send. `account` is Lore's persona id.
  */
 const localSignInRule = (signIn: string) => `## Signing in
 
-The personas you play, with the id each signs in by:
+The personas you play are test accounts of the app, each with the id it signs in by:
 ${signIn}
 
-1. Open the app's login page with \`playwright-cli\`. If it shows the persona picker (\`AlephaLorePersonaCards\`), pick the persona.
-2. If it does not (the app installs only \`AlephaLorePersonas\`), sign in from any page of the app with the same POST the picker sends: a form posted from that page to \`/_lore/persona\`, with \`persona\` the id above and \`redirect\` the in-app path to land on, for instance with \`playwright-cli eval\`:
+1. Open the app's login page with \`playwright-cli\`. If it shows "Use a test account", pick the persona there.
+2. If it does not (the app has a login page of its own), sign in from any page of the app with the same POST the picker sends: a form posted from that page to \`/_auth/test-account\`, with \`account\` the id above and \`redirect\` the in-app path to land on, for instance with \`playwright-cli eval\`:
 
 \`\`\`js
-const form = Object.assign(document.createElement("form"), { method: "POST", action: "/_lore/persona" });
-for (const [name, value] of [["persona", "<id>"], ["redirect", "/"]]) form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
+const form = Object.assign(document.createElement("form"), { method: "POST", action: "/_auth/test-account" });
+for (const [name, value] of [["account", "<id>"], ["redirect", "/"]]) form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
 document.body.append(form); form.submit();
 \`\`\`
 
 - Never type a password and never sign up: the persona's account is the one the app signs you into.
-- If \`/_lore/persona\` answers 404 although the server runs with the block, check the app installs \`@alepha/lore/personas\` (\`AlephaLorePersonas\`). When it does not, every criterion that needs a role is \`not_run\`, with the reason "the app does not install @alepha/lore/personas".
+- If \`/_auth/test-account\` answers 404 although the server runs with the block, check the app's realm sets \`features: { testAccounts: true }\`. When it does not, every criterion that needs a role is \`not_run\`, with the reason "the app's realm takes no test account".
 - If it answers a conflict (the e-mail belongs to an account the app's own seed created), every criterion that needs that persona's role is \`not_run\`, with what it answered. Never sign in with the seed's password.`;
 
 export const testUseCasePromptText = `You are testing use case {{useCase.reference}}, "{{useCase.title}}", of the Lore project "{{project}}" ({{useCase.url}}). Play it; fix nothing.

@@ -30,36 +30,6 @@ describe("@alepha/lore packaging", () => {
   });
 
   /**
-   * Persona sign-in (#E186): the route on the server, the shared schemas
-   * alone in a browser, published from dist like `./sigil`.
-   */
-  it("exports ./personas behind a browser condition, published from dist", () => {
-    const personas = manifest.exports["./personas"];
-    expect(personas.browser).toBeDefined();
-    expect(personas.types).toBeDefined();
-    const published = manifest.publishConfig.exports["./personas"];
-    expect(published.types).toMatch(/^\.\/dist\//);
-    expect(published.browser).toMatch(
-      /^\.\/dist\/personas\/index\.browser\.js$/,
-    );
-  });
-
-  /**
-   * The login page cards (#Q4600) are the one part that imports `@alepha/ui`:
-   * a subpath of their own, `@alepha/ui` an optional peer, so an app that
-   * only reports through the sigil installs nothing more.
-   */
-  it("exports ./personas/cards, with @alepha/ui an optional peer", () => {
-    const cards = manifest.exports["./personas/cards"];
-    expect(cards.browser).toBeDefined();
-    expect(manifest.publishConfig.exports["./personas/cards"].types).toMatch(
-      /^\.\/dist\/personas\/cards\//,
-    );
-    expect(manifest.peerDependencies["@alepha/ui"]).toBeDefined();
-    expect(manifest.peerDependenciesMeta["@alepha/ui"].optional).toBe(true);
-  });
-
-  /**
    * The `loginAs` fixture (#Q4602) is a subpath of its own: the reporter's
    * module imports `@playwright/test` for its types alone.
    */
@@ -68,12 +38,6 @@ describe("@alepha/lore packaging", () => {
     expect(
       manifest.publishConfig.exports["./playwright/fixtures"].types,
     ).toMatch(/^\.\/dist\/playwright\/fixtures\//);
-  });
-
-  it("resolves ./personas through the exports map", async () => {
-    const personas = await import("@alepha/lore/personas");
-    expect(personas.AlephaLorePersonas).toBeDefined();
-    expect(personas.PersonaTicketCodec).toBeDefined();
   });
 
   /**

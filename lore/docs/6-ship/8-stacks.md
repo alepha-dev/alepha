@@ -193,24 +193,22 @@ stack's deploy as that instance's deploy:
   push-image`; for any other image the deploy names no commit;
 - what Lore writes for the instance itself, such as [persona
   sign-in](/lore/docs/plan-personas), reaches the server as variables of the
-  stack, each named after the service: `LORE_PERSONA_KEY_HUB` and
-  `LORE_PERSONA_MODE_HUB` for `hub`. The Compose file passes them on to the
-  service:
+  stack, each named after the service: `TEST_ACCOUNTS_KEY_HUB` for `hub`. The
+  Compose file passes them on to the service:
 
 ```yaml
 services:
   hub:
     image: registry.example.test/crm/hub:1.4.0
     environment:
-      LORE_PERSONA_KEY: ${LORE_PERSONA_KEY_HUB:-}
-      LORE_PERSONA_MODE: ${LORE_PERSONA_MODE_HUB:-}
+      TEST_ACCOUNTS_KEY: ${TEST_ACCOUNTS_KEY_HUB:-}
 ```
 
 - a change to one of those settings deploys the stack environment's current
   revision again, a minute later.
 
 A name is upper-cased, with anything but a letter or a digit as `_`: the
-service `edge-api` gives `LORE_PERSONA_KEY_EDGE_API`.
+service `edge-api` gives `TEST_ACCOUNTS_KEY_EDGE_API`.
 
 ## The environment page
 

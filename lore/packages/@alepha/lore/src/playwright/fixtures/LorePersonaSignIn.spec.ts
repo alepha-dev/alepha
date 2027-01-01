@@ -2,30 +2,25 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { Alepha } from "alepha";
-import { $realm } from "alepha/api/users";
-import { DateTimeProvider } from "alepha/datetime";
+import { $realm, TestAccountTicketCodec } from "alepha/api/users";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer, ServerProvider } from "alepha/server";
-import { AlephaServerAuth } from "alepha/server/auth";
+import { AlephaServerAuth, alephaServerAuthRoutes } from "alepha/server/auth";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  AlephaLorePersonas,
-  PersonaTicketCodec,
-} from "../../personas/index.ts";
 import { LorePersonaSignIn } from "./LorePersonaSignIn.ts";
 
 const KEY = "a-copy-key-of-sixty-four-characters-aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 class App {
-  users = $realm();
+  users = $realm({ features: { testAccounts: true } });
 }
 
 /**
  * The `loginAs` fixture's half that talks to Lore (#Q4602), against a fake
- * Lore that mints with the copy's key and a real app with the persona
- * route: the URL it answers signs the persona in.
+ * Lore that mints with the copy's key and a real app that takes test
+ * accounts: the URL it answers signs the persona in.
  */
 describe("LorePersonaSignIn", () => {
   const servers: Server[] = [];
@@ -43,16 +38,14 @@ describe("LorePersonaSignIn", () => {
         SERVER_PORT: 0,
         DATABASE_URL: ":memory:",
         APP_SECRET: "a-strong-and-unique-app-secret-for-tests",
-        LORE_PERSONA_KEY: KEY,
-        LORE_PERSONA_MODE: "agents",
+        TEST_ACCOUNTS_KEY: KEY,
       },
     })
       .with(AlephaOrm)
       .with(AlephaServer)
       .with(AlephaSecurity)
       .with(AlephaServerAuth)
-      .with(App)
-      .with(AlephaLorePersonas);
+      .with(App);
     await alepha.start();
     apps.push(alepha);
     return alepha;
@@ -63,7 +56,7 @@ describe("LorePersonaSignIn", () => {
    */
   const fakeLore = async (copy: Alepha) => {
     const seen: Array<{ path: string; body: unknown; auth?: string }> = [];
-    const codec = new PersonaTicketCodec();
+    const codec = copy.inject(TestAccountTicketCodec);
     const server = createServer(async (req, res) => {
       let raw = "";
       for await (const chunk of req) raw += chunk;
@@ -85,29 +78,18 @@ describe("LorePersonaSignIn", () => {
       }
       const mint = /^\/api\/signInAsPersona\/7\/(\d+)$/.exec(req.url ?? "");
       if (mint) {
-        const now = Math.floor(
-          copy.inject(DateTimeProvider).nowMillis() / 1000,
-        );
-        const token = await codec.sign(
+        const { token } = await codec.create(
           {
-            v: 1,
-            aud: await codec.audienceOf(KEY),
-            jti: crypto.randomUUID(),
-            iat: now,
-            exp: now + 60,
-            redirect: body?.redirect,
-            persona: {
-              id: `p${mint[1]}`,
-              number: Number(mint[1]),
-              name: mint[1] === "3" ? "Léa" : "Paul",
-              email: `persona-${mint[1]}.acme@personas.invalid`,
-            },
+            id: `p${mint[1]}`,
+            name: mint[1] === "3" ? "Léa" : "Paul",
+            email: `persona-${mint[1]}.acme@personas.invalid`,
           },
           KEY,
+          { redirect: body?.redirect },
         );
         const base = copy.inject(ServerProvider).hostname;
         return json(200, {
-          url: `${base}/_lore/persona?ticket=${encodeURIComponent(token)}`,
+          url: `${base}${alephaServerAuthRoutes.testAccount}?ticket=${encodeURIComponent(token)}`,
           expiresAt: new Date().toISOString(),
           app: body?.app ?? "shop",
           env: body?.env ?? "staging",

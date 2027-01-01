@@ -9,16 +9,16 @@ import { AppRedeployService } from "./AppRedeployService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 
 /**
- * A copy's persona access mode, and the two rows it travels as (#Q4596).
+ * A copy's persona access mode, and the key it travels as (#Q4596).
  *
  * The mode is a column of the copy, read by Lore (tickets, the copy page);
- * `LORE_PERSONA_KEY` and `LORE_PERSONA_MODE` are what the app reads, written
- * as Lore-managed rows of the copy's secret set, so the Cloudflare deploy and
- * a Bay machine's pull carry them with no per-host code. Both go live when
- * the copy redeploys, on its own about a minute later (#Q4603), and that
- * deployment records the mode it shipped with.
+ * `TEST_ACCOUNTS_KEY` is what the app reads, the framework's own variable for
+ * signed sign-in links (#Q6876), written as a Lore-managed row of the copy's
+ * secret set, so the Cloudflare deploy and a Bay machine's pull carry it with
+ * no per-host code. It goes live when the copy redeploys, on its own about a
+ * minute later (#Q4603), and that deployment records the mode it shipped with.
  *
- * - `off` deletes both rows; turning a mode on again mints a fresh key, so a
+ * - `off` deletes the row; turning a mode on again mints a fresh key, so a
  *   key that was ever exposed dies with the mode.
  * - There is no `public` mode any more (#Q5259): a stored one was migrated
  *   to `agents`, keeping its key.
@@ -31,8 +31,7 @@ export class AppPersonaModeService {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly redeploys = $inject(AppRedeployService);
 
-  public static readonly KEY = "LORE_PERSONA_KEY";
-  public static readonly MODE = "LORE_PERSONA_MODE";
+  public static readonly KEY = "TEST_ACCOUNTS_KEY";
 
   /**
    * Characters of base64url: 48 random bytes, like `APP_SECRET`.
@@ -63,7 +62,7 @@ export class AppPersonaModeService {
   }
 
   /**
-   * Set the mode, and the rows that carry it.
+   * Set the mode, and the key that carries it.
    */
   public async setMode(
     instance: AppInstance,
@@ -81,24 +80,15 @@ export class AppPersonaModeService {
 
     if (mode === "off") {
       await this.secrets.removeManaged(instance.id, AppPersonaModeService.KEY);
-      await this.secrets.removeManaged(instance.id, AppPersonaModeService.MODE);
-    } else {
-      if (
-        current === "off" ||
-        !(await this.secrets.has(instance.id, AppPersonaModeService.KEY))
-      ) {
-        // Fresh on every turn-on: `off` deleted the old one.
-        await this.secrets.setManaged({
-          instanceId: instance.id,
-          key: AppPersonaModeService.KEY,
-          value: this.crypto.randomText(AppPersonaModeService.KEY_LENGTH),
-        });
-      }
+    } else if (
+      current === "off" ||
+      !(await this.secrets.has(instance.id, AppPersonaModeService.KEY))
+    ) {
+      // Fresh on every turn-on: `off` deleted the old one.
       await this.secrets.setManaged({
         instanceId: instance.id,
-        key: AppPersonaModeService.MODE,
-        value: mode,
-        readable: true,
+        key: AppPersonaModeService.KEY,
+        value: this.crypto.randomText(AppPersonaModeService.KEY_LENGTH),
         updatedBy: options.updatedBy,
       });
     }

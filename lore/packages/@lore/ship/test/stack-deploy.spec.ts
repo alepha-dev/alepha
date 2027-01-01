@@ -427,12 +427,11 @@ describe("stack deploys", () => {
       ).json();
       const key = await alepha
         .inject(AppSecretService)
-        .openManaged(copy.id, "LORE_PERSONA_KEY");
+        .openManaged(copy.id, "TEST_ACCOUNTS_KEY");
       expect(key).toMatch(/^.{32,}$/);
       expect(variables).toEqual({
         DB_PASSWORD: "production-db-password",
-        LORE_PERSONA_KEY_CACHE: key,
-        LORE_PERSONA_MODE_CACHE: "agents",
+        TEST_ACCOUNTS_KEY_CACHE: key,
       });
 
       await alepha.inject(MachineCommandService).ack(machineId, {
@@ -644,9 +643,8 @@ describe("stack deploys", () => {
       expect(pulled.map((p) => p.status)).toEqual([200, 200]);
       expect(pulled[0]!.body).toMatchObject({
         DB_PASSWORD: "production-db-password",
-        LORE_PERSONA_MODE_CACHE: "agents",
       });
-      expect(pulled[0]!.body.LORE_PERSONA_KEY_CACHE).toMatch(/^.{32,}$/);
+      expect(pulled[0]!.body.TEST_ACCOUNTS_KEY_CACHE).toMatch(/^.{32,}$/);
       const command = await w.rows.commands.getOne({
         where: { id: { eq: deployed.data.commandId } },
       });
@@ -758,23 +756,20 @@ describe("stack deploys", () => {
       violations.expectNone();
 
       const secrets = alepha.inject(AppSecretService);
-      const dbKey = await secrets.openManaged(dbCopy.id, "LORE_PERSONA_KEY");
+      const dbKey = await secrets.openManaged(dbCopy.id, "TEST_ACCOUNTS_KEY");
       const cacheKey = await secrets.openManaged(
         cacheCopy.id,
-        "LORE_PERSONA_KEY",
+        "TEST_ACCOUNTS_KEY",
       );
       const workerKey = await secrets.openManaged(
         workerCopy.id,
-        "LORE_PERSONA_KEY",
+        "TEST_ACCOUNTS_KEY",
       );
       expect(variables).toEqual({
         DB_PASSWORD: "production-db-password",
-        LORE_PERSONA_KEY_DB: dbKey,
-        LORE_PERSONA_MODE_DB: "agents",
-        LORE_PERSONA_KEY_CACHE: cacheKey,
-        LORE_PERSONA_MODE_CACHE: "agents",
-        LORE_PERSONA_KEY_WORKER: workerKey,
-        LORE_PERSONA_MODE_WORKER: "agents",
+        TEST_ACCOUNTS_KEY_DB: dbKey,
+        TEST_ACCOUNTS_KEY_CACHE: cacheKey,
+        TEST_ACCOUNTS_KEY_WORKER: workerKey,
       });
     });
   });

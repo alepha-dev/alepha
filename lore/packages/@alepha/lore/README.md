@@ -17,8 +17,6 @@ subpaths that no host installs for the same reason.
 | `@alepha/lore/cli`                 | the command half. A build or a CI job pushes a record of what it produced into a project. |
 | `@alepha/lore/client`              | a typed client of a Lore instance, for provisioning from code.                            |
 | `@alepha/lore/csv`                 | CSV in and out of a table folio (`FolioCsv`), the format Lore and the CLI share.          |
-| `@alepha/lore/personas`            | persona sign-in: the route Lore's sign-in links open, and the account each persona gets.  |
-| `@alepha/lore/personas/cards`      | the persona picker a local build shows on its login page (needs `@alepha/ui`).            |
 | `@alepha/lore/playwright`          | the reporter that records tagged end-to-end tests as use case runs.                       |
 | `@alepha/lore/playwright/fixtures` | `loginAs`, which signs a test in as a persona.                                            |
 
@@ -171,96 +169,21 @@ by how many distinct faults exist rather than by how much traffic you have.
 
 ## Persona sign-in
 
-Personas are declared in Lore: a name, a title, a picture, the app's `$role`
-they play. `@alepha/lore/personas` lets the app sign them in with no
-password, from Lore's **Open as**, from an end-to-end test, and on a local
-build an agent tests, from a picker on the login page.
+Personas are declared in Lore: a name, a title, the app's `$role` they play.
+Lore signs them into your app with no password, from **Open as** and from an
+end-to-end test. The app needs nothing from this package for it, only the
+[test accounts](https://alepha.dev/docs/guides-security-test-accounts) of its
+realm:
 
 ```ts
-import { AlephaLorePersonas } from "@alepha/lore/personas";
-
-alepha.with(AlephaLorePersonas);
+$realm({ features: { testAccounts: true } });
 ```
 
-The app declares only its roles, through `$realm` of `alepha/api/users`; an
-app with no such realm refuses to start with this module, saying why. Its
-telemetry key reports those roles to Lore, which offers them when a persona's
-role is picked. Lore turns sign-in on per copy by writing two variables into
-its environment, `LORE_PERSONA_KEY` and `LORE_PERSONA_MODE=agents`; without
-them the route answers 404 and nothing else changes. A deployed copy signs a
-persona in only through a link Lore minted: there is no picker anyone
-reaching its login page could use, and `LORE_PERSONA_MODE=public` refuses to
-start, naming `agents`.
-
-- **`GET /_lore/persona?ticket=…`** opens a sign-in link Lore minted: signed
-  with the copy's key, valid about 60 seconds, used once, carrying the persona
-  itself and where to land. The response is not cached and sends no referrer.
-- **The account is the persona's own.** It is found by an identity of
-  provider `lore-persona`, never by e-mail; created on first use with no
-  password, then kept in line with the persona (e-mail, name, role). An
-  e-mail already used by another account refuses the sign-in, naming it: an
-  existing account is never signed into.
-- **The app's own setup** goes in a hook, which runs once the account exists
-  and before the session opens; throwing refuses the sign-in:
-
-```ts
-class Personas {
-  onPersona = $hook({
-    on: "lore:persona:signIn:before",
-    handler: async ({ user, persona }) => {
-      // persona.attributes: the key/value pairs set on the persona in Lore
-    },
-  });
-}
-```
-
-- **On a protected copy** the route stays open, since the link is its own
-  credential, and a valid link also passes the site gate: the browser that
-  follows it reaches the rest of the copy.
-- **Replays**: a link's id is kept in the app's cache until the link expires,
-  and a second use is refused. Where the cache is per isolate (a memory cache
-  on Cloudflare Workers), a replay on another isolate inside that minute is
-  accepted: the link leaves the address bar at once through the redirect, and
-  is never sent on as a referrer.
-
-### The login page picker
-
-```ts
-import { AlephaLorePersonaCards } from "@alepha/lore/personas/cards";
-
-alepha.with(AlephaLorePersonaCards);
-```
-
-On a local build in `local` mode (below), the login page of
-`@alepha/ui/auth` shows, inside the sign-in card under its form and an "or",
-a **Sign in as a persona** button drawn like the external providers' (in
-their group when there are some). It opens the list of the personas of
-`LORE_PERSONAS`: picture, name and title. Picking one posts its id to
-`/_lore/persona`, which signs it in; a post, so another site cannot sign a
-visitor in with a link. A persona without a picture shows initials. In any
-other mode the picker renders nothing, and the post answers 404.
-`@alepha/ui` is an optional peer, needed by this subpath alone.
-
-### On a local build
-
-An agent testing or exploring the app plays a build of its own, never a
-deployed copy. Lore's test and explore prompts carry the environment to start
-the built server with: a throwaway `APP_SECRET` and `LORE_PERSONA_KEY`,
-`LORE_PERSONA_MODE=local`, `LORE_PERSONAS` (the personas the run plays),
-`SERVER_HOST=127.0.0.1` and an empty site gate. `local` mode refuses to
-start unless `SERVER_HOST` is a loopback address (`127.0.0.1`, `::1` or
-`localhost`), so it never runs where somebody else could reach it. A loopback
-bind alone is not enough behind an HTTP proxy on the same machine, so the
-picker is shown, and its post accepted, only for a request with no proxy
-header (`Forwarded`, `Via`, `X-Forwarded-For`, `-Host`, `-Proto`, `-Port`,
-`-Server`, `-Prefix`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`) and a
-`Host` of `127.0.0.1`, `::1` or `localhost`; anything else gets no picker and
-a 404. A plain TCP forwarder adds no header and lets its client pick the
-`Host`: never forward a port of a `local` build. The agent then signs in on
-the login page: through the picker when the app installs
-`AlephaLorePersonaCards`, or else by posting the same form, `persona` (the
-persona's Lore id) and `redirect`, to `/_lore/persona` from a page of the app.
-`AlephaLorePersonas` alone is all an app needs; no ticket is minted.
+Lore turns sign-in on per copy by writing one variable into its environment,
+`TEST_ACCOUNTS_KEY`, and signs each link with it. A persona is the test
+account of its Lore id, so an app's own setup goes in the
+`testAccount:signIn:before` hook, where `account.attributes` are the key/value
+pairs set on the persona.
 
 ### In end-to-end tests
 

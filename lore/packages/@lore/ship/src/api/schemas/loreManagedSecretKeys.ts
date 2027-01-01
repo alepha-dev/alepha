@@ -15,8 +15,7 @@
  * Browser-safe, so the Environment tab flags them before it sends.
  */
 export const LORE_MANAGED_SECRET_KEYS: ReadonlyMap<string, string> = new Map([
-  ["LORE_PERSONA_KEY", "Persona sign-in"],
-  ["LORE_PERSONA_MODE", "Persona sign-in"],
+  ["TEST_ACCOUNTS_KEY", "Persona sign-in"],
   ["SITE_GATE_USERNAME", "Protect the app"],
   ["SITE_GATE_PASSWORD", "Protect the app"],
 ]);

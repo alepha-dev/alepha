@@ -22,7 +22,7 @@ class Rows {
 
 /**
  * No deployed copy carries its personas (#Q5259): there is no public demo
- * mode, so a deploy writes no `LORE_PERSONAS` and Lore serves no persona
+ * mode, so a deploy writes no `TEST_ACCOUNTS` and Lore serves no persona
  * picture without a session.
  */
 describe("a deployed copy's personas", () => {
@@ -129,9 +129,9 @@ describe("a deployed copy's personas", () => {
     const secrets = ctx.alepha.inject(AppSecretService);
     const cloudflare = await secrets.open(copy.id);
     const bay = await secrets.open(copy.id, { except: BAY_OWNED_SECRET_KEYS });
-    expect(cloudflare.LORE_PERSONA_MODE).toBe("agents");
-    expect(cloudflare).not.toHaveProperty("LORE_PERSONAS");
-    expect(bay).not.toHaveProperty("LORE_PERSONAS");
+    expect(cloudflare.TEST_ACCOUNTS_KEY).toBeTruthy();
+    expect(cloudflare).not.toHaveProperty("TEST_ACCOUNTS");
+    expect(bay).not.toHaveProperty("TEST_ACCOUNTS");
   });
 
   it("refuses public as a mode", async ({ expect }) => {
