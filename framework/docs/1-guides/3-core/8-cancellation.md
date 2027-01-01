@@ -48,10 +48,13 @@ the app signal, which aborts when `alepha.stop()` begins.
 | A CLI command         | the process receives SIGINT or SIGTERM                                                                      |
 
 On Node the disconnect is the response's socket closing before the response
-finished. On Bun and Cloudflare Workers it is the runtime's own
-`request.signal`; on Workers that needs the `enable_request_signal`
-compatibility flag, which `alepha build` writes into `wrangler.jsonc`, also
-when the app supplies its own flag list.
+finished. On Bun the signal follows the runtime's own `request.signal`. On both,
+its reason is an `AbortedError`. On Cloudflare Workers it is the runtime's
+`request.signal` itself, with the runtime's own reason, so check an error with
+[`isAbortError`](#an-abort-is-not-an-error), which works everywhere, rather than
+with `instanceof AbortedError`. Workers need the `enable_request_signal`
+compatibility flag for it, which `alepha build` writes into `wrangler.jsonc`,
+also when the app supplies its own flag list.
 
 The public `signal` parameters stay where they are (`$job`'s handler,
 `$sse`'s context, `McpContext.signal`, `ServerRequest.signal`), and each is
@@ -216,9 +219,9 @@ class Sync {
 ```
 
 It answers `true` for the signal's own reason once it aborted, for an
-`AbortedError` (the reason every framework abort carries, naming who
-aborted), and for a `DOMException` named `AbortError`, also when wrapped as a
-`cause`. A real failure that happens after an unrelated abort reports normally.
+`AbortedError` (the framework's usual reason, naming who aborted), and for a
+`DOMException` named `AbortError`, also when wrapped as a `cause`. A real
+failure that happens after an unrelated abort reports normally.
 
 ## Timeouts
 
