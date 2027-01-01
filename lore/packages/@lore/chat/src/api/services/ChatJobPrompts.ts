@@ -90,7 +90,7 @@ export class ChatJobPrompts {
           : [
               "- **You cannot wait for it here**: say that its questions will be on the epic's Review tab.",
             ]),
-        "- **Questions left open**: ask them here one at a time, blockers first: the context in your answer, then a `choice` card whose options are the item's suggestions, saying which one the review recommends. Record what the member answers with `epic_review_answer`, then ask the next. Never answer one yourself.",
+        "- **Questions left open**: ask them here one at a time, blockers first: the context in your answer, then a `choice` card whose options are the item's suggestions, each with its cost as `description`, and whose `recommended` names the one the review recommends, when it recommends one. Record what the member answers with `epic_review_answer`, then ask the next. Never answer one yourself.",
       );
     }
     if (work) {

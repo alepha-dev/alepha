@@ -408,7 +408,6 @@ export default {
   "assistant.card.ask.question": "Question",
   "assistant.card.ask.paused": "Job en pause · $1",
   "assistant.card.ask.index": "$1 sur $2",
-  "assistant.card.ask.recommended": "Recommandé",
   "assistant.card.ask.other": "Autre : votre propre réponse",
   "assistant.card.ask.skip": "Passer",
   "assistant.card.ask.send": "Répondre et reprendre",

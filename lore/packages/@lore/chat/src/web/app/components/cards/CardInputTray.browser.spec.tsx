@@ -188,7 +188,7 @@ describe("CardInputTray (#Q5872)", () => {
 
     const create = screen.getByRole("button", { name: "Create it" });
     expect(create.textContent).toBe(
-      "Create itOne quest, with three objectives",
+      "ACreate itOne quest, with three objectives",
     );
     const described = create.getAttribute("aria-describedby")!;
     expect(document.getElementById(described)?.textContent).toBe(
@@ -197,6 +197,106 @@ describe("CardInputTray (#Q5872)", () => {
     expect(create.hasAttribute("title")).toBe(false);
     const later = screen.getByRole("button", { name: "Not now" });
     expect(later.hasAttribute("aria-describedby")).toBe(false);
+    // The bot recommended neither: no tag, and no first option put forward.
+    expect(later.textContent).toBe("BNot now");
+    expect(screen.queryByText("Recommended")).toBeNull();
+    expect(create.querySelector(".text-primary-text")).toBeNull();
+  });
+
+  it("tags the one option the bot recommends, which a screen reader hears (#Q6838)", async () => {
+    await mount([
+      answer("0193f000-0000-7000-8000-000000000001", {
+        cards: [
+          {
+            v: 1,
+            title: "Which one first?",
+            blocks: [
+              {
+                type: "choice",
+                label: "Which one first?",
+                recommended: "The guide",
+                options: [
+                  { label: "The page", description: "What the reader sees" },
+                  { label: "The guide", description: "What it explains" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(screen.getAllByText("Recommended")).toHaveLength(1);
+    const guide = screen.getByRole("button", {
+      name: "The guide",
+      description: "Recommended What it explains",
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "The page",
+        description: "What the reader sees",
+      }),
+    ).toBeDefined();
+    fireEvent.click(guide);
+    await waitFor(() =>
+      expect(answered).toMatchObject([{ body: { choice: ["The guide"] } }]),
+    );
+  });
+
+  it("keeps short buttons without letters, the recommended one tagged (#Q6838)", async () => {
+    await mount([
+      answer("0193f000-0000-7000-8000-000000000001", {
+        cards: [
+          {
+            v: 1,
+            title: "Go on?",
+            blocks: [
+              {
+                type: "actions",
+                recommended: "No",
+                buttons: [
+                  { label: "Yes", posts: "yes" },
+                  { label: "No", posts: "no" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(screen.getByRole("button", { name: "Yes" }).textContent).toBe("Yes");
+    expect(
+      screen.getByRole("button", { name: "No", description: "Recommended" }),
+    ).toBeDefined();
+  });
+
+  it("says which of several options is recommended, beside its checkbox (#Q6838)", async () => {
+    await mount([
+      answer("0193f000-0000-7000-8000-000000000001", {
+        cards: [
+          {
+            v: 1,
+            blocks: [
+              {
+                type: "choice",
+                label: "What goes in?",
+                multiple: true,
+                recommended: "The guide",
+                options: [
+                  { label: "The page", description: "What the reader sees" },
+                  { label: "The guide", description: "What it explains" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(
+      screen.getByRole("checkbox", {
+        name: "The guide",
+        description: "Recommended · What it explains",
+      }),
+    ).toBeDefined();
   });
 
   it("sends one answer on one press, every option disabled until it is sent (#Q6709)", async () => {

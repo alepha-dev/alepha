@@ -16,6 +16,12 @@ export const cardChoiceBlockSchema = z.object({
     )
     .min(2)
     .max(10),
+  recommended: z
+    .text({ maxLength: 80 })
+    .optional()
+    .describe(
+      "The `label` of the option you recommend, shown with a Recommended tag. Leave it out when you recommend none.",
+    ),
   multiple: z.boolean().optional(),
   submit: z.text({ maxLength: 40 }).optional(),
 });

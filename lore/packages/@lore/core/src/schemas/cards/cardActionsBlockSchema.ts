@@ -21,6 +21,12 @@ export const cardActionsBlockSchema = z.object({
     )
     .min(1)
     .max(6),
+  recommended: z
+    .text({ maxLength: 60 })
+    .optional()
+    .describe(
+      "The `label` of the button you recommend, shown with a Recommended tag. Leave it out when you recommend none.",
+    ),
 });
 
 export type CardActionsBlock = Infer<typeof cardActionsBlockSchema>;

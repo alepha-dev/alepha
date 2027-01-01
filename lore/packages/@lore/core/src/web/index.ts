@@ -212,6 +212,8 @@ export { $pageProject, $pageProjectSettings } from "./app/$pageProject.ts";
 export { CoreRouter } from "./app/CoreRouter.ts";
 export { HostRouter } from "./app/HostRouter.ts";
 export { MachineShell } from "./app/shell/MachineShell.ts";
+export { default as OptionLetter } from "./app/components/shared/OptionLetter.tsx";
+export { default as RecommendedTag } from "./app/components/shared/RecommendedTag.tsx";
 export { default as MachineModuleBadge } from "./app/components/machine/MachineModuleBadge.tsx";
 export { BuildReportRouter } from "./app/BuildReportRouter.ts";
 export { QualityRouter } from "./app/QualityRouter.ts";

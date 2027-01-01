@@ -1,6 +1,7 @@
 import {
   type CardAnswerInput,
   type CardBlock,
+  CardFormat,
   CardText,
 } from "@lore/core/schemas";
 import { BotConsent } from "@lore/core/web";
@@ -86,6 +87,11 @@ const CardInputPanel = (props: CardInputPanelProps) => {
       {buttons ? (
         <CardInputOptions
           options={buttons}
+          recommended={
+            block.type === "actions" || block.type === "choice"
+              ? CardFormat.recommendedIndex(block)
+              : undefined
+          }
           loading={loading}
           onPick={(index) => send.run(buttons[index]!.input)}
         />

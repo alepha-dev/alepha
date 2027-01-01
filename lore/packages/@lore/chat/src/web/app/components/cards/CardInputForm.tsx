@@ -1,10 +1,11 @@
 import { Button } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type {
-  CardAnswerInput,
-  CardChoiceBlock,
-  CardFieldBlock,
-  CardFormBlock,
+import {
+  type CardAnswerInput,
+  type CardChoiceBlock,
+  type CardFieldBlock,
+  type CardFormBlock,
+  CardFormat,
 } from "@lore/core/schemas";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
@@ -80,6 +81,8 @@ const CardInputForm = (props: CardInputFormProps) => {
     },
     [schema],
   );
+  const recommended =
+    block.type === "choice" ? CardFormat.recommendedIndex(block) : undefined;
   const inputs = form.input as Record<string, never>;
   return (
     <form
@@ -93,11 +96,21 @@ const CardInputForm = (props: CardInputFormProps) => {
           label={block.label === props.question ? "" : block.label}
           inputProps={{ "aria-label": block.label }}
           checkboxes
-          items={block.options.map((it) => ({
-            value: it.label,
-            label: it.label,
-            ...(it.description ? { description: it.description } : {}),
-          }))}
+          items={block.options.map((it, index) => {
+            // A checkbox row takes text alone: the tag's word leads what
+            // describes the option.
+            const description = [
+              index === recommended ? tr("common.recommended") : undefined,
+              it.description,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return {
+              value: it.label,
+              label: it.label,
+              ...(description ? { description } : {}),
+            };
+          })}
           disabled={props.loading}
         />
       ) : (

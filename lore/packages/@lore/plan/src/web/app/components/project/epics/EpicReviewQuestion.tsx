@@ -1,5 +1,10 @@
 import { Badge, Button, Card, CardContent, cn, useDialog } from "@alepha/ui";
-import { currentProjectAtom, LoreViewer } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  LoreViewer,
+  OptionLetter,
+  RecommendedTag,
+} from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Sparkles } from "lucide-react";
@@ -123,8 +128,8 @@ const EpicReviewQuestion = (props: EpicReviewQuestionProps) => {
                 className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2"
               >
                 <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
-                  <span className="text-muted-foreground mr-2 font-mono">
-                    {String.fromCharCode(65 + index)}
+                  <span className="mr-2 inline-block align-middle">
+                    <OptionLetter index={index} />
                   </span>
                   {suggestion.label}
                   {suggestion.cost && (
@@ -134,9 +139,9 @@ const EpicReviewQuestion = (props: EpicReviewQuestionProps) => {
                     </span>
                   )}
                   {item.recommended === index && (
-                    <Badge variant="outline" className="ml-2">
-                      {tr("epic.review.recommended")}
-                    </Badge>
+                    <span className="ml-2">
+                      <RecommendedTag />
+                    </span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">

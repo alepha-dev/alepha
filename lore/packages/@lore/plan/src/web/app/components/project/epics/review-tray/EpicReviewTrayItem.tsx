@@ -1,15 +1,17 @@
 import { Badge, Button, cn, Textarea } from "@alepha/ui";
-import { currentProjectAtom, LoreViewer } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  LoreViewer,
+  OptionLetter,
+  RecommendedTag,
+} from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import type { EpicReviewItemResource } from "../../../../../../api/schemas/epicReviewItemResourceSchema.ts";
-import {
-  EpicReviewTrayAnswers,
-  type EpicReviewTrayDraft,
-} from "./EpicReviewTrayAnswers.ts";
+import type { EpicReviewTrayDraft } from "./EpicReviewTrayAnswers.ts";
 
 export interface EpicReviewTrayItemProps {
   epicId: number;
@@ -119,9 +121,7 @@ const EpicReviewTrayItem = (props: EpicReviewTrayItemProps) => {
                     : "hover:bg-hover-weak",
                 )}
               >
-                <span className="text-muted-foreground font-mono">
-                  {EpicReviewTrayAnswers.letter(index)}
-                </span>
+                <OptionLetter index={index} />
                 <span className="min-w-0 flex-1">
                   {suggestion.label}
                   {suggestion.cost && (
@@ -131,11 +131,7 @@ const EpicReviewTrayItem = (props: EpicReviewTrayItemProps) => {
                     </span>
                   )}
                 </span>
-                {item.recommended === index && (
-                  <Badge variant="outline">
-                    {tr("epic.review.recommended")}
-                  </Badge>
-                )}
+                {item.recommended === index && <RecommendedTag />}
               </button>
             );
           })}

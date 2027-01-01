@@ -2,7 +2,7 @@ import { Button, cn } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import type { ChatAssistantController } from "@lore/chat/api";
 import type { AgentRunPending } from "@lore/core/schemas";
-import { useElapsed } from "@lore/core/web";
+import { RecommendedTag, useElapsed } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -182,12 +182,7 @@ const JobAskCard = (props: JobAskCardProps) => {
                         <span className="text-foreground flex items-center gap-1.5">
                           {option.label}
                           {question.recommended === option.label && (
-                            <span
-                              data-testid="job-ask-recommended"
-                              className="bg-success/15 text-success-text rounded px-1.5 text-[10px] font-medium"
-                            >
-                              {tr("assistant.card.ask.recommended")}
-                            </span>
+                            <RecommendedTag data-testid="job-ask-recommended" />
                           )}
                         </span>
                         {option.description && (

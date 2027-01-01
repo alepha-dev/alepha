@@ -1,5 +1,7 @@
+import type { CardActionsBlock } from "./cardActionsBlockSchema.ts";
 import type { CardAnswer } from "./cardAnswerSchema.ts";
 import { type CardBlock, cardBlockSchema } from "./cardBlockSchema.ts";
+import type { CardChoiceBlock } from "./cardChoiceBlockSchema.ts";
 import type { CardField } from "./cardFieldSchema.ts";
 import { type Card, cardSchema } from "./cardSchema.ts";
 import type { SentCard } from "./cardSentSchema.ts";
@@ -301,6 +303,14 @@ export class CardFormat {
         return /^\d+$/.test(block.id)
           ? undefined
           : `.id: a ${block.kind} is named by its number, digits only (12 for #${CardFormat.refLetter(block.kind)}12).`;
+      case "actions":
+      case "choice": {
+        const labels = CardFormat.optionsOf(block).map((it) => it.label);
+        return block.recommended === undefined ||
+          labels.includes(block.recommended)
+          ? undefined
+          : `.recommended: "${block.recommended}" is the label of none of this block's ${block.type === "actions" ? "buttons" : "options"} (${labels.join(", ")}).`;
+      }
       case "form": {
         const names = new Set<string>();
         for (const [index, field] of block.fields.entries()) {
@@ -314,6 +324,39 @@ export class CardFormat {
       default:
         return undefined;
     }
+  }
+
+  /**
+   * What a member picks among in an `actions` or a `choice` block.
+   */
+  public static optionsOf(
+    block: CardActionsBlock | CardChoiceBlock,
+  ): Array<{ label: string; description?: string }> {
+    return block.type === "actions" ? block.buttons : block.options;
+  }
+
+  /**
+   * The place of the option the bot recommends (#Q6838), or undefined when it
+   * recommends none: the first is not assumed.
+   */
+  public static recommendedIndex(
+    block: CardActionsBlock | CardChoiceBlock,
+  ): number | undefined {
+    if (block.recommended === undefined) return undefined;
+    const index = CardFormat.optionsOf(block).findIndex(
+      (it) => it.label === block.recommended,
+    );
+    return index < 0 ? undefined : index;
+  }
+
+  /**
+   * Whether options are the rows of a list, each called by its letter
+   * (#Q6838), rather than short buttons on a line.
+   */
+  public static areRows(
+    options: ReadonlyArray<{ description?: string }>,
+  ): boolean {
+    return options.some((it) => Boolean(it.description));
   }
 
   /**
@@ -442,7 +485,8 @@ export class CardFormat {
   /**
    * What a typed reply answers an input block with (#E249): a button or a
    * choice's option whose posted text or label it equals (trimmed, any
-   * case) or whose number it is, else the member's own words.
+   * case), whose number it is, or whose letter it is where the card shows
+   * letters (#Q6838), else the member's own words.
    */
   public static typedAnswer(
     block: CardBlock,
@@ -451,15 +495,25 @@ export class CardFormat {
     const typed = text.trim();
     const same = (a: string) => a.trim().toLowerCase() === typed.toLowerCase();
     const index = /^\d+$/.test(typed) ? Number(typed) - 1 : -1;
+    const letter = (
+      options: ReadonlyArray<{ description?: string }>,
+      multiple?: boolean,
+    ) =>
+      /^[a-z]$/i.test(typed) && !multiple && CardFormat.areRows(options)
+        ? typed.toUpperCase().charCodeAt(0) - 65
+        : -1;
     if (block.type === "actions") {
       const button =
         block.buttons[index] ??
-        block.buttons.find((it) => same(it.posts) || same(it.label));
+        block.buttons.find((it) => same(it.posts) || same(it.label)) ??
+        block.buttons[letter(block.buttons)];
       if (button) return { posts: button.posts };
     }
     if (block.type === "choice") {
       const option =
-        block.options[index] ?? block.options.find((it) => same(it.label));
+        block.options[index] ??
+        block.options.find((it) => same(it.label)) ??
+        block.options[letter(block.options, block.multiple)];
       if (option) return { choice: [option.label] };
     }
     return { text: typed };

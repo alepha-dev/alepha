@@ -1,4 +1,6 @@
+import type { CardActionsBlock } from "./cardActionsBlockSchema.ts";
 import type { CardBlock } from "./cardBlockSchema.ts";
+import type { CardChoiceBlock } from "./cardChoiceBlockSchema.ts";
 import {
   CardFormat,
   type NarrowCard,
@@ -166,12 +168,18 @@ export class CardText {
         return `Mockup "${block.title}": /api/files/${block.file}`;
       case "actions":
         return block.buttons
-          .map((it, index) => `${index + 1}. ${it.posts}`)
+          .map(
+            (it, index) =>
+              `${index + 1}. ${it.posts}${CardText.recommended(block, index)}`,
+          )
           .join("\n");
       case "choice":
         return [
           `${block.label}${block.multiple ? " (one or several)" : ""}`,
-          ...block.options.map((it, index) => `${index + 1}. ${it.label}`),
+          ...block.options.map(
+            (it, index) =>
+              `${index + 1}. ${it.label}${CardText.recommended(block, index)}`,
+          ),
         ].join("\n");
       case "field":
         return `${block.label}: (your answer)`;
@@ -230,6 +238,16 @@ export class CardText {
     );
     const fence = "`".repeat(Math.max(3, longest + 1));
     return `${fence}${language.replace(/[^\w+#.-]/g, "")}\n${text.replace(/\n$/, "")}\n${fence}`;
+  }
+
+  /**
+   * What follows the option the bot recommends (#Q6838), and nothing else.
+   */
+  protected static recommended(
+    block: CardActionsBlock | CardChoiceBlock,
+    index: number,
+  ): string {
+    return CardFormat.recommendedIndex(block) === index ? " (recommended)" : "";
   }
 
   protected static withSource(text: string, source?: CardSource): string {

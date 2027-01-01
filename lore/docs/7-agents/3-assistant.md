@@ -300,6 +300,10 @@ from outside Lore, drawn marked **not verified by Lore**.
 - `field`, one input: `{ "type": "field", "name": "title", "label": "Title" }`
 - `form`, up to ten fields sent together: `{ "type": "form", "fields": [{ "name": "tag", "label": "Release tag", "required": true }] }`
 
+Options with a description are lettered A, B, C. A bot that recommends one of
+them names it, by its label, in the block's `recommended`, and that option
+carries a **Recommended** tag. With none named, no option stands out.
+
 In a room, the question waits above the message box, for the member who asked
 the bot only, and the bot's message keeps a line of what it asked. In the
 floating assistant and in Bots mode, where text and cards read in the order

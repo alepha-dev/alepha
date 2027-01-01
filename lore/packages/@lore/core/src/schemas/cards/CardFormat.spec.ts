@@ -334,6 +334,74 @@ describe("the card format (#E249)", () => {
     ).toEqual({ choice: ["0.41"] });
   });
 
+  it("names the option it recommends by its label, and refuses one that is no option (#Q6838)", ({
+    expect,
+  }) => {
+    const choice = {
+      type: "choice" as const,
+      label: "Which one?",
+      options: [{ label: "Alpha", description: "First" }, { label: "Beta" }],
+    };
+    expect(CardFormat.recommendedIndex(choice)).toBeUndefined();
+    expect(
+      CardFormat.recommendedIndex({ ...choice, recommended: "Beta" }),
+    ).toBe(1);
+    expect(
+      CardFormat.refusalOf(card([{ ...choice, recommended: "Beta" }], "Which")),
+    ).toBeUndefined();
+    expect(
+      CardFormat.refusalOf(
+        card([{ ...choice, recommended: "Gamma" }], "Which"),
+      ),
+    ).toContain('.recommended: "Gamma"');
+    expect(
+      CardFormat.refusalOf(
+        card(
+          [
+            {
+              type: "actions",
+              recommended: "Maybe",
+              buttons: [{ label: "Yes", posts: "yes" }],
+            },
+          ],
+          "Go on?",
+        ),
+      ),
+    ).toContain("buttons (Yes)");
+  });
+
+  it("matches a typed letter where the card shows letters, a label first (#Q6838)", ({
+    expect,
+  }) => {
+    const options = [
+      { label: "Alpha", description: "First" },
+      { label: "Beta" },
+    ];
+    const choice = { type: "choice" as const, label: "Which one?", options };
+    expect(CardFormat.typedAnswer(choice, "b")).toEqual({ choice: ["Beta"] });
+    expect(CardFormat.typedAnswer(choice, "C")).toEqual({ text: "C" });
+    // No letters on short buttons, nor beside checkboxes.
+    expect(
+      CardFormat.typedAnswer(
+        { ...choice, options: [{ label: "Alpha" }, { label: "Beta" }] },
+        "b",
+      ),
+    ).toEqual({ text: "b" });
+    expect(CardFormat.typedAnswer({ ...choice, multiple: true }, "b")).toEqual({
+      text: "b",
+    });
+    // An option called "B" is the one meant, not the second.
+    expect(
+      CardFormat.typedAnswer(
+        {
+          ...choice,
+          options: [{ label: "B", description: "x" }, { label: "A" }],
+        },
+        "b",
+      ),
+    ).toEqual({ choice: ["B"] });
+  });
+
   it("takes a mockup from card_show only, and keeps a reference to its page (#Q5989)", ({
     expect,
   }) => {

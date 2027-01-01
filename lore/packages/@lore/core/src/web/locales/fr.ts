@@ -938,6 +938,7 @@ export default {
   "common.cancel": "Annuler",
   "common.download": "Télécharger",
   "common.noResults": "Aucun résultat",
+  "common.recommended": "Recommandé",
   "project.menu.inbox": "Notifications",
   "project.menu.feedback": "Retours",
   "project.menu.errors": "Fléaux",
