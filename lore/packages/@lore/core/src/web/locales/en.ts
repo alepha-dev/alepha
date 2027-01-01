@@ -2190,7 +2190,7 @@ export default {
   "machine.settings.delete": "Delete the machine",
   "machine.settings.detach": "Detach from this project",
   "machine.settings.lentBanner":
-    "This machine belongs to $1 and is lent to this project: it is managed there, and every setting here is read only.",
+    "This machine belongs to $1 and is lent to this project: it is managed there, and every setting here is read only, except New runs on a machine that runs jobs.",
   "accounts.table.name": "Name",
   "accounts.table.provider": "Provider",
   "accounts.table.kind": "Kind",

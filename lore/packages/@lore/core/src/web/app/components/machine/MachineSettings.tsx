@@ -24,7 +24,8 @@ import { useMachine } from "./useMachine.ts";
  * with, the raw JSON folded under Advanced, and the Danger zone.
  *
  * A lent machine is read here and managed from its home project: the API's
- * `can` says which, and one banner says why every row is disabled.
+ * `can` says which, and one banner says why every row is disabled but New
+ * runs, this project's own setting.
  *
  * Each config section is keyed on its own values, so a save remounts the
  * section it changed on the new values and leaves what another section is

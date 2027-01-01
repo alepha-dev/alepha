@@ -356,6 +356,10 @@ describe("MachineSettings", () => {
     expect(screen.getByTestId("machine-lent-banner").textContent).toContain(
       "everyday",
     );
+    // New runs is this project's own setting, on a lent machine too (#Q6754).
+    expect(screen.getByTestId("machine-lent-banner").textContent).toContain(
+      "except New runs on a machine that runs jobs",
+    );
     expect(input("runners_concurrency_write").disabled).toBe(true);
     expect(screen.queryByTestId("machine-config-runners-save")).toBeNull();
     expect(screen.queryByTestId("machine-delete")).toBeNull();

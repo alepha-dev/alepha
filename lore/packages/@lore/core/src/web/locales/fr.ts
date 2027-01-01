@@ -2244,7 +2244,7 @@ export default {
   "machine.settings.delete": "Supprimer la machine",
   "machine.settings.detach": "Détacher de ce projet",
   "machine.settings.lentBanner":
-    "Cette machine appartient à $1 et est prêtée à ce projet : elle se gère là-bas, et chaque réglage ici est en lecture seule.",
+    "Cette machine appartient à $1 et est prêtée à ce projet : elle se gère là-bas, et chaque réglage ici est en lecture seule, sauf Nouvelles exécutions sur une machine qui exécute des jobs.",
   "accounts.table.name": "Nom",
   "accounts.table.provider": "Fournisseur",
   "accounts.table.kind": "Type",
