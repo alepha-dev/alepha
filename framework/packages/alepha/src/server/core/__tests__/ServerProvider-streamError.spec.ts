@@ -12,6 +12,7 @@ describe("ServerProvider streaming errors", () => {
     // unpipes and leaves the response open, so the client waits forever and
     // the socket leaks. Reachable from any fs-backed body (deleted file, disk
     // fault). The client must learn the response is broken.
+    let fail = () => {};
     const uncaught: unknown[] = [];
     const onUncaught = (error: unknown) => uncaught.push(error);
     process.on("uncaughtException", onUncaught);
@@ -23,7 +24,7 @@ describe("ServerProvider streaming errors", () => {
           handler: ({ reply }) => {
             const body = new Readable({ read() {} });
             body.push("first chunk");
-            setTimeout(() => body.destroy(new Error("disk is gone")), 5);
+            fail = () => body.destroy(new Error("disk is gone"));
             reply.setHeader("content-type", "text/plain");
             reply.body = body;
           },
@@ -45,7 +46,13 @@ describe("ServerProvider streaming errors", () => {
       const outcome = await fetch(`${hostname}/broken`, {
         signal: AbortSignal.timeout(3000),
       })
-        .then((res) => res.text())
+        .then((res) => {
+          // Once the head is here, and not after a delay: on a busy machine
+          // the delay ended before the server had read the first chunk, and it
+          // answered a complete 500, which is right.
+          fail();
+          return res.text();
+        })
         .then(() => "completed" as const)
         .catch((error: any) =>
           error?.name === "TimeoutError"

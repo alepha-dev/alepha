@@ -1,4 +1,4 @@
-import "../../../../../../scripts/browser-fetch.ts";
+import "../../../../../alepha/src/server/core/__tests__/browser-fetch.ts";
 import { $hook, Alepha } from "alepha";
 import { oauthOptions } from "alepha/api/oauth";
 import { $realm, AlephaApiUsers, UserService } from "alepha/api/users";

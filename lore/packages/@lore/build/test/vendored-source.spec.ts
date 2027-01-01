@@ -508,6 +508,10 @@ describe("the vendored source (#Q6827)", () => {
       inUse: () => Promise<unknown[]>;
     };
     sources.inUse = async () => [repository, repository, repository];
+    // Three rows in production, and one here: Postgres refuses to upsert the
+    // same row three times in one statement.
+    const requestAll = service().requestAll.bind(service());
+    service().requestAll = (ids) => requestAll([...new Set(ids)]);
     await clock().travel([1, "day"]);
     remote.asked.length = 0;
     await ctx.alepha.inject(CodeDependencyJobs).sweep.trigger();

@@ -1,4 +1,4 @@
-import "../../../../../../scripts/browser-fetch.ts";
+import "../../core/__tests__/browser-fetch.ts";
 import { randomUUID } from "node:crypto";
 
 import { Alepha } from "alepha";

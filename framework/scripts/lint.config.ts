@@ -104,7 +104,7 @@ export const repoLint: LintOptions = {
           "dayjs/plugin/*",
           "dayjs/locale/*",
           "**/*.spec.ts",
-          "**/scripts/browser-fetch.ts",
+          "**/__tests__/browser-fetch.ts",
         ],
       },
     ],
