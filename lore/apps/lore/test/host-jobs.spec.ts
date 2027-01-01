@@ -55,12 +55,14 @@ import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
+import { CronProvider } from "alepha/scheduler";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { registerTestMachines } from "./fixtures/automationWorld.ts";
+import { ManualCronProvider } from "./fixtures/ManualCronProvider.ts";
 
 /**
  * The machine link, recorded: always up, every frame pushed kept, so a
@@ -207,6 +209,9 @@ const setup = async (env: Record<string, string> = {}) => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:", ...env },
   });
+  // A minute that turned during a test ran `hosts.shared-queue`, whose reads
+  // of `host_jobs` were counted among the test's own (#Q6801).
+  alepha.with({ provide: CronProvider, use: ManualCronProvider });
   alepha.with({ provide: MachineCommandTransport, use: RecordingTransport });
   alepha.with({
     provide: HostJobStateService,
