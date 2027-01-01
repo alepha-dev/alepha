@@ -296,9 +296,9 @@ While it runs:
   the link drops, the job keeps running and its log waits on disk;
 - a command its agent starts can report its own progress: the job's
   `ALEPHA_PROGRESS_FILE` names a file in its temp folder, `alepha verify` and
-  Vitest append their steps, counts and failures there, and Bay puts each valid
-  line in the job's output, so Lore shows them while the command runs, one the
-  agent left in the background included;
+  `alepha test` append their steps, counts and failures there, and Bay puts each
+  valid line in the job's output, so Lore shows them while the command runs, one
+  the agent left in the background included;
 - `job-message` writes a member's message to it: Claude Code reads it after
   the tool call it is running, Codex too (Bay steers it into the running
   turn), Copilot and Antigravity take it as one more prompt in the same
