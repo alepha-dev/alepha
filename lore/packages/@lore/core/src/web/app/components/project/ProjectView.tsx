@@ -18,6 +18,7 @@ import { projectCreateOpenAtom } from "../../atoms/projectCreateOpenAtom.ts";
 import {
   lastModePath,
   matchAllowedPath,
+  modeEntryPath,
   rememberModePath,
 } from "../../helpers/modeHistory.ts";
 import {
@@ -322,9 +323,10 @@ const ProjectView = () => {
   const offeredModes = shell.offeredModes(project, context);
   const resolveModeHref = (mode: ProjectModeContribution): string => {
     if (mode.key === PROJECT_MODE_KEY) return resolveProjectHref();
-    return (
-      lastModePath(projectSlug, mode.key) ??
-      router.path(mode.landingRoute, { params: { projectSlug } })
+    return modeEntryPath(
+      projectSlug,
+      mode,
+      router.path(mode.landingRoute, { params: { projectSlug } }),
     );
   };
   // Each mode's link (#Q5775), behind the same `isClient` guard as the

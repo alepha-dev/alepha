@@ -767,7 +767,7 @@ test.describe("Chat", () => {
     await expect(page.getByTestId("chat-conversation")).toBeVisible();
 
     await agentsTab.click();
-    await expect(page).toHaveURL(new RegExp(`/${slug}/sessions`));
+    await expect(page).toHaveURL(new RegExp(`/${slug}/sessions/new$`));
     await expect(agentsTab).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("chat-conversation")).toHaveCount(0);
   });

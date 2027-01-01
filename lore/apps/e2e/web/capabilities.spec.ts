@@ -112,7 +112,7 @@ test.describe("Project capabilities", () => {
       "/",
       "/folios",
       "/reports",
-      "/sessions",
+      "/sessions/new",
     ]);
 
     // A URL typed by hand is a page that does not exist, not a 403 and not a
@@ -166,7 +166,7 @@ test.describe("Project capabilities", () => {
       "/",
       "/apps",
       "/reports",
-      "/sessions",
+      "/sessions/new",
     ]);
     // Feedback is off, so the feedback inbox is not a page this project has.
     await expect404(page, `/${slug}/feedback`);
@@ -376,7 +376,11 @@ test.describe("Project capabilities", () => {
     // entry was removed in favour of the header bell (feedback #P2127). The
     // page still exists and the bell still reaches it with every capability
     // off; `inbox.spec.ts` is where that is asserted.
-    expect(await navHrefs(page, slug)).toEqual(["/", "/reports", "/sessions"]);
+    expect(await navHrefs(page, slug)).toEqual([
+      "/",
+      "/reports",
+      "/sessions/new",
+    ]);
 
     // The feed still renders what happened while the capabilities were on:
     // the rows are filtered by kind, never purged.

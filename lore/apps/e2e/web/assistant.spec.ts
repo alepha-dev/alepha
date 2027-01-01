@@ -487,6 +487,22 @@ test.describe("the assistant", () => {
         .getByTestId("ai-chat-float")
         .getByText("Checked the repo and everything looks green."),
     ).toBeVisible();
+
+    // The Bots tab never leads back to that session: to New session (#Q6855).
+    const botsTab = page
+      .getByTestId("project-mode-switch")
+      .getByRole("link", { name: /^Bots/ });
+    await expect(botsTab).toHaveAttribute(
+      "href",
+      `/${project.slug}/sessions/new`,
+    );
+    await botsTab.click();
+    await page.waitForURL(
+      (url) => url.pathname === `/${project.slug}/sessions/new`,
+    );
+    await expect(
+      page.getByText("Checked the repo and everything looks green."),
+    ).toHaveCount(0);
   });
 
   test("pinning a session in Agents sidebar moves it to Pinned and persists across reload (#Q5590)", async ({

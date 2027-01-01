@@ -187,6 +187,16 @@ const OPEN_STATE_MEMORY = new Map<string, boolean>();
 export const defaultSessionGroupOpen = (key: string): boolean =>
   key === "pinned" || key === "today";
 
+/**
+ * The open state where one group is unfolded and every other is folded
+ * (#Q6855).
+ */
+export const onlySessionGroupOpen = (key: string): Record<string, boolean> => ({
+  pinned: false,
+  today: false,
+  [key]: true,
+});
+
 export const readSessionGroupOpenState = (): Record<string, boolean> => {
   const out: Record<string, boolean> = Object.fromEntries(OPEN_STATE_MEMORY);
   try {

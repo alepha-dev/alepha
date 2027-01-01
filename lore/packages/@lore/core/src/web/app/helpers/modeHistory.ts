@@ -51,6 +51,19 @@ export const lastModePath = (
 };
 
 /**
+ * Where entering a mode leads: the page it was left on, else `landing`. Always
+ * `landing` for a mode that says so (#Q6855).
+ */
+export const modeEntryPath = (
+  projectSlug: string,
+  mode: { key: string; entersOnLanding?: boolean },
+  landing: string,
+): string =>
+  mode.entersOnLanding
+    ? landing
+    : (lastModePath(projectSlug, mode.key) ?? landing);
+
+/**
  * Whether a remembered path (`pathname` + optional `?search` / `#hash`) falls
  * under one of the currently-allowed route prefixes. Uses segment-boundary
  * matching (`prefix` or `prefix + "/"`) so a capability turned off while in

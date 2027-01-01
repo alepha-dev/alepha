@@ -15,6 +15,7 @@ import { projectNavAtom } from "../../atoms/projectNavAtom.ts";
 import {
   clearModeHistory,
   lastModePath,
+  modeEntryPath,
   matchAllowedPath,
   rememberModePath,
 } from "../../helpers/modeHistory.ts";
@@ -223,6 +224,22 @@ describe("Project sidebar modes (#Q5577)", () => {
     expect(lastModePath("beta", "project")).toBe("/beta/folios");
     expect(lastModePath("beta", "chat")).toBeUndefined();
     expect(lastModePath("beta", "settings")).toBeUndefined();
+
+    // A mode is entered where it was left, unless it always lands (#Q6855).
+    rememberModePath("acme", "agents", "/acme/sessions/some-session");
+    expect(modeEntryPath("acme", { key: "chat" }, "/acme/chat")).toBe(
+      "/acme/chat/general",
+    );
+    expect(modeEntryPath("beta", { key: "chat" }, "/beta/chat")).toBe(
+      "/beta/chat",
+    );
+    expect(
+      modeEntryPath(
+        "acme",
+        { key: "agents", entersOnLanding: true },
+        "/acme/sessions/new",
+      ),
+    ).toBe("/acme/sessions/new");
   });
 
   it("validates remembered paths against currently-offered prefixes so disabled capabilities fall back cleanly (#Q5603)", ({

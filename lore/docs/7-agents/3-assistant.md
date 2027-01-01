@@ -31,7 +31,8 @@ conversation:
   shows the conversation where it was.
 - **Bots mode (`/<project>/sessions`).** Switch the sidebar to **Bots** using
   the **Project / Chat / Bots** mode switch, or click **Open in Agents** in
-  the floating card. Bots mode is available whenever the project can run
+  the floating card. The switch opens a new session; an open one stays in the
+  sidebar's list. Bots mode is available whenever the project can run
   bots, Chat on or off, or **Prompts** is enabled (with **Prompts** on, Bots
   mode also shows the built-in **`Runner`** bot to members holding
   `machine:read`). Each session
@@ -67,7 +68,8 @@ two panes beside the project sidebar:
   row starts with its bot's picture; hover it to read the bot's name and who
   sees the session, **Only you** for a chat or **Project** for a job's. Opening
   a session of another bot leaves the bot of the **New session** button as it
-  is.
+  is. Loading a session from a link or its URL unfolds the section that holds it
+  and folds the others.
   - The list shows your own chats, the jobs started by hand, and the automated
     jobs that are not over, wait on a person, or failed. Turn **Automated** on
     to add the automated runs that ended well: those started by an event, a

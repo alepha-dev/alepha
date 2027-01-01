@@ -39,6 +39,7 @@ import {
   groupAgentSessions,
 } from "./groupAgentSessions.ts";
 import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
+import { clearLoadedSession } from "./useLoadedSession.ts";
 
 const makeItem = (
   id: string,
@@ -238,6 +239,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     await drag.released();
     cleanup();
     clearSessionGroupOpenState();
+    clearLoadedSession();
     publishAssistantRuntime(undefined);
     await alepha?.stop();
     alepha = undefined;
@@ -499,6 +501,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     runtime?: Partial<AssistantRuntimeSnapshot>;
     items?: AgentSessionListItem[];
     api?: Record<string, (args: any) => Promise<unknown>>;
+    path?: `/${string}`;
   }
 
   /**
@@ -592,15 +595,21 @@ describe("AgentsSidebar (#Q5590)", () => {
     publish();
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
-    render(
+    if (options.path) await alepha.inject(ReactRouter).push(options.path);
+    const ui = (
       <AlephaContext.Provider value={alepha}>
         <SidebarProvider>
           <AgentsSidebar />
         </SidebarProvider>
-      </AlephaContext.Provider>,
+      </AlephaContext.Provider>
     );
+    const view = render(ui);
     return {
       publish,
+      remount: () => {
+        view.unmount();
+        render(ui);
+      },
       queries,
       picked,
       opened,
@@ -611,6 +620,190 @@ describe("AgentsSidebar (#Q5590)", () => {
 
   const texts = (testId: string) =>
     screen.getAllByTestId(testId).map((it) => it.textContent);
+
+  describe("a loaded session (#Q6855)", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
+    const openGroups = () =>
+      [
+        ...document.querySelectorAll(
+          '[data-testid^="agents-group-toggle-"][aria-expanded="true"]',
+        ),
+      ].map((it) =>
+        it.getAttribute("data-testid")!.slice("agents-group-toggle-".length),
+      );
+    const selected = () =>
+      [
+        ...document.querySelectorAll(
+          '[data-testid="assistant-rail-conversation"][aria-current="page"]',
+        ),
+      ].map((it) => it.getAttribute("data-conversation-id"));
+    const chatOf = (conversationId: string, lastAt?: Date) =>
+      ({
+        loading: false,
+        conversationId,
+        messages: lastAt ? [{ createdAt: lastAt.toISOString() }] : [],
+      }) as never;
+    const session = (over: object = {}) =>
+      ({
+        agent: "lore",
+        title: "The open one",
+        activeStatus: "idle",
+        warm: false,
+        ...over,
+      }) as never;
+    const items = () => [
+      makeItem(id(1), daysAgo(3), { pinned: true }),
+      makeItem(id(2), new Date()),
+      makeItem(id(3), daysAgo(1)),
+      makeItem(id(4), daysAgo(1)),
+    ];
+
+    it("unfolds its group, selects its row in view and folds the others", async ({
+      expect,
+    }) => {
+      const shown: Array<string | null> = [];
+      const own = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element) {
+        shown.push(this.getAttribute("data-conversation-id"));
+      };
+      try {
+        const world = await mount({
+          items: items(),
+          path: `/acme/sessions/${id(3)}`,
+          runtime: { chat: chatOf(id(3)) },
+        });
+        await waitFor(() => expect(openGroups()).toEqual(["yesterday"]));
+        expect(selected()).toEqual([id(3)]);
+        expect(shown).toEqual([id(3)]);
+
+        // A link elsewhere, to a pinned one: Pinned alone.
+        await act(async () => {
+          await world.router.push(`/acme/sessions/${id(1)}`);
+          world.publish({ chat: chatOf(id(1)) });
+        });
+        await waitFor(() => expect(openGroups()).toEqual(["pinned"]));
+        expect(selected()).toEqual([id(1)]);
+      } finally {
+        Element.prototype.scrollIntoView = own;
+      }
+    });
+
+    it("leaves the groups to the member afterwards, and to a click on a row", async ({
+      expect,
+    }) => {
+      const world = await mount({
+        items: items(),
+        path: `/acme/sessions/${id(3)}`,
+        runtime: { chat: chatOf(id(3)) },
+      });
+      await waitFor(() => expect(openGroups()).toEqual(["yesterday"]));
+      fireEvent.click(screen.getByTestId("agents-group-toggle-today"));
+      fireEvent.click(screen.getByTestId("agents-group-toggle-yesterday"));
+      expect(openGroups()).toEqual(["today"]);
+
+      // The list read again, and the sidebar mounted again on the page, as a
+      // phone's sheet is.
+      const reads = world.queries.length;
+      await act(async () => {
+        alepha!.inject(QueryCache).invalidate(["assistant-conversations", 1]);
+      });
+      await waitFor(() => expect(world.queries.length).toBeGreaterThan(reads));
+      expect(openGroups()).toEqual(["today"]);
+      world.remount();
+      await screen.findByTestId("agents-group-toggle-today");
+      expect(openGroups()).toEqual(["today"]);
+
+      // A row clicked: both groups stay.
+      fireEvent.click(screen.getByTestId("agents-group-toggle-yesterday"));
+      fireEvent.click(screen.getByText(`Session ${id(2)}`));
+      expect(world.opened).toEqual([id(2)]);
+      await act(async () => world.publish({ chat: chatOf(id(2)) }));
+      await waitFor(() =>
+        expect(world.router.pathname).toBe(`/acme/sessions/${id(2)}`),
+      );
+      expect(openGroups()).toEqual(["today", "yesterday"]);
+      expect(selected()).toEqual([id(2)]);
+    });
+
+    it("folds nothing for a session started from New", async ({ expect }) => {
+      const world = await mount({ items: items(), path: "/acme/sessions/new" });
+      await waitFor(() => expect(openGroups()).toEqual(["pinned", "today"]));
+      await act(async () => {
+        world.publish({ chat: chatOf(id(2)) });
+        await world.router.push(`/acme/sessions/${id(2)}`);
+      });
+      expect(selected()).toEqual([id(2)]);
+      expect(openGroups()).toEqual(["pinned", "today"]);
+    });
+
+    it("lists one past the first page under Older, and once when its page is read", async ({
+      expect,
+    }) => {
+      const asked: unknown[] = [];
+      await mount({
+        path: `/acme/sessions/${id(9)}`,
+        runtime: { chat: chatOf(id(9), daysAgo(30)), session: session() },
+        api: {
+          listAssistantConversations: async (args) => {
+            asked.push(args.query.before);
+            return args.query.before
+              ? {
+                  items: [
+                    makeItem(id(8), daysAgo(20)),
+                    makeItem(id(9), daysAgo(30), { title: "The open one" }),
+                  ],
+                  hasMore: false,
+                }
+              : {
+                  items: items(),
+                  hasMore: true,
+                  nextCursor: daysAgo(1).toISOString(),
+                };
+          },
+        },
+      });
+      await waitFor(() => expect(openGroups()).toEqual(["older"]));
+      await screen.findByText(`Session ${id(8)}`);
+      expect(asked).toEqual([undefined, expect.any(String)]);
+      expect(screen.getAllByText("The open one")).toHaveLength(1);
+      expect(selected()).toEqual([id(9)]);
+    });
+
+    it("lists an automated job's session while it is open, with Automated off", async ({
+      expect,
+    }) => {
+      const world = await mount({
+        items: items(),
+        path: `/acme/sessions/${id(7)}`,
+        runtime: {
+          chat: chatOf(id(7)),
+          session: session({
+            agent: "runner",
+            title: undefined,
+            hostJob: {
+              id: id(6),
+              status: "succeeded",
+              title: "Nightly triage",
+              queuedAt: daysAgo(1).toISOString(),
+              endedAt: daysAgo(1).toISOString(),
+            },
+          }),
+        },
+      });
+      await waitFor(() => expect(openGroups()).toEqual(["yesterday"]));
+      expect(screen.getByText("Nightly triage")).toBeTruthy();
+      expect(selected()).toEqual([id(7)]);
+
+      // Another one opened, it is gone from the list.
+      fireEvent.click(screen.getByText(`Session ${id(3)}`));
+      await act(async () =>
+        world.publish({ chat: chatOf(id(3)), session: session() }),
+      );
+      expect(screen.queryByText("Nightly triage")).toBeNull();
+    });
+  });
 
   it("draws New as one outlined split button whose menu groups the bots and picks one (#Q5958)", async ({
     expect,

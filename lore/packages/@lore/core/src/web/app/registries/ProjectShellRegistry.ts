@@ -422,6 +422,11 @@ export interface ProjectModeContribution {
    */
   landingRoute: string;
   /**
+   * The mode is always entered on its `landingRoute`, never on the page it was
+   * left on (#Q6855).
+   */
+  entersOnLanding?: boolean;
+  /**
    * Predicate returning true while `routeName` belongs to this mode.
    */
   activeOn: (routeName: string) => boolean;

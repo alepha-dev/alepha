@@ -54,9 +54,10 @@ is on), and **Bots** (full-page conversations with Lore's assistant and your
 project bots, and the agent jobs). **Bots** shows when an Agent host is ready,
 and also when Prompts is on, for a member whose rank can see the machines. Click the cog button beside the
 project name to open **Settings** in its own sidebar mode, listing **Back to
-project** and each visible settings section. Each mode remembers the last page
-you visited there. On desktop, the footer status bar tracks what is landing,
-running agent jobs, quota, and machines.
+project** and each visible settings section. **Project** and
+**Chat** go back to the last page you visited there; **Bots** opens a new
+session. On desktop, the footer status bar tracks what is landing, running agent
+jobs, quota, and machines.
 
 ## 3. File a first quest
 

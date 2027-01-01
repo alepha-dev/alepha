@@ -42,6 +42,7 @@ import {
   type KeyboardEvent,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -61,12 +62,15 @@ import {
   type AgentSessionListItem,
   defaultSessionGroupOpen,
   groupAgentSessions,
+  onlySessionGroupOpen,
   readSessionGroupOpenState,
   writeSessionGroupOpenState,
 } from "./groupAgentSessions.ts";
 import { jobSessionState } from "./jobSessionState.ts";
+import { openSessionItem } from "./openSessionItem.ts";
 import { sessionDropTarget } from "./sessionDropTarget.ts";
 import { DEFAULT_RUNNER_AGENT, isJobAgentId } from "./useAssistantAgents.ts";
+import { markSessionClicked, useLoadedSession } from "./useLoadedSession.ts";
 
 interface AssistantConversationsPage {
   items: AgentSessionListItem[];
@@ -96,6 +100,10 @@ const SILENT = {
  * (#Q6599), where the member's order is their own; from the keyboard, Space
  * picks a pinned one up. One drag system does all of it, `@dnd-kit`, and
  * `sessionDropTarget` says where a drop lands.
+ *
+ * A session loaded by its URL, a reload or a link (#Q6855) unfolds the group
+ * that holds it and folds the others, once. The open session is always listed,
+ * one the list leaves out included: past the first page, or an automated run.
  */
 const AgentsSidebar = () => {
   const { tr, lang } = useI18n();
@@ -174,6 +182,7 @@ const AgentsSidebar = () => {
       ? pendingOpen.id
       : undefined;
   const activeConversationId = pendingOpenId ?? currentConversationId;
+  const loaded = useLoadedSession(currentConversationId);
   // On /sessions/new with no session open, + New session is where the user is
   // (#Q5855): it is drawn active, and no session row is.
   const routerState = useRouterState();
@@ -433,13 +442,37 @@ const AgentsSidebar = () => {
     }
   };
 
+  const openSession = runtime?.session;
+  const openJobTitle = openSession?.hostJob?.title;
+  const openLastAt = runtime?.chat.messages?.at(-1)?.createdAt;
+  const openTitle =
+    openSession?.title ?? openJobTitle ?? runtime?.conversationTitle;
+  const openAgent = openSession?.agent ?? "lore";
+  const openListed =
+    filterBot !== undefined
+      ? openAgent === filterBot
+      : openAgent === "lore"
+        ? chatAllowed
+        : [...agents, ...jobAgents].some((agent) => agent.id === openAgent);
+  const openItem = useMemo(
+    () =>
+      openListed && currentConversationId && openSession
+        ? openSessionItem({
+            id: currentConversationId,
+            session: openSession,
+            title: openTitle,
+            lastAt: openLastAt,
+          })
+        : undefined,
+    [openListed, currentConversationId, openSession, openTitle, openLastAt],
+  );
   const firstItems = activePage?.items ?? [];
   const activePendingTitles =
     pendingTitles.data === activePage && pendingTitles.scopeKey === scopeKey
       ? pendingTitles.map
       : undefined;
   const allItems = useMemo(() => {
-    const merged =
+    const listed =
       activeOlder.items.length === 0
         ? firstItems
         : [
@@ -448,6 +481,10 @@ const AgentsSidebar = () => {
               (it) => !firstItems.some((first) => first.id === it.id),
             ),
           ];
+    const merged =
+      openItem && activePage && !listed.some((it) => it.id === openItem.id)
+        ? [...listed, openItem]
+        : listed;
     if (!activePendingTitles || Object.keys(activePendingTitles).length === 0) {
       return merged;
     }
@@ -457,7 +494,13 @@ const AgentsSidebar = () => {
         ? { ...it, title: pending }
         : it;
     });
-  }, [firstItems, activeOlder.items, activePendingTitles]);
+  }, [
+    firstItems,
+    activePage,
+    activeOlder.items,
+    openItem,
+    activePendingTitles,
+  ]);
 
   const effectiveHasMore =
     activeOlder.hasMore !== undefined
@@ -686,6 +729,7 @@ const AgentsSidebar = () => {
     key in openMap ? Boolean(openMap[key]) : defaultSessionGroupOpen(key);
 
   const toggleGroup = (key: string) => {
+    loaded.settle();
     const nextOpen = !isGroupOpen(key);
     const next = { ...openMap, [key]: nextOpen };
     setOpenMap(next);
@@ -737,6 +781,29 @@ const AgentsSidebar = () => {
       }),
     [allItems, lang, effectiveHasMore, includeEmptyPinned, dateTime],
   );
+
+  const loadedGroup = loaded.id
+    ? groups.find((group) => group.items.some((it) => it.id === loaded.id))?.key
+    : undefined;
+  const [shown, setShown] = useState<{ id: string; group: string }>();
+  if (loaded.id && loadedGroup) {
+    setOpenMap(onlySessionGroupOpen(loadedGroup));
+    setShown({ id: loaded.id, group: loadedGroup });
+    loaded.settle();
+  }
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const settledRef = useRef<typeof shown>(undefined);
+  const olderRead = !effectiveHasMore || activeOlder.fetchedFirstOlder;
+  useLayoutEffect(() => {
+    if (!shown || settledRef.current === shown) return;
+    writeSessionGroupOpenState(onlySessionGroupOpen(shown.group));
+    listRef.current
+      ?.querySelector(`[data-conversation-id="${CSS.escape(shown.id)}"]`)
+      ?.scrollIntoView?.({ block: "nearest" });
+    // Older reads its first page as it opens, and its rows come above this
+    // one: brought into view again then.
+    if (shown.group !== "older" || olderRead) settledRef.current = shown;
+  }, [shown, olderRead]);
 
   const pinnedGroup = groups.find((group) => group.kind === "pinned");
   // An empty Pinned group (shown while a row is dragged) is its drop target,
@@ -819,6 +886,7 @@ const AgentsSidebar = () => {
 
   const handleSelectAgent = (agentId: string | undefined) => {
     setOpenMobile(false);
+    markSessionClicked(undefined);
     setPendingOpen(undefined);
     runtime?.selectAgent(agentId);
     runtime?.onNewSession();
@@ -833,6 +901,7 @@ const AgentsSidebar = () => {
   // (`useAssistantChat`'s `openSeqRef`).
   const handleNewSession = () => {
     setOpenMobile(false);
+    markSessionClicked(undefined);
     setPendingOpen(undefined);
     runtime?.onNewSession();
     if (projectSlug) {
@@ -843,6 +912,7 @@ const AgentsSidebar = () => {
   const handleOpenConversation = (id: string, agentKey: string) => {
     setOpenMobile(false);
     if (id === activeConversationId) return;
+    markSessionClicked(id);
     setPendingOpen({
       id,
       fromConversationId: currentConversationId,
@@ -1133,7 +1203,10 @@ const AgentsSidebar = () => {
         className="h-2 shrink-0"
       />
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-1">
+      <div
+        ref={listRef}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto py-1"
+      >
         {groups.length === 0 ? (
           activePage !== undefined || !conversations.loading ? (
             <p className="text-muted-foreground px-4 py-2.5 text-xs">

@@ -85,7 +85,7 @@ const ProjectJobRedirect = (props: ProjectJobRedirectProps) => {
           variant="outlined"
           size="sm"
           onClick={() =>
-            void router.push("projectAgents", {
+            void router.push("projectAgentNew", {
               params: { projectSlug: slug },
             })
           }

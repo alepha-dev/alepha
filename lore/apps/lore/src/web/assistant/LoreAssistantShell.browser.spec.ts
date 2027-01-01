@@ -38,6 +38,21 @@ describe("LoreAssistantShell", () => {
     expect(shell.reads()).toContain(assistantStatusAtom);
   });
 
+  it("enters the Bots mode on New session, never on the last one (#Q6855)", () => {
+    const app = Alepha.create({ env: { LOG_LEVEL: "silent" } });
+    alepha = app;
+    app.inject(LoreAssistantShell);
+    const mode = app
+      .inject(ProjectShellRegistry)
+      .modeFor("projectAgentConversation");
+
+    expect(mode).toMatchObject({
+      key: "agents",
+      landingRoute: "projectAgentNew",
+      entersOnLanding: true,
+    });
+  });
+
   it("says on the Agents mode what the closed agent does: it runs, waits, or answered (#Q6130)", () => {
     const app = Alepha.create({ env: { LOG_LEVEL: "silent" } });
     alepha = app;

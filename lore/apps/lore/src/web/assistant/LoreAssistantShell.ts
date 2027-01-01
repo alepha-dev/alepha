@@ -58,7 +58,10 @@ export class LoreAssistantShell {
       labelKey: "project.mode.agents",
       icon: Bot,
       order: 20,
-      landingRoute: "projectAgents",
+      // New session, whatever session was open last (#Q6855). Bare
+      // `/sessions` still opens the newest one.
+      landingRoute: "projectAgentNew",
+      entersOnLanding: true,
       activeOn: isAgentsRoute,
       reads: [assistantStatusAtom, assistantActivityAtom],
       enabled: (project, context) => {
