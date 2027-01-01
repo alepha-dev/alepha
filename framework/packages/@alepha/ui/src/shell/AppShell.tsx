@@ -227,8 +227,8 @@ export interface AppShellProps {
   topbarCenter?: ReactNode;
   /**
    * The slim header: 48px instead of 56px from `md` up (a phone keeps 56px,
-   * for thumbs), on the card surface, as `PlateLayout`'s pill tabs are, so the
-   * top of the page stands out from the content under it.
+   * for thumbs), on the card surface, as `PlateLayout`'s pill and folder tabs
+   * are under it, so the top of the page stands out from the content below.
    */
   topbarDense?: boolean;
   /**
@@ -396,6 +396,7 @@ export const AppShell = (props: AppShellProps) => {
   const headerNode = (
     <header
       data-slot="app-shell-topbar"
+      data-dense={props.topbarDense || undefined}
       className={cn(
         "flex h-14 shrink-0 items-center gap-2 px-4",
         props.topbarDense && "md:h-12",
@@ -403,14 +404,9 @@ export const AppShell = (props: AppShellProps) => {
         headerOutside && "bg-sidebar",
         !headerOutside && "border-b",
         !headerOutside && (props.topbarDense ? "bg-card" : "bg-background"),
-        // Over a page that opens on folder tabs, the header and the tab band
-        // are one surface (#Q6629): no line between them, and a dense header
-        // takes the fill of a folder band. Not on a phone, where a page may
-        // hide its band.
-        !headerOutside &&
-          props.fill &&
-          props.topbarDense &&
-          "md:has-[+main_[data-slot=plate-band][data-tabs=folder]]:bg-background",
+        // Over a page that opens on tabs, the header and the tab band are one
+        // surface (#Q6629), with no line between them. The header's fill never
+        // depends on the page: the band takes it, by `data-dense` (#Q6849).
         !headerOutside &&
           props.fill &&
           "has-[+main_[data-slot=plate-band][data-tabs=pill]:not([data-phone])]:border-b-transparent md:has-[+main_[data-slot=plate-band][data-tabs=pill]]:border-b-transparent md:has-[+main_[data-slot=plate-tabs-strip]]:border-b-transparent",

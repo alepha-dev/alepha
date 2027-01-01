@@ -103,10 +103,10 @@ describe("PlateLayout", () => {
 
   /**
    * Folder tabs end on a thin strip in the active tile's fill, ruled at its
-   * foot, and the body below it takes the shell header's fill,
-   * `bg-background` (#Q4520), scrolling or not. The band takes that fill too,
-   * so the active tile is the only lit shape in it (#Q6629), and draws no
-   * rule, or there would be two.
+   * foot, and the body below it takes the page's fill, `bg-background`
+   * (#Q4520), scrolling or not. The band takes the shell header's, `bg-card`
+   * under a dense one (#Q6849), so the active tile is the only lit shape in it
+   * (#Q6629), and draws no rule, or there would be two.
    */
   it("ends folder tabs on a ruled grey strip over a content body", async () => {
     // Whole class tokens: `border-border` contains `border-b` as text.
@@ -123,6 +123,9 @@ describe("PlateLayout", () => {
     expect(classes(band)).not.toContain("border-b");
     expect(classes(band)).toContain("bg-background");
     expect(classes(band)).not.toContain("bg-card");
+    expect(classes(band)).toContain(
+      "[[data-slot=app-shell-topbar][data-dense]+main_&]:bg-card",
+    );
     const strip = band!.querySelector('[data-slot="plate-tabs-strip"]');
     expect(classes(strip)).toEqual(
       expect.arrayContaining(["bg-muted", "border-b"]),

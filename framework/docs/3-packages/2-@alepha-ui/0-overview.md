@@ -238,7 +238,8 @@ wants that room for its content asks for the slim version of both:
   the header is at least 48rem wide; give the icon that replaces it below that
   the `@3xl/topbar:hidden` class.
 - **`PlateLayout`**: `tabsVariant="pill"` is one 40px bar on that same surface,
-  with the page's background under it. With no `plate`, `title` names the page
+  with the page's background under it. Folder tabs take that surface too under a
+  dense header, so header and tabs read as one bar. With no `plate`, `title` names the page
   for a screen reader.
 
 In both looks the page's facts and actions go at the end of the tabs, in

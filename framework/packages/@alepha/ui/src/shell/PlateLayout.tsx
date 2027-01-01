@@ -119,12 +119,14 @@ export const PlateLayout = (props: PlateLayoutProps) => {
           "border-border shrink-0",
           // Under folder tabs the band takes the shell header's fill, so the
           // active tile is the only lit shape in it (#Q6629), and it ends on
-          // its own ruled strip (below). The underline variant has no tile: it
-          // keeps a solid `bg-card`, and takes the band's bottom border. Pill
-          // tabs take the slim header's `bg-card` (#Q6660).
+          // its own ruled strip (below): `bg-card` under a dense header,
+          // `bg-background` under the default one (#Q6849). The underline
+          // variant has no tile: it keeps a solid `bg-card`, and takes the
+          // band's bottom border. Pill tabs take the slim header's `bg-card`
+          // (#Q6660).
           variant === "underline" || variant === "pill"
             ? "bg-card border-b"
-            : "bg-background",
+            : "bg-background [[data-slot=app-shell-topbar][data-dense]+main_&]:bg-card",
           // A container, so the facts in the bar can give way by its width.
           variant !== "underline" && "@container/plate relative",
           props.hideBandOnPhone && "max-md:hidden",
@@ -180,11 +182,10 @@ export const PlateLayout = (props: PlateLayoutProps) => {
             </div>
             {/*
             A thin strip in the active tile's fill, ruled at its foot: the
-            tile opens into it with no seam. The body below takes the shell
-            header's fill, `bg-background`, so header, band and body read as
-            one surface and the cards inside stand out from it. It replaced a
-            body filled grey to match the tile, which made every tab a grey
-            page, and then a `bg-card` body, lighter than the header in dark.
+            tile opens into it with no seam. The body below takes the page's
+            fill, `bg-background`, so the cards inside stand out from it. It
+            replaced a body filled grey to match the tile, which made every
+            tab a grey page, and then a `bg-card` body, where they did not.
           */}
             <div
               aria-hidden
@@ -218,8 +219,8 @@ export const PlateLayout = (props: PlateLayoutProps) => {
       {props.scroll === false ? (
         // A body that owns its scroll is a page of content under a toolbar of
         // its own. Opaque, never transparent: without a fill the shell behind
-        // it shows through. Under folder tabs it takes the header's fill, like
-        // the scrolling body below.
+        // it shows through. Under folder tabs it takes the page's fill, like the
+        // scrolling body below.
         <div
           className={cn(
             "flex min-h-0 flex-1 flex-col",
@@ -235,9 +236,8 @@ export const PlateLayout = (props: PlateLayoutProps) => {
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1); the lint rule does not know scroll containers
           tabIndex={0}
           // Folder tabs end on their grey strip, and the body under it takes
-          // the shell header's fill, `bg-background`, so the page reads as one
-          // surface with its cards on top. Underline tabs have no tile and keep
-          // the flat fill.
+          // the page's fill, `bg-background`, with its cards on top. Underline
+          // tabs have no tile and keep the flat fill.
           className={cn(
             "focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-[3px] focus-visible:ring-inset",
             variant === "underline" ? "bg-muted" : "bg-background",
