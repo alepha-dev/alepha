@@ -79,6 +79,25 @@ const renderComposer = (props: Partial<AssistantComposerProps> = {}) => {
   };
 };
 
+/**
+ * What the `./src` pill draws, without what only a screen reader is told.
+ */
+const shortOf = (pill: HTMLElement) =>
+  pill.querySelector("[aria-hidden=true]:not(svg)")?.textContent;
+
+const pillIds = () =>
+  [
+    ...screen
+      .getByTestId("assistant-session-pills")
+      .querySelectorAll('[data-testid^="assistant-pill-"]'),
+  ].map((it) => it.getAttribute("data-testid"));
+
+const PILLS = [
+  "assistant-pill-machine",
+  "assistant-pill-model",
+  "assistant-pill-source",
+];
+
 describe("AssistantComposer (#Q5422)", () => {
   it("lists /clear and project chat skills, inserting /<name> for skills and hiding /clear while busy", () => {
     const { rerender, alepha, cleared, baseProps } = renderComposer();
@@ -166,7 +185,7 @@ describe("AssistantComposer (#Q5422)", () => {
     const model = screen.getByTestId("assistant-pill-model");
     const source = screen.getByTestId("assistant-pill-source");
     expect(model.textContent).toBe("claude-haiku-5-5");
-    expect(source.textContent).toBe("./src: none");
+    expect(shortOf(source)).toBe("none");
     for (const [pill, why] of [
       [model, "assistant.model.fixed"],
       [source, "assistant.source.fixed"],
@@ -245,12 +264,14 @@ describe("AssistantComposer (#Q5422)", () => {
       ],
     };
     const picking = renderComposer({ conversationId: undefined, session });
-    // No machine picked is Auto, naming the machine it would take (#E274).
+    // No machine picked is Auto, whose row names the one it would take.
     const pill = screen.getByTestId("assistant-pill-machine");
     expect(pill.textContent).toBe("assistant.machine.auto");
     fireEvent.click(pill);
     const auto = await screen.findByTestId("assistant-pill-machine-auto");
     expect(auto.textContent).toContain("assistant.machine.autoHint");
+    expect(auto.textContent).toContain("assistant.machine.autoNow");
+    expect(pillIds()).toEqual(PILLS);
     for (const [slug, why] of [
       ["agent-3", "assistant.machine.offline"],
       ["agent-4", "assistant.machine.upgrade"],
@@ -290,9 +311,27 @@ describe("AssistantComposer (#Q5422)", () => {
       const label = screen.getByTestId("assistant-pill-machine");
       expect(label.tagName).toBe("SPAN");
       expect(label.textContent).toBe("agent-2");
+      expect(pillIds()).toEqual(PILLS);
       fireEvent.focus(label);
       expect(await screen.findByText(why)).toBeTruthy();
       started.unmount();
+    }
+  });
+
+  it("shortens the source to rw, ro or none, said in full to a screen reader (#Q6837)", () => {
+    for (const [sourceOverride, short, full] of [
+      ["write", "rw", "assistant.source.write"],
+      [null, "ro", "assistant.source.read"],
+      ["none", "none", "assistant.source.none"],
+    ] as const) {
+      const view = renderComposer({
+        conversationId: undefined,
+        canWrite: true,
+        draftOverrides: { sourceOverride },
+      });
+      const pill = screen.getByRole("button", { name: `./src: ${full}` });
+      expect(shortOf(pill)).toBe(short);
+      view.unmount();
     }
   });
 

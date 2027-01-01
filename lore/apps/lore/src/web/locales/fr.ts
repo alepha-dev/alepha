@@ -75,9 +75,10 @@ export default {
   "assistant.source.off": "Ce bot ne lit pas le code.",
   "assistant.model.fixed":
     "Le modèle est fixé dès que la session démarre. Démarrez une nouvelle session pour en changer.",
-  "assistant.machine.auto": "Auto ($1)",
+  "assistant.machine.auto": "Auto",
   "assistant.machine.autoHint":
     "Auto : la machine la moins occupée qui peut répondre",
+  "assistant.machine.autoNow": "En ce moment : $1",
   "assistant.machine.pick": "Machine",
   "assistant.machine.none": "Aucune machine",
   "assistant.machine.offline": "Hors ligne",

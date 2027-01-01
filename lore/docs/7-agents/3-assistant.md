@@ -174,16 +174,17 @@ browser offers speech recognition, types what you say.
 - **`#` reference picker**: type `#` followed by a number or title fragment to
   search quests, folios, and epics (`#E3`, `#Q12`, `#F7`). Picking a match
   inserts its reference and highlights it inline.
-- **Model and `./src` pills**: sit beside **+** in the composer bar. Pick both
+- **Model and `./src` pills**: sit beside **+** in the composer bar, after the
+  machine when there is one to pick. Pick both
   before the first message: the **Model** pill offers **Default** and the
   runner's available models, the **`./src`** pill what the session does with the
-  code, **Read-only**, the default, **Read-write** or **No code**. Both are fixed
+  code, **Read-only** (`ro`), the default, **Read-write** (`rw`) or **No code**. Both are fixed
   once the session starts: the pills then only say what it uses, and another
   choice means a new session. A bot that does not read the code has nothing to
   pick under **`./src`**.
 - **Machine pill**: shown when the project has two Agent hosts or more that can
-  chat, to members with `machine:read`. It opens on the machine the bot would
-  use; pick another one before the first message, and the session stays on it,
+  chat, to members with `machine:read`. It opens on **Auto**, whose row names
+  the machine the bot would use; pick another one before the first message, and the session stays on it,
   with that machine's models. A machine that is offline, or whose Bay is too old
   for chat, is listed with the reason and cannot be picked. If the machine you
   picked goes offline later, the session says so and waits for it rather than

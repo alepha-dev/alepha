@@ -34,17 +34,21 @@ export interface AssistantSessionPillsProps {
 }
 
 /**
- * The session's model and `./src` source, beside `+` in `ChatInput`'s
- * `toolbarStart` slot (#Q5422):
- * - **Model pill**: a menu of `Default` and `session.availableModels`.
- * - **`./src` pill**: a menu of Read-only, Read-write (#Q6477) and no code,
- *   for an agent whose base source is `read`; locked when it is `none`.
+ * The session's machine, model and `./src` source, in that order (#Q6837),
+ * beside `+` in `ChatInput`'s `toolbarStart` slot (#Q5422):
  * - **Machine pill** (#Q6746): a menu of Auto and the project's machines,
  *   when it has two that chat or more; the others are listed with their
- *   reason. Auto names the machine it would take (#E274).
+ *   reason. Auto's row names the machine it would take (#E274).
+ * - **Model pill**: a menu of `Default` and `session.availableModels`.
+ * - **`./src` pill**: a menu of Read-only, Read-write (#Q6477) and no code,
+ *   for an agent whose base source is `read`; locked when it is `none`. It
+ *   reads `ro`, `rw` or `none`, in full for a screen reader.
  *
  * They are picked before the first message, and are plain labels after it
  * (#Q6597). They are disabled while that first message is being sent.
+ *
+ * On a phone the three share the bar with the mic and Send: the machine and
+ * the model give way, except a plain Auto, and the carets go.
  */
 const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
   const { tr } = useI18n();
@@ -83,9 +87,12 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
 
   const sourceLabel = (
     <>
-      <FolderGit2 className="size-3 shrink-0" />
+      <FolderGit2 className="size-3 shrink-0 max-sm:hidden" />
       <span>
-        ./src: {effectiveSource === "write" ? "read-write" : effectiveSource}
+        ./src: <span aria-hidden="true">{SOURCE_SHORT[effectiveSource]}</span>
+        <span className="sr-only">
+          {tr(`assistant.source.${effectiveSource}`)}
+        </span>
       </span>
     </>
   );
@@ -130,9 +137,7 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
       <Server className="size-3 shrink-0" />
       <span className="truncate">
         {auto
-          ? tr("assistant.machine.auto", {
-              args: [machineSlug ?? tr("assistant.machine.none")],
-            })
+          ? tr("assistant.machine.auto")
           : (machineSlug ?? tr("assistant.machine.none"))}
       </span>
     </>
@@ -140,12 +145,27 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
 
   if (props.hasConversation) {
     const label =
-      "text-muted-foreground flex h-6 items-center gap-1 rounded-full px-2 text-xs";
+      "text-muted-foreground flex h-6 items-center gap-1 rounded-full px-2 text-xs max-sm:px-1.5";
     return (
       <div
-        className="flex min-w-0 items-center gap-1"
+        className="flex min-w-0 items-center gap-1 max-sm:gap-0"
         data-testid="assistant-session-pills"
       >
+        {machineLabel && (
+          <Tooltip>
+            <TooltipTrigger
+              render={<span className={cn(label, "max-w-36 min-w-0")} />}
+              data-testid="assistant-pill-machine"
+            >
+              {machineLabel}
+            </TooltipTrigger>
+            <TooltipContent>
+              {session.machinePicked
+                ? tr("assistant.machine.fixed")
+                : tr("assistant.machine.default")}
+            </TooltipContent>
+          </Tooltip>
+        )}
         <Tooltip>
           <TooltipTrigger
             render={<span className={cn(label, "max-w-36 min-w-0")} />}
@@ -169,30 +189,81 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
               : tr("assistant.source.fixed")}
           </TooltipContent>
         </Tooltip>
-        {machineLabel && (
-          <Tooltip>
-            <TooltipTrigger
-              render={<span className={cn(label, "max-w-36 min-w-0")} />}
-              data-testid="assistant-pill-machine"
-            >
-              {machineLabel}
-            </TooltipTrigger>
-            <TooltipContent>
-              {session.machinePicked
-                ? tr("assistant.machine.fixed")
-                : tr("assistant.machine.default")}
-            </TooltipContent>
-          </Tooltip>
-        )}
       </div>
     );
   }
 
   return (
     <div
-      className="flex min-w-0 items-center gap-1"
+      className="flex min-w-0 items-center gap-1 max-sm:gap-0"
       data-testid="assistant-session-pills"
     >
+      {machineLabel && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            disabled={props.locked}
+            render={
+              <Button
+                type="button"
+                variant="minimal"
+                size="xs"
+                aria-label={tr("assistant.machine.pick")}
+                data-testid="assistant-pill-machine"
+                className={cn(
+                  "text-muted-foreground hover:text-foreground h-6 max-w-36 gap-1 rounded-full px-2 text-xs font-normal max-sm:px-1.5",
+                  !auto && "min-w-0 shrink",
+                )}
+              />
+            }
+          >
+            {machineLabel}
+            {!props.locked && (
+              <ChevronDown className="size-3 shrink-0 opacity-60 max-sm:hidden" />
+            )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top" className="min-w-52">
+            <DropdownMenuItem
+              data-testid="assistant-pill-machine-auto"
+              onClick={() => props.onSelectMachine("")}
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span>{tr("assistant.machine.autoHint")}</span>
+                {auto && machineSlug && (
+                  <span className="text-muted-foreground truncate text-xs">
+                    {tr("assistant.machine.autoNow", { args: [machineSlug] })}
+                  </span>
+                )}
+              </span>
+              {auto && <Check className="text-primary size-3.5" />}
+            </DropdownMenuItem>
+            {machines.map((machine) => (
+              <DropdownMenuItem
+                key={machine.id}
+                disabled={machine.blocked !== undefined}
+                data-testid={`assistant-pill-machine-${machine.slug}`}
+                onClick={() => props.onSelectMachine(machine.id)}
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{machine.slug}</span>
+                  {machine.blocked && (
+                    <span className="text-muted-foreground text-xs">
+                      {tr(
+                        machine.blocked === "offline"
+                          ? "assistant.machine.offline"
+                          : "assistant.machine.upgrade",
+                      )}
+                    </span>
+                  )}
+                </span>
+                {!auto && machine.id === machineId && (
+                  <Check className="text-primary size-3.5" />
+                )}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+
       {props.locked ? (
         <Tooltip>
           <TooltipTrigger
@@ -203,7 +274,7 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
                 size="xs"
                 disabled
                 data-testid="assistant-pill-model"
-                className="text-muted-foreground h-6 max-w-36 gap-1 rounded-full px-2 text-xs font-normal"
+                className="text-muted-foreground h-6 max-w-36 min-w-0 shrink gap-1 rounded-full px-2 text-xs font-normal max-sm:px-1.5"
               />
             }
           >
@@ -221,13 +292,13 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
                 variant="minimal"
                 size="xs"
                 data-testid="assistant-pill-model"
-                className="text-muted-foreground hover:text-foreground h-6 max-w-36 gap-1 rounded-full px-2 text-xs font-normal"
+                className="text-muted-foreground hover:text-foreground h-6 max-w-36 min-w-0 shrink gap-1 rounded-full px-2 text-xs font-normal max-sm:px-1.5"
               />
             }
           >
             <Cpu className="size-3 shrink-0" />
             <span className="truncate">{modelLabel}</span>
-            <ChevronDown className="size-3 shrink-0 opacity-60" />
+            <ChevronDown className="size-3 shrink-0 opacity-60 max-sm:hidden" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="min-w-44">
             <DropdownMenuItem
@@ -267,12 +338,12 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
                 variant="minimal"
                 size="xs"
                 data-testid="assistant-pill-source"
-                className="text-muted-foreground hover:text-foreground h-6 gap-1 rounded-full px-2 font-mono text-xs font-normal"
+                className="text-muted-foreground hover:text-foreground h-6 gap-1 rounded-full px-2 font-mono text-xs font-normal max-sm:px-1.5"
               />
             }
           >
             {sourceLabel}
-            <ChevronDown className="size-3 shrink-0 opacity-60" />
+            <ChevronDown className="size-3 shrink-0 opacity-60 max-sm:hidden" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-72">
             {choices.map((choice) => (
@@ -306,7 +377,7 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
               size="xs"
               disabled
               data-testid="assistant-pill-source"
-              className="text-muted-foreground h-6 gap-1 rounded-full px-2 font-mono text-xs font-normal"
+              className="text-muted-foreground h-6 gap-1 rounded-full px-2 font-mono text-xs font-normal max-sm:px-1.5"
             >
               {sourceLabel}
             </Button>
@@ -314,64 +385,13 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
           <TooltipContent>{sourceTooltip}</TooltipContent>
         </Tooltip>
       )}
-
-      {machineLabel && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            disabled={props.locked}
-            render={
-              <Button
-                type="button"
-                variant="minimal"
-                size="xs"
-                aria-label={tr("assistant.machine.pick")}
-                data-testid="assistant-pill-machine"
-                className="text-muted-foreground hover:text-foreground h-6 max-w-36 gap-1 rounded-full px-2 text-xs font-normal"
-              />
-            }
-          >
-            {machineLabel}
-            {!props.locked && (
-              <ChevronDown className="size-3 shrink-0 opacity-60" />
-            )}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="top" className="min-w-52">
-            <DropdownMenuItem
-              data-testid="assistant-pill-machine-auto"
-              onClick={() => props.onSelectMachine("")}
-            >
-              <span className="flex-1">{tr("assistant.machine.autoHint")}</span>
-              {auto && <Check className="text-primary size-3.5" />}
-            </DropdownMenuItem>
-            {machines.map((machine) => (
-              <DropdownMenuItem
-                key={machine.id}
-                disabled={machine.blocked !== undefined}
-                data-testid={`assistant-pill-machine-${machine.slug}`}
-                onClick={() => props.onSelectMachine(machine.id)}
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{machine.slug}</span>
-                  {machine.blocked && (
-                    <span className="text-muted-foreground text-xs">
-                      {tr(
-                        machine.blocked === "offline"
-                          ? "assistant.machine.offline"
-                          : "assistant.machine.upgrade",
-                      )}
-                    </span>
-                  )}
-                </span>
-                {!auto && machine.id === machineId && (
-                  <Check className="text-primary size-3.5" />
-                )}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
     </div>
   );
 };
+
+/**
+ * What the `./src` pill reads of a source.
+ */
+const SOURCE_SHORT = { write: "rw", read: "ro", none: "none" } as const;
 
 export default AssistantSessionPills;

@@ -71,8 +71,9 @@ export default {
   "assistant.source.off": "This bot does not read the code.",
   "assistant.model.fixed":
     "The model is fixed once the session starts. Start a new session to change it.",
-  "assistant.machine.auto": "Auto ($1)",
+  "assistant.machine.auto": "Auto",
   "assistant.machine.autoHint": "Auto: the least busy machine that can answer",
+  "assistant.machine.autoNow": "Now: $1",
   "assistant.machine.pick": "Machine",
   "assistant.machine.none": "No machine",
   "assistant.machine.offline": "Offline",
