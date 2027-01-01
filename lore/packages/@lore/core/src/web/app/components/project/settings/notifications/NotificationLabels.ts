@@ -25,6 +25,23 @@ export class NotificationLabels {
     "jobs",
   ];
 
+  /**
+   * How a member is told, in the order they are listed and saved.
+   */
+  public static readonly CHANNELS = ["inapp", "push", "email"] as const;
+
+  /**
+   * The options of a Channels select.
+   */
+  public static channels(
+    tr: I18nProvider["tr"],
+  ): Array<{ value: string; label: string }> {
+    return NotificationLabels.CHANNELS.map((value) => ({
+      value,
+      label: tr(`notifications.channel.${value}`),
+    }));
+  }
+
   public static event(
     tr: I18nProvider["tr"],
     entry: Pick<ProjectEventCatalogEntry, "name" | "label">,

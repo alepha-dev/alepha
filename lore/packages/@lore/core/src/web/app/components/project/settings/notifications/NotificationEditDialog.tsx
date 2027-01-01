@@ -14,6 +14,7 @@ import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
 import type { SubscriptionController } from "../../../../../../api/controllers/SubscriptionController.ts";
+import { NotificationLabels } from "./NotificationLabels.ts";
 import type { NotificationTableRow } from "./notificationTableRow.ts";
 
 export interface NotificationEditDialogProps {
@@ -31,12 +32,8 @@ export interface NotificationEditDialogProps {
 }
 
 const formSchema = z.object({
-  inapp: z.boolean().optional(),
-  push: z.boolean().optional(),
-  email: z.boolean().optional(),
+  channels: z.array(z.text()).optional(),
 });
-
-const CHANNELS = ["inapp", "push", "email"] as const;
 
 /**
  * How a member is told, changed on their row (#Q6133). Only the ways change:
@@ -52,14 +49,19 @@ const NotificationEditDialog = (props: NotificationEditDialogProps) => {
     {
       handler: async (_ctx, values) => {
         if (!row) return;
+        const picked = values.channels ?? [];
         // This phone's question is for the reader's own row only, as in
         // Notify someone (#Q6075).
-        if (values.push && row.mine) {
+        if (picked.includes("push") && row.mine) {
           await alepha.events.emit("lore:push:wanted", {});
         }
         await subscriptions.setSubscriptionChannels({
           params: { projectId: props.projectId, id: row.id },
-          body: { channels: CHANNELS.filter((it) => values[it]) },
+          body: {
+            channels: NotificationLabels.CHANNELS.filter((it) =>
+              picked.includes(it),
+            ),
+          },
         });
         props.onOpenChange(false);
       },
@@ -74,9 +76,9 @@ const NotificationEditDialog = (props: NotificationEditDialogProps) => {
     {
       schema: formSchema,
       initialValues: {
-        inapp: row?.how.includes("inapp") ?? false,
-        push: row?.how.includes("push") ?? false,
-        email: row?.how.includes("email") ?? false,
+        channels: NotificationLabels.CHANNELS.filter((it) =>
+          row?.how.includes(it),
+        ),
       },
       handler: async (values) => {
         await save.run(values);
@@ -101,17 +103,14 @@ const NotificationEditDialog = (props: NotificationEditDialogProps) => {
           className="flex flex-col gap-3"
           data-testid="notification-edit-form"
         >
-          <div className="flex flex-wrap gap-4">
-            {CHANNELS.map((channel) => (
-              <Control
-                key={channel}
-                input={form.input[channel]}
-                switch
-                label={tr(`notifications.channel.${channel}`)}
-                disabled={busy}
-              />
-            ))}
-          </div>
+          <Control
+            input={form.input.channels}
+            label={tr("notifications.bell.channel")}
+            items={NotificationLabels.channels(tr)}
+            // The three ways by name, in French too, never a count.
+            maxTriggerLength={60}
+            disabled={busy}
+          />
           <DialogFooter>
             <Button
               type="button"
@@ -123,7 +122,7 @@ const NotificationEditDialog = (props: NotificationEditDialogProps) => {
             </Button>
             <Button
               type="submit"
-              disabled={!CHANNELS.some((it) => values[it])}
+              disabled={!values.channels?.length}
               loading={busy}
               data-testid="notification-edit-save"
             >

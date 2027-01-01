@@ -67,9 +67,7 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
         event: string;
         target?: string;
         filter?: string;
-        inapp?: boolean;
-        push?: boolean;
-        email?: boolean;
+        channels?: string[];
       },
     ],
     void
@@ -90,7 +88,8 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
           : undefined;
         // The Who field names the reader as a member too, so an absent
         // `memberId` alone would skip the phone's question (#Q6075).
-        if (values.push && (!target || target === props.me)) {
+        const picked = values.channels ?? [];
+        if (picked.includes("push") && (!target || target === props.me)) {
           await alepha.events.emit("lore:push:wanted", {});
         }
         await subscriptions.setSubscription({
@@ -103,11 +102,9 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
             ...(channelId
               ? {}
               : {
-                  channels: [
-                    ...(values.inapp !== false ? (["inapp"] as const) : []),
-                    ...(values.push ? (["push"] as const) : []),
-                    ...(values.email ? (["email"] as const) : []),
-                  ],
+                  channels: NotificationLabels.CHANNELS.filter((it) =>
+                    picked.includes(it),
+                  ),
                 }),
           },
         });
@@ -132,9 +129,7 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
       initialValues: {
         event: available[0]?.name ?? "",
         target: props.me,
-        inapp: true,
-        push: false,
-        email: false,
+        channels: ["inapp"],
       },
       handler: async (values) => {
         await save.run(values);
@@ -223,26 +218,14 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
             />
           )}
           {!toChannel && (
-            <div className="flex flex-wrap gap-4">
-              <Control
-                input={form.input.inapp}
-                switch
-                label={tr("notifications.channel.inapp")}
-                disabled={busy}
-              />
-              <Control
-                input={form.input.push}
-                switch
-                label={tr("notifications.channel.push")}
-                disabled={busy}
-              />
-              <Control
-                input={form.input.email}
-                switch
-                label={tr("notifications.channel.email")}
-                disabled={busy}
-              />
-            </div>
+            <Control
+              input={form.input.channels}
+              label={tr("notifications.bell.channel")}
+              items={NotificationLabels.channels(tr)}
+              // The three ways by name, in French too, never a count.
+              maxTriggerLength={60}
+              disabled={busy}
+            />
           )}
           <DialogFooter>
             <Button
@@ -255,7 +238,7 @@ const NotificationAddDialog = (props: NotificationAddDialogProps) => {
             </Button>
             <Button
               type="submit"
-              disabled={!selected}
+              disabled={!selected || (!toChannel && !values.channels?.length)}
               loading={busy}
               data-testid="notification-save"
             >

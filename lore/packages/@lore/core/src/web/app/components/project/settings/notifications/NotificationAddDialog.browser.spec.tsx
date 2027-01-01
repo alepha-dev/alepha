@@ -86,6 +86,7 @@ describe("NotificationAddDialog", () => {
           targets={[
             { value: ME, label: "Me" },
             { value: OTHER, label: "Sam" },
+            { value: "channel:c1", label: "Team Discord" },
           ]}
           me={ME}
           manage
@@ -97,6 +98,22 @@ describe("NotificationAddDialog", () => {
     return { wanted: () => wanted };
   };
 
+  // Out of the accessibility tree while its list is open, and the first of
+  // two then: the list has a search box of the same name.
+  const channels = () =>
+    screen.queryAllByRole("combobox", { name: /Channels/, hidden: true })[0] ??
+    null;
+  const toggle = async (name: string) => {
+    fireEvent.keyDown(channels()!, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name }));
+  };
+  const notify = async (name: string) => {
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Notify" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(await screen.findByRole("option", { name }));
+  };
+
   const turnPushOnAndSave = async () => {
     const form = await waitFor(() => {
       const it = document.querySelector<HTMLFormElement>(
@@ -105,8 +122,12 @@ describe("NotificationAddDialog", () => {
       if (!it) throw new Error("no form yet");
       return it;
     });
-    const switches = form.querySelectorAll<HTMLElement>('[role="switch"]');
-    fireEvent.click(switches[1]!);
+    await toggle("Push");
+    await waitFor(() => {
+      if (!channels()?.textContent?.includes("Push")) {
+        throw new Error("not picked yet");
+      }
+    });
     fireEvent.submit(form);
     const fake = alepha!.inject(FakeLinkProvider);
     await waitFor(() => {
@@ -136,13 +157,24 @@ describe("NotificationAddDialog", () => {
     expect,
   }) => {
     const { wanted } = await show();
-    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Notify" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(await screen.findByRole("option", { name: "Sam" }));
+    await notify("Sam");
     const body = await turnPushOnAndSave();
     expect(body.memberId).toBe(OTHER.slice("member:".length));
     expect(body.channels).toEqual(["inapp", "push"]);
     expect(wanted()).toBe(0);
+  });
+
+  it("needs one way for a member, and offers none for a channel (#Q6807)", async ({
+    expect,
+  }) => {
+    await show();
+    const save =
+      await screen.findByTestId<HTMLButtonElement>("notification-save");
+    expect(save.disabled).toBe(false);
+    await toggle("Inbox");
+    await waitFor(() => expect(save.disabled).toBe(true));
+    await notify("Team Discord");
+    await waitFor(() => expect(channels()).toBeNull());
+    expect(save.disabled).toBe(false);
   });
 });

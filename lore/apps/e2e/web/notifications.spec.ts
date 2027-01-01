@@ -282,8 +282,12 @@ test.describe("Notifications", () => {
     await row.getByRole("button").last().click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
     const form = page.getByTestId("notification-edit-form");
-    await expect(form.getByRole("switch", { name: "Inbox" })).toBeChecked();
-    await form.getByRole("switch", { name: "Email" }).click();
+    const channels = form.getByRole("combobox", { name: /Channels/ });
+    await expect(channels).toContainText("Inbox");
+    await channels.click();
+    await page.getByRole("option", { name: "Email", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(channels).toContainText("Email");
     await page.getByTestId("notification-edit-save").click();
 
     await expect(form).toBeHidden();
