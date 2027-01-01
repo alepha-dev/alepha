@@ -330,21 +330,21 @@ jobs:
           LORE_URL: https://lore.alepha.app
 
   # Lore's whole suite on Postgres (#Q3473). Verify runs only the specs
-  # reaching Lore's raw SQL there, since the whole suite takes 18 to 27 min on
-  # one runner; this catches what that subset misses, once a day with nothing
+  # reaching Lore's raw SQL there, since the whole suite takes about half an
+  # hour on one runner; this catches what that subset misses, once a day with nothing
   # waiting on it. The Postgres setup is Verify's `lore-test-postgres`, whose
   # comments say why the server is started by hand with those flags.
   #
-  # Six shards (#Q3998): on one runner this job
-  # took 23 to 28 min and was the last of Nightly to finish. Each shard
-  # starts its own server, so no shard shares a database with another.
+  # Three shards, of about 11 minutes each on Bun (#E278), from six on Vitest.
+  # Each shard starts its own server, so no shard shares a database with
+  # another.
   lore-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3]
     env:
       POSTGRES_TEST_URL: postgres://postgres:postgres@127.0.0.1:15432/postgres
     defaults:
@@ -391,7 +391,7 @@ jobs:
       # each night. A hang detector here, not a budget; a spec's own explicit
       # timeout still wins (#Q4750).
       - name: Test Project on Postgres
-        run: yarn alepha test --dialect postgres --shard ${{ matrix.shard }}/6
+        run: yarn alepha test --dialect postgres --shard ${{ matrix.shard }}/3
         env:
           TEST_TIMEOUT: 60000
 
