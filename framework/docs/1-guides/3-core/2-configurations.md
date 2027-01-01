@@ -312,7 +312,7 @@ console.log(counter.count.value); // 42
 
 ### State mutation events
 
-`alepha.store.watch(atom, (value, prevValue) => ...)` observes one atom outside React, and returns an unsubscribe function. Underneath, every `store.set()` call emits a `"state:mutated"` event:
+`alepha.store.watch(atom, (value, prevValue) => ...)` observes one atom outside React, and returns an unsubscribe function. Underneath, every `store.set()` that changes the value emits a `"state:mutated"` event (an object always counts as changed):
 
 ```typescript
 alepha.events.on("state:mutated", ({ key, value, prevValue }) => {

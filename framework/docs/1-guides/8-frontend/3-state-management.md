@@ -136,7 +136,7 @@ const value = alepha.store.get(counter);
 alepha.store.set(counter, { count: 42 });
 ```
 
-Setting a value triggers the `state:mutated` event, which causes any `useStore` subscribers to re-render.
+Changing a value triggers the `state:mutated` event (an object always counts as changed), which causes any `useStore` subscribers to re-render.
 
 In a service, `$store(atom)` reads the same value as a class property. It is re-read on every access, so a mutation made elsewhere is visible immediately; it also accepts a `$computed`:
 
