@@ -68,10 +68,6 @@ interface SlowStatement {
   endedAt: number;
   durationMs: number;
   /**
-   * The limit it crossed, its unit's.
-   */
-  limit: number;
-  /**
    * The correlation id of its request, which may no longer be the current
    * one when it is judged.
    */
@@ -107,8 +103,9 @@ interface UnitStatements {
  *
  * - `db.slow-query`: one statement over the limit, in a unit or not;
  * - `db.stalled`: unrelated statements over that limit at once, which the
- *   database held up together: one violation for all of them, and no
- *   `db.slow-query`;
+ *   database held up together: answered together, or with an insert among
+ *   them, which has no rows to search for. One violation for all of them and
+ *   for the slow ones that follow at once, and no `db.slow-query`;
  * - `db.too-many-queries`: one request's statements over the limit, judged
  *   once the response is over (a streamed page's loaders count);
  * - `db.repeated-query`: the same shape from the same call site more often
@@ -156,8 +153,15 @@ export class OrmRuntimeRules {
   protected static readonly TOGETHER_MS = 50;
 
   /**
+   * A slow statement sent this long after a stall, in ms, still belongs to
+   * it: a job's next query, which the database holds up again.
+   */
+  protected static readonly AFTERMATH_MS = 1_000;
+
+  /**
    * A statement in flight for longer than this, in ms, is waited for no
-   * more: on Workers, one whose request was cancelled never comes back.
+   * more: on Workers, one whose request was cancelled never comes back. A
+   * stall that lasts longer is reported again.
    */
   protected static readonly ABANDONED_MS = 60_000;
 
@@ -284,6 +288,12 @@ export class OrmRuntimeRules {
   protected held: SlowStatement[] = [];
 
   /**
+   * The last stall reported: when its first statement was sent, and its last
+   * one answered.
+   */
+  protected stall?: { startedAt: number; endedAt: number };
+
+  /**
    * Current active runtime unit in ALS, if any.
    */
   public currentUnit(): RuntimeUnit | undefined {
@@ -327,8 +337,8 @@ export class OrmRuntimeRules {
   }
 
   /**
-   * Judge the slow statements held, once none that is still in flight could
-   * belong with them: each by itself, or as one stall.
+   * Judge the slow statements held, once none that was in flight beside them
+   * is still out: each by itself, or as one stall.
    *
    * Needs no timer: a statement worth waiting for is in flight, so its own
    * {@link end} comes back here.
@@ -338,33 +348,102 @@ export class OrmRuntimeRules {
       return;
     }
     const now = this.now();
-    const limit = Math.min(...this.held.map((it) => it.limit));
+    const lastEndedAt = Math.max(...this.held.map((it) => it.endedAt));
     for (const { sentAt = now } of this.inFlight) {
-      const age = now - sentAt;
-      if (age > limit && age < OrmRuntimeRules.ABANDONED_MS) {
+      if (sentAt < lastEndedAt && now - sentAt < OrmRuntimeRules.ABANDONED_MS) {
         return;
       }
     }
-    const held = this.held.toSorted((a, b) => a.endedAt - b.endedAt);
+    const held = this.held
+      .toSorted((a, b) => a.sentAt - b.sentAt)
+      .filter((slow) => !this.joinsStall(slow));
     this.held = [];
-    let together: SlowStatement[] = [];
-    for (const slow of held) {
-      const last = together.at(-1);
-      if (last && slow.endedAt - last.endedAt > OrmRuntimeRules.TOGETHER_MS) {
-        this.judgeSlow(together);
-        together = [];
-      }
-      together.push(slow);
+    for (const beside of this.groupBy(
+      held,
+      (slow, group) => slow.sentAt < Math.max(...group.map((it) => it.endedAt)),
+    )) {
+      this.judgeBeside(beside);
     }
-    this.judgeSlow(together);
+  }
+
+  /**
+   * Consecutive statements, split where the next one does not `belong` with
+   * the group before it.
+   */
+  protected groupBy(
+    statements: SlowStatement[],
+    belongs: (slow: SlowStatement, group: SlowStatement[]) => boolean,
+  ): SlowStatement[][] {
+    const groups: SlowStatement[][] = [];
+    for (const slow of statements) {
+      const group = groups.at(-1);
+      if (group && belongs(slow, group)) {
+        group.push(slow);
+      } else {
+        groups.push([slow]);
+      }
+    }
+    return groups;
+  }
+
+  /**
+   * Whether a slow statement belongs to the stall already reported, sent
+   * during it or right after: the database was slow, not the statement, and
+   * the stall lasts until its answer.
+   */
+  protected joinsStall(slow: SlowStatement): boolean {
+    const stall = this.stall;
+    if (
+      !stall ||
+      slow.endedAt < stall.startedAt ||
+      slow.sentAt > stall.endedAt + OrmRuntimeRules.AFTERMATH_MS ||
+      slow.endedAt - stall.startedAt > OrmRuntimeRules.ABANDONED_MS
+    ) {
+      return false;
+    }
+    stall.endedAt = Math.max(stall.endedAt, slow.endedAt);
+    return true;
+  }
+
+  /**
+   * Slow statements that were in flight beside one another.
+   *
+   * With an insert among them, they are one stall however far apart their
+   * answers are, and even when all are that same insert: an insert has no
+   * rows to search for, so what is slow is the database. Without one, only
+   * those answered together can be: a dashboard's heavy reads end apart.
+   */
+  protected judgeBeside(beside: SlowStatement[]): void {
+    if (
+      beside.length > 1 &&
+      beside.some((it) => it.statement.op === "insert") &&
+      this.reportStall(beside)
+    ) {
+      return;
+    }
+    for (const together of this.groupBy(
+      beside.toSorted((a, b) => a.endedAt - b.endedAt),
+      (slow, group) =>
+        slow.endedAt - group[group.length - 1].endedAt <=
+        OrmRuntimeRules.TOGETHER_MS,
+    )) {
+      this.judgeTogether(together);
+    }
   }
 
   /**
    * Slow statements that ended together: one stall of the database when they
    * are unrelated and were in flight at once, else each slow by itself.
    */
-  protected judgeSlow(together: SlowStatement[]): void {
-    if (this.judgeStall(together)) {
+  protected judgeTogether(together: SlowStatement[]): void {
+    const shapes = new Set(together.map((it) => this.shapeOf(it.statement)));
+    const lastSentAt = Math.max(...together.map((it) => it.sentAt));
+    if (
+      shapes.size > 1 &&
+      // One after the other, and not held up together.
+      together.every((it) => it.endedAt >= lastSentAt) &&
+      this.reportStall(together)
+    ) {
       return;
     }
     for (const { statement, site, durationMs, contextId } of together) {
@@ -374,7 +453,8 @@ export class OrmRuntimeRules {
           options: this.options["db.slow-query"],
           measured: durationMs,
           unit: "ms",
-          runtimeUnit: statement.unit,
+          // Never the unit of the statement whose end judges it.
+          runtimeUnit: statement.unit ?? null,
           stack: this.callSiteOf(site).stack,
           context: this.contextOf(statement),
         });
@@ -389,25 +469,17 @@ export class OrmRuntimeRules {
   }
 
   /**
-   * Report `db.stalled` when these statements are one stall, and say whether
-   * they were.
+   * Report these statements as one `db.stalled`, and say whether it was: the
+   * rule may be off, or its limit higher.
    *
    * It names no route and no stack, for the database is what was slow and
    * every stall is the same one. The oldest statement is named with its call
    * site all the same: on a database that runs one statement at a time, a
    * truly slow one that the others waited behind is the oldest.
    */
-  protected judgeStall(together: SlowStatement[]): boolean {
+  protected reportStall(together: SlowStatement[]): boolean {
     const shapes = new Set(together.map((it) => this.shapeOf(it.statement)));
-    if (shapes.size < 2) {
-      return false;
-    }
     const oldest = together.reduce((a, b) => (b.sentAt < a.sentAt ? b : a));
-    const lastSentAt = Math.max(...together.map((it) => it.sentAt));
-    // One after the other, and not held up together.
-    if (together.some((it) => it.endedAt < lastSentAt)) {
-      return false;
-    }
     const measured = Math.max(...together.map((it) => it.durationMs));
     const limit = this.runtimeRules.limitOf(
       "db.stalled",
@@ -416,6 +488,10 @@ export class OrmRuntimeRules {
     if (limit === undefined || measured <= limit) {
       return false;
     }
+    this.stall = {
+      startedAt: oldest.sentAt,
+      endedAt: Math.max(...together.map((it) => it.endedAt)),
+    };
     this.runtimeRules.report({
       rule: "db.stalled",
       measured: Math.round(measured * 10) / 10,
@@ -525,7 +601,6 @@ export class OrmRuntimeRules {
         sentAt: statement.sentAt ?? endedAt - durationMs,
         endedAt,
         durationMs,
-        limit,
         contextId: this.alepha.context.get<string>("context"),
       });
     }

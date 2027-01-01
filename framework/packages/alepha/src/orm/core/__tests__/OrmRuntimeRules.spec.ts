@@ -618,6 +618,117 @@ describe("db.stalled (#Q6456)", () => {
     await alepha.stop();
   });
 
+  it("reports statements answered apart once when an insert is among them: an insert has nothing to search for", async ({
+    expect,
+  }) => {
+    const { alepha, violations, play } = await boot();
+    play([
+      ["insert job_executions", 0, 617],
+      ["insert job_executions", 0, 720],
+      ["select registration_guarantees", 0, 842],
+      ["select bookings", 0, 1356],
+    ]);
+    expect(violations.expectOne("db.stalled")).toMatchObject({
+      measured: 1356,
+      context: {
+        statements: 4,
+        shapes:
+          "insert job_executions, select registration_guarantees, select bookings",
+      },
+    });
+    violations.expectNone("db.slow-query");
+    await alepha.stop();
+  });
+
+  it("reports one insert held up several times as a stall", async ({
+    expect,
+  }) => {
+    const { alepha, violations, play } = await boot();
+    play([
+      ["insert job_cron_claims", 0, 683],
+      ["insert job_cron_claims", 0, 684],
+      ["insert job_cron_claims", 5, 800],
+    ]);
+    expect(violations.expectOne("db.stalled").context.statements).toBe(3);
+    violations.expectNone("db.slow-query");
+    await alepha.stop();
+  });
+
+  it("still reports an insert slow by itself", async ({ expect }) => {
+    const { alepha, violations, play } = await boot();
+    play([
+      ["insert events", 0, 900],
+      ["select club", 100, 120],
+    ]);
+    expect(violations.expectOne("db.slow-query").context.table).toBe("events");
+    violations.expectNone("db.stalled");
+    await alepha.stop();
+  });
+
+  it("keeps the slow statements that follow a stall in it, and no later one", async ({
+    expect,
+  }) => {
+    const { alepha, violations, play } = await boot();
+    play([
+      ["insert job_cron_claims", 0, 900],
+      ["select activities", 0, 1000],
+      // The same job's next read, then the one after it.
+      ["select products", 1003, 2000],
+      ["select categories", 2900, 3600],
+      // The stall is over: this one is slow by itself.
+      ["select bookings", 5000, 5700],
+    ]);
+    expect(violations.expectOne("db.stalled").measured).toBe(1000);
+    expect(violations.expectOne("db.slow-query").context.table).toBe(
+      "bookings",
+    );
+    await alepha.stop();
+  });
+
+  it("reports a stall again when it lasts over a minute", async ({
+    expect,
+  }) => {
+    const { alepha, violations, play } = await boot();
+    play(
+      Array.from({ length: 70 }, (_, second) => [
+        ["insert claims", second * 1000, second * 1000 + 900] as const,
+        ["select club", second * 1000, second * 1000 + 900] as const,
+      ])
+        .flat()
+        .map(([shape, sentAt, endedAt]) => [shape, sentAt, endedAt]),
+    );
+    expect(violations.of("db.stalled")).toHaveLength(2);
+    violations.expectNone("db.slow-query");
+    await alepha.stop();
+  });
+
+  it("never names a slow statement under the unit whose statement ended last", async ({
+    expect,
+  }) => {
+    const { alepha, clock, rules, violations } = await boot();
+    const runtimeRules = alepha.inject(RuntimeRulesProvider);
+    // A job's final row: sent outside its unit.
+    const row = rules.begin("update", "job_executions");
+    rules.sent(row);
+    await runtimeRules.runUnit({ kind: "job", route: "reminders" }, () => {
+      const read = rules.begin("select", "bookings");
+      rules.sent(read);
+      clock.at = 700;
+      rules.end(row, 700);
+      clock.at = 1400;
+      rules.end(read, 1400);
+    });
+    expect(
+      violations
+        .of("db.slow-query")
+        .map((it) => [it.context.table, it.route, it.coldStart]),
+    ).toEqual([
+      ["job_executions", undefined, false],
+      ["bookings", "reminders", false],
+    ]);
+    await alepha.stop();
+  });
+
   it("reports each statement again when it is turned off", async ({
     expect,
   }) => {

@@ -12,7 +12,7 @@ export const ormRulesOptions = $atom({
       "One statement's duration, in ms, reported as `<op> <table>` with its call site, in a request or out of one.",
     ),
     "db.stalled": runtimeRuleSchema.describe(
-      "The longest wait, in ms, of unrelated statements the database held up together: statements of different shapes, in flight at once, all over the limit of `db.slow-query`, that ended together. Reported once for all of them, instead of one `db.slow-query` each. Turned off, each is a `db.slow-query` again.",
+      "The longest wait, in ms, of unrelated statements the database held up together: in flight at once, all over the limit of `db.slow-query`, and either of different shapes and answered together, or with an insert among them. Reported once for all of them and for the slow ones sent during it or right after, instead of one `db.slow-query` each. Turned off, each is a `db.slow-query` again.",
     ),
     "db.too-many-queries": runtimeRuleSchema.describe(
       "Statements one request runs, a streamed page's loaders included. Cache hits do not count. The default, 60, leaves room for a write that checks permissions, audits and emits events (40 to 60 statements in a real app), and flags the request that runs one statement per item it lists.",

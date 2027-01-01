@@ -462,19 +462,25 @@ export class RuntimeRulesProvider {
    * Judge one measure against `rule`, and report a violation when it crosses
    * the limit (above by default, or below when `below: true`). Returns the
    * violation, or `undefined`.
+   *
+   * It belongs to `runtimeUnit`, by default the unit being served. `null` is
+   * for a measure taken outside any unit and judged later, inside another.
    */
   public judge(input: {
     rule: string;
     options: RuntimeRuleOptions | undefined;
     measured: number;
     unit: string;
-    runtimeUnit?: RuntimeUnit;
+    runtimeUnit?: RuntimeUnit | null;
     stack?: string;
     context?: RuntimeViolation["context"];
     below?: boolean;
     ignoreColdStart?: boolean;
   }): RuntimeViolation | undefined {
-    const runtimeUnit = input.runtimeUnit ?? this.currentUnit();
+    const runtimeUnit =
+      input.runtimeUnit === undefined
+        ? this.currentUnit()
+        : (input.runtimeUnit ?? undefined);
     const limit = this.limitOf(input.rule, input.options, runtimeUnit, {
       ignoreColdStart: input.ignoreColdStart,
     });
