@@ -8,6 +8,7 @@ import {
   ProjectShellRegistry,
 } from "@lore/core/web";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -412,6 +413,78 @@ describe("code browser: dependencies (#Q6634)", () => {
     fireEvent.click(checkButton());
     await waitFor(() => expect(spinning()).toBe(true));
     expect(checks).toBe(1);
+  });
+
+  it("keeps the table while a check is read again, accepted or refused (#Q6820)", async ({
+    expect,
+  }) => {
+    for (const requested of [true, false]) {
+      let hold = false;
+      let reads = 0;
+      let answer = () => {};
+      answers.getCodeDependencies = async () => {
+        reads += 1;
+        if (hold) {
+          await new Promise<void>((resolve) => {
+            answer = resolve;
+          });
+        }
+        return {
+          state: "ok",
+          checking: hold,
+          manager: "yarn",
+          packages: PACKAGES,
+        };
+      };
+      answers.checkCodeDependencies = async () => ({ requested });
+      await mount();
+      await listed();
+      search("acme");
+      await waitFor(() =>
+        expect(names()).toEqual(["@acme/a", "@acme/b", "@acme/c"]),
+      );
+      // By its place: the search marks its words, which splits a name's text.
+      const box = () =>
+        within(screen.getAllByRole("row")[2]!).getByRole("checkbox");
+      fireEvent.click(box());
+      const table = document.querySelector("table");
+
+      hold = true;
+      fireEvent.click(checkButton());
+      await waitFor(() => expect(reads).toBe(2));
+      const still = () => {
+        expect(document.querySelector("table")).toBe(table);
+        expect(names()).toEqual(["@acme/a", "@acme/b", "@acme/c"]);
+        expect(box().getAttribute("aria-checked")).toBe("true");
+      };
+      still();
+      await act(async () => answer());
+      await waitFor(() => expect(spinning()).toBe(true));
+      still();
+      cleanup();
+      await alepha!.stop();
+    }
+  });
+
+  it("never shows a project's packages under another (#Q6820)", async ({
+    expect,
+  }) => {
+    answers.getCodeDependencies = async (input: {
+      params: { projectId: number };
+    }) =>
+      input.params.projectId === 7
+        ? { state: "ok", checking: false, packages: PACKAGES }
+        : new Promise(() => {});
+    await mount();
+    await listed();
+    act(() => {
+      alepha!.store.set(
+        currentProjectAtom,
+        projectFixture({ id: 8, slug: "other" }),
+      );
+    });
+    await waitFor(() => expect(document.querySelector("table")).toBeNull());
+    expect(screen.queryByText("react")).toBeNull();
   });
 
   it("sends one check for two clicks", async ({ expect }) => {

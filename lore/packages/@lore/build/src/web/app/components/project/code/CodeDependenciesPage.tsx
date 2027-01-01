@@ -37,11 +37,10 @@ const CodeDependenciesPage = () => {
   const [selected, setSelected] = useState<string | undefined>();
   const [polling, setPolling] = useState(false);
   const params = { projectId: project?.id ?? 0 };
-  const key = ["code-dependencies", project?.id];
-  const { data } = useQuery(
+  const { data, refetch } = useQuery(
     {
       enabled: Boolean(project && detail),
-      key,
+      key: ["code-dependencies", project?.id],
       runEvery: polling ? [3, "seconds"] : undefined,
       handler: async () => {
         const next = await api.getCodeDependencies({ params });
@@ -53,13 +52,15 @@ const CodeDependenciesPage = () => {
   );
   const check = useAction<[], void>(
     {
-      invalidates: [key],
+      // Read again in place: an invalidation drops the list until the answer
+      // is back, and the table with its search, filters and selection (#Q6820).
       handler: async () => {
         const { requested } = await api.checkCodeDependencies({ params });
         if (!requested) toaster.info(tr("code.dependencies.check.recent"));
+        await refetch();
       },
     },
-    [api, project?.id],
+    [api, project?.id, refetch],
   );
   const packages = data?.packages ?? NONE;
   const behind = packages.filter(isDependencyBehind).length;

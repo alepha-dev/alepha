@@ -49,18 +49,18 @@ const CodeBranchesPage = () => {
   const [detail] = useStore(currentCodeRepoAtom);
   const [search, setSearch] = useState("");
   const params = { projectId: project?.id ?? 0 };
-  const key = ["code-branches", project?.id];
-  const { data } = useQuery(
+  // Read again in place after a deletion: an invalidation would blank the
+  // list until the answer is back (#Q6820).
+  const { data, refetch } = useQuery(
     {
       enabled: Boolean(project && detail),
-      key,
+      key: ["code-branches", project?.id],
       handler: async () => api.listCodeBranches({ params }),
     },
     [project?.id],
   );
   const remove = useAction<[name: string], void>(
     {
-      invalidates: [key],
       handler: async (_ctx, name) => {
         const ok = await dialog.confirm({
           title: tr("code.branches.delete.title", { args: [name] }),
@@ -68,14 +68,15 @@ const CodeBranchesPage = () => {
           confirmLabel: tr("code.branches.delete.confirm"),
           destructive: true,
         });
-        if (ok) await api.deleteCodeBranch({ params, query: { name } });
+        if (!ok) return;
+        await api.deleteCodeBranch({ params, query: { name } });
+        await refetch();
       },
     },
-    [api, dialog, project?.id],
+    [api, dialog, project?.id, refetch],
   );
   const clean = useAction<[names: string[]], void>(
     {
-      invalidates: [key],
       handler: async (_ctx, names) => {
         const ok = await dialog.confirm({
           title:
@@ -100,9 +101,10 @@ const CodeBranchesPage = () => {
             }),
           );
         }
+        await refetch();
       },
     },
-    [api, dialog, project?.id],
+    [api, dialog, project?.id, refetch],
   );
   const branches = data?.branches;
   const groups = useMemo(

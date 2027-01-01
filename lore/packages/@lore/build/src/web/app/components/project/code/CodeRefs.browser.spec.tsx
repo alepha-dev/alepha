@@ -2,6 +2,7 @@ import { DialogProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -209,6 +210,61 @@ describe("code browser: branches and tags", () => {
       target: { value: "#e3" },
     });
     expect(screen.getAllByTestId("code-branch-row")).toHaveLength(1);
+  });
+
+  it("keeps the list while it is read again after a deletion (#Q6820)", async ({
+    expect,
+  }) => {
+    let branches = [
+      branch("main", { isDefault: true }),
+      branch("q/1", { landed: true }),
+      branch("q/2"),
+    ];
+    let hold = false;
+    let reads = 0;
+    let answer = () => {};
+    const drop = (names: string[]) => {
+      branches = branches.filter((it) => !names.includes(it.name));
+      hold = true;
+    };
+    answers.listCodeBranches = async () => {
+      reads += 1;
+      if (hold) {
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+      }
+      return { branches };
+    };
+    answers.deleteCodeBranch = async (input: { query: { name: string } }) => {
+      drop([input.query.name]);
+      return { ok: true };
+    };
+    answers.deleteLandedCodeBranches = async (input: {
+      body: { names: string[] };
+    }) => {
+      drop(input.body.names);
+      return { deleted: input.body.names, kept: [] };
+    };
+    await mount(<CodeBranchesPage />);
+    await screen.findByText("q/1");
+    const rows = () => screen.queryAllByTestId("code-branch-row").length;
+    expect(rows()).toBe(3);
+
+    const confirmed = async (before: number) => {
+      const asked = reads;
+      const dialog = await screen.findByRole("alertdialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(reads).toBe(asked + 1));
+      expect(rows()).toBe(before);
+      await act(async () => answer());
+      await waitFor(() => expect(rows()).toBe(before - 1));
+    };
+    fireEvent.click(screen.getByTestId("code-branches-clean"));
+    await confirmed(3);
+    fireEvent.click(screen.getByRole("button", { name: "Actions on q/2" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /q\/2/ }));
+    await confirmed(2);
   });
 
   it("lists what a tag brought, a line per quest, under what is not released", async ({
