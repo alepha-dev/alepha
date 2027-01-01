@@ -532,6 +532,8 @@ describe("code dependencies (#Q6633)", () => {
     expect,
   }) => {
     await boot();
+    // Both packages are answered at one instant, or either may be the oldest.
+    ctx.alepha.inject(DateTimeProvider).pause();
     ctx.history.commit("deps", files({ react: "18.0.0", vite: "7.0.0" }));
     ctx.history.push();
     await service().check(ctx.repository);
