@@ -1,6 +1,6 @@
 import { JobKeyService } from "@lore/core/api";
 import { ApiKeyController } from "alepha/api/keys";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import { CodeCommitIndex } from "../src/api/index.ts";
@@ -22,7 +22,7 @@ describe("code read tools", () => {
     name: string,
     args: Record<string, unknown>,
   ) => {
-    const base = ctx.alepha.inject(NodeHttpServerProvider).hostname;
+    const base = ctx.alepha.inject(ServerProvider).hostname;
     const response = await fetch(`${base}/mcp`, {
       method: "POST",
       headers: {

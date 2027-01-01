@@ -11,7 +11,7 @@ import {
 } from "@lore/core/testing/machines";
 import { ApiKeyController } from "alepha/api/keys";
 import { $repository } from "alepha/orm";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import { CiOrchestratorService, CiPipelineService } from "../src/api/index.ts";
@@ -49,7 +49,7 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     data?: Record<string, unknown>;
     text?: string;
   }> {
-    const baseUrl = world.alepha.inject(NodeHttpServerProvider).hostname;
+    const baseUrl = world.alepha.inject(ServerProvider).hostname;
     const res = await fetch(`${baseUrl}/mcp`, {
       method: "POST",
       headers: {

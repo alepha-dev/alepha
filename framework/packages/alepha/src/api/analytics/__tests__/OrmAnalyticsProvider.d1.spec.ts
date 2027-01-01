@@ -2,7 +2,7 @@ import { Alepha, z } from "alepha";
 import {
   $entity,
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   Repository,
   db,
   nodeSqliteOptions,
@@ -21,22 +21,23 @@ import { OrmAnalyticsProvider } from "../providers/OrmAnalyticsProvider.ts";
  * on D1 for a week (#Q2404): `sigil_vitals` forwarded its backlog through
  * one multi-row upsert and was refused on every run.
  */
-class D1CeilingProvider extends NodeSqliteProvider {
+class D1CeilingProvider extends BunSqliteProvider {
   public override readonly maxBoundParameters = 100;
 
-  protected override initDrizzle(): void {
+  public override async connect(): Promise<void> {
+    await super.connect();
+    // Drizzle's `bun:sqlite` driver prepares through `query`.
     const database = this.sqlite as unknown as {
-      prepare: (text: string) => unknown;
+      query: (text: string) => unknown;
     };
-    const prepare = database.prepare.bind(database);
-    database.prepare = (text: string) => {
+    const query = database.query.bind(database);
+    database.query = (text: string) => {
       const bound = text.split("?").length - 1;
       if (bound > this.maxBoundParameters) {
         throw new Error(`too many SQL variables (${bound})`);
       }
-      return prepare(text);
+      return query(text);
     };
-    super.initDrizzle();
   }
 }
 

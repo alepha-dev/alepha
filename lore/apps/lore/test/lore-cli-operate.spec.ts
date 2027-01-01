@@ -20,7 +20,7 @@ import {
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -79,7 +79,7 @@ const setup = async (): Promise<TestContext> => {
 
   return {
     alepha,
-    hostname: alepha.inject(NodeHttpServerProvider).hostname,
+    hostname: alepha.inject(ServerProvider).hostname,
   };
 };
 
@@ -204,7 +204,9 @@ describe("the rest of MCP, from the lore CLI, against Lore", () => {
       },
       { user: owner },
     );
-    const upload = await feedbackApi.uploadFeedbackAttachment.fetch(
+    // In process: over HTTP, Bun's `fetch` adds a charset to the file's type,
+    // which the list of allowed types does not know.
+    const upload = await feedbackApi.uploadFeedbackAttachment.run(
       {
         params: { projectId: project.id },
         body: {
@@ -220,7 +222,7 @@ describe("the rest of MCP, from the lore CLI, against Lore", () => {
       .createFeedbackComment.fetch(
         {
           params: { id: submitted.data.id },
-          body: { body: "The log", attachments: [upload.data.id] },
+          body: { body: "The log", attachments: [upload.id] },
         },
         { user: owner },
       );
@@ -228,13 +230,13 @@ describe("the rest of MCP, from the lore CLI, against Lore", () => {
     const ref = `P${items[0].shortId}`;
 
     expect(await lore.run("feedback get", [ref])).toContain(
-      `${upload.data.id}  export.txt`,
+      `${upload.id}  export.txt`,
     );
     expect(
       await lore.run("feedback attachment get", [
         ref,
         "--attachment",
-        upload.data.id,
+        upload.id,
       ]),
     ).toContain("export failed at row 12");
   });

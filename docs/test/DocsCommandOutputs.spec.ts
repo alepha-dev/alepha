@@ -30,7 +30,8 @@ describe("DocsCommand", () => {
 
         const outputs = await Alepha.create().inject(DocsCommand).outputs(root);
 
-        expect(outputs).toEqual([
+        // Sorted: the packages come in `readdir` order, which no runtime promises.
+        expect(outputs.sort()).toEqual([
           "docs/2-reference",
           "docs/3-packages",
           "packages/@alepha/ui/README.md",

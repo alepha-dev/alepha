@@ -7,6 +7,8 @@ import { Miniflare } from "miniflare";
 import { build } from "vite";
 import { describe, it } from "vitest";
 
+import { dispatchToWorkerd } from "../../ai/core/__tests__/workerdHarness.ts";
+
 describe("$rateLimit on workerd", () => {
   it("consumes and refunds through the Durable Object, which resolves the shared declaration", async ({
     expect,
@@ -100,10 +102,14 @@ export default { async fetch(request, env) {
         ],
       });
       const call = async (input: unknown) => {
-        const response = await runtime!.dispatchFetch("http://limit.test/", {
-          method: "POST",
-          body: JSON.stringify(input),
-        });
+        const response = await dispatchToWorkerd(
+          runtime!,
+          "http://limit.test/",
+          {
+            method: "POST",
+            body: JSON.stringify(input),
+          },
+        );
         expect(response.status).toBe(200);
         return (await response.json()) as any;
       };

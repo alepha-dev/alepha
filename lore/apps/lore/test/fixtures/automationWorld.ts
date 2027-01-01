@@ -62,7 +62,7 @@ import { $repository, AlephaOrm } from "alepha/orm";
 import { CronProvider } from "alepha/scheduler";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 
 import { bootLore } from "./bootLore.ts";
 import { TestEntityRepositories } from "./entities.ts";
@@ -190,7 +190,7 @@ export const automationWorld = async (
     },
   });
   let shortIds = 0;
-  const baseUrl = alepha.inject(NodeHttpServerProvider).hostname;
+  const baseUrl = alepha.inject(ServerProvider).hostname;
   return {
     alepha,
     dataDir,

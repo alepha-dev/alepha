@@ -12,7 +12,7 @@ import {
 import { RuntimeViolationRecorder } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, ormRulesOptions } from "alepha/orm";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import { CiPipelineService, codeCiRuns } from "../src/api/index.ts";
@@ -138,7 +138,7 @@ describe("ci_run with waitSeconds (#Q6061)", () => {
       status: "running",
     });
     const token = await world.alepha.inject(JobKeyService).mint(parent, {});
-    const baseUrl = world.alepha.inject(NodeHttpServerProvider).hostname;
+    const baseUrl = world.alepha.inject(ServerProvider).hostname;
 
     const ciRun = async (waitSeconds: number): Promise<Answer> => {
       const res = await fetch(`${baseUrl}/mcp`, {

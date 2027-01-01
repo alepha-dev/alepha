@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { Ajv } from "ajv";
 import { $atom, $hook, Alepha, AlephaError, z } from "alepha";
-import { $actor, ActorHostRegistry } from "alepha/actor";
+import { $actor, ActorHostRegistry, ActorRedisConnection } from "alepha/actor";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { $channel, $room, $websocket, WebSocketHost } from "alepha/websocket";
 import { describe, expect, it } from "vitest";
@@ -159,7 +159,8 @@ describe("generic Durable Object build contracts", () => {
       ActorHostRegistry.actor,
     ]);
     expect(
-      redis.inject<any>("alepha.actor.NodeActorRedisProvider").isReady,
+      (redis.inject(ActorRedisConnection) as unknown as { isReady: boolean })
+        .isReady,
     ).toBe(false);
     await redis.stop();
   });

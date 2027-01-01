@@ -7,7 +7,7 @@ import {
   machineStackDeployPayloadSchema,
 } from "@lore/core/machine";
 import { type Alepha, AlephaError, RuntimeViolationRecorder } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
@@ -156,7 +156,7 @@ describe("stack deploys", () => {
     what: string,
     init: { method?: string; body?: string } = {},
   ) => {
-    const base = alepha.inject(NodeHttpServerProvider).hostname;
+    const base = alepha.inject(ServerProvider).hostname;
     const headers: Record<string, string> = {
       authorization: `Bearer ${secret}`,
     };

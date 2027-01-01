@@ -1,6 +1,6 @@
 import { Alepha, AlephaError, z } from "alepha";
 import { $secure } from "alepha/security";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 import WebSocket from "ws";
 
@@ -41,8 +41,7 @@ function waitForUnexpectedResponse(ws: WebSocket): Promise<number | undefined> {
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const wsUrl = (alepha: Alepha, path: string) =>
-  alepha.inject(NodeHttpServerProvider).hostname.replace("http://", "ws://") +
-  path;
+  alepha.inject(ServerProvider).hostname.replace("http://", "ws://") + path;
 
 describe("$websocket authorize", () => {
   it("refuses the handshake with 401 when authorize returns undefined", async ({

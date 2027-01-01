@@ -106,7 +106,12 @@ describe("server regressions", () => {
       }
 
       const alepha = Alepha.create({
-        env: { NODE_ENV: "production", APP_SECRET: "test-secret" },
+        env: {
+          NODE_ENV: "production",
+          APP_SECRET: "test-secret",
+          // Any free port: production takes the default 3000 as it is.
+          SERVER_PORT: 0,
+        },
       }).with(App);
       await alepha.start();
       const hostname = alepha.inject(ServerProvider).hostname;

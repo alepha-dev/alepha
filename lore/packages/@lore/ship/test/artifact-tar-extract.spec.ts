@@ -147,7 +147,7 @@ describe("unpacking an artifact", () => {
   it("skips the ./ root entry a real tar writes", async ({ expect }) => {
     const { fs, reader } = setup();
 
-    const result = await reader.extract(
+    await reader.extract(
       await archive({
         "./": { content: "", typeflag: "5" },
         "index.node.js": "console.log(1);",
@@ -158,8 +158,11 @@ describe("unpacking an artifact", () => {
     );
 
     expect(await fs.exists("/deploy/index.node.js")).toBe(true);
-    // The root entry writes nothing and is not counted as a file.
-    expect(result.files).not.toContain("");
+    // The root entry writes nothing.
+    expect([...fs.files.keys()].sort()).toEqual([
+      "/deploy/index.node.js",
+      "/deploy/manifest.json",
+    ]);
   });
 
   it("refuses a path that climbs out of the archive", async ({ expect }) => {

@@ -16,6 +16,11 @@ import { PackageManagerUtils } from "../services/PackageManagerUtils.ts";
 class TestPackageManagerUtils extends PackageManagerUtils {
   public userAgent: string | undefined;
 
+  /** The runtime names the manager on Bun, whatever the user agent says. */
+  public runsOnBun = (value: boolean) => {
+    this.alepha.isBun = () => value;
+  };
+
   public testParseUserAgent = this.parseUserAgent.bind(this);
 
   protected detectFromUserAgent() {
@@ -114,6 +119,7 @@ describe("PackageManagerUtils", () => {
     it("should fall back to npm with no signal at all", async () => {
       const { pm } = createTestEnv();
       pm.userAgent = undefined;
+      pm.runsOnBun(false);
 
       expect(await pm.getPackageManager("/empty")).toBe("npm");
     });

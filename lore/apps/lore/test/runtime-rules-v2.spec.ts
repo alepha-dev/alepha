@@ -29,7 +29,7 @@ import {
 } from "alepha/mcp";
 import { $entity, $repository, AlephaOrm, db } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import {
   AlephaServerLinks,
   AlephaServerLinksClient,
@@ -83,7 +83,7 @@ describe("Runtime rules v2 on Lore (#Q5389)", () => {
     await bay.start();
     started.push(bay);
 
-    const hostname = lore.inject(NodeHttpServerProvider).hostname;
+    const hostname = lore.inject(ServerProvider).hostname;
     const project = await createTestProject(lore, {
       capabilities: [{ key: "ship", options: { track: true, uptime: true } }],
     });
@@ -244,7 +244,7 @@ describe("Runtime rules v2 on Lore (#Q5389)", () => {
     await app.start();
     started.push(app);
 
-    const hostname = app.inject(NodeHttpServerProvider).hostname;
+    const hostname = app.inject(ServerProvider).hostname;
     const res = await fetch(`${hostname}/mcp`, {
       method: "POST",
       headers: {

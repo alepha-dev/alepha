@@ -21,7 +21,7 @@ import type { Alepha } from "alepha";
 import {
   DatabaseProvider,
   NodePostgresProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
 } from "alepha/orm";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -126,7 +126,7 @@ describe("chat across two replicas (#Q6424)", () => {
    * A database file that waits on no disk: a hundred tables are made in it.
    */
   const onFile = (alepha: Alepha) => {
-    class UnsafeSqliteProvider extends NodeSqliteProvider {
+    class UnsafeSqliteProvider extends BunSqliteProvider {
       public override async connect(): Promise<void> {
         await super.connect();
         this.sqlite!.exec("PRAGMA synchronous = OFF");

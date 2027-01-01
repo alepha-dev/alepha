@@ -4,7 +4,7 @@ import { MemoryDestinationProvider } from "alepha/logger";
 import {
   AlephaOrmTestPostgres,
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
 } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
@@ -199,7 +199,7 @@ const postgres = () =>
 
 const sqlite = () => {
   const alepha = Alepha.create()
-    .with({ provide: DatabaseProvider, use: NodeSqliteProvider })
+    .with({ provide: DatabaseProvider, use: BunSqliteProvider })
     .with({ provide: AnalyticsProvider, use: OrmAnalyticsProvider })
     .with({ provide: EventLogProvider, use: OrmEventLogProvider });
   alepha.store.mut(nodeSqliteOptions, (old) => ({ ...old, path: ":memory:" }));

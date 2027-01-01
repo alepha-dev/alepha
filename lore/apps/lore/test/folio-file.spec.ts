@@ -18,7 +18,7 @@ import {
   currentUserAtom,
   type UserAccountToken,
 } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -91,7 +91,7 @@ describe("a file folio", () => {
       env: {
         LOG_LEVEL: "error",
         LORE_API_KEY: key.data.token,
-        LORE_URL: alepha.inject(NodeHttpServerProvider).hostname,
+        LORE_URL: alepha.inject(ServerProvider).hostname,
         LORE_PROJECT: project.slug,
         HOME: "/nonexistent",
       },
@@ -163,7 +163,7 @@ describe("a file folio", () => {
     const member = await aMember("Mine");
     const stranger = await aMember("Theirs");
     const folio = await aFile(member);
-    const url = `${alepha.inject(NodeHttpServerProvider).hostname}/api/files/${folio.metadata!.file!.id}`;
+    const url = `${alepha.inject(ServerProvider).hostname}/api/files/${folio.metadata!.file!.id}`;
     const read = async (token: string) =>
       (await fetch(url, { headers: { authorization: `Bearer ${token}` } }))
         .status;

@@ -6,6 +6,8 @@ import { Miniflare } from "miniflare";
 import { build } from "vite";
 import { describe, it } from "vitest";
 
+import { dispatchToWorkerd } from "../../ai/core/__tests__/workerdHarness.ts";
+
 /**
  * The tracing module on real workerd (#E86): the workerd barrel loads (it
  * reads nothing from `cloudflare:workers`; only this spec's fixture entry
@@ -105,7 +107,8 @@ export default { async fetch(request) {
         ],
       });
 
-      const response = await runtime.dispatchFetch(
+      const response = await dispatchToWorkerd(
+        runtime,
         "http://tracing.test/probe",
         {
           headers: {

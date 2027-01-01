@@ -1,14 +1,10 @@
 import { Alepha, z } from "alepha";
 import { $secure, AlephaSecurity, JwtProvider } from "alepha/security";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 import WebSocket from "ws";
 
-import {
-  AlephaWebSocket,
-  NodeWebSocketServerProvider,
-  WebSocketServerProvider,
-} from "../index.ts";
+import { AlephaWebSocket, WebSocketServerProvider } from "../index.ts";
 import type { WebSocketPrimitiveOptions } from "../interfaces/WebSocketInterfaces.ts";
 import { $channel } from "../primitives/$channel.ts";
 import { $websocket } from "../primitives/$websocket.ts";
@@ -218,10 +214,10 @@ const chatOutSchema = z.object({
   content: z.text(),
 });
 
-describe("NodeWebSocketServerProvider auth + rooms", () => {
+describe("WebSocketServerProvider auth + rooms", () => {
   it("exposes registered endpoints via getEndpoint", async ({ expect }) => {
     const alepha = Alepha.create().with(AlephaWebSocket);
-    const provider = alepha.inject(NodeWebSocketServerProvider);
+    const provider = alepha.inject(WebSocketServerProvider);
     await alepha.start();
     provider.registerEndpoint({
       channel: { options: { path: "/ws/x", schema: {} } },
@@ -235,7 +231,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
     expect,
   }) => {
     const alepha = Alepha.create().with(AlephaWebSocket);
-    const provider = alepha.inject(NodeWebSocketServerProvider) as any;
+    const provider = alepha.inject(WebSocketServerProvider) as any;
     await alepha.start();
     const warnings: string[] = [];
     provider.log.warn = (m: string) => warnings.push(m);
@@ -248,7 +244,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
     expect,
   }) => {
     const alepha = Alepha.create().with(AlephaWebSocket);
-    const provider = alepha.inject(NodeWebSocketServerProvider) as any;
+    const provider = alepha.inject(WebSocketServerProvider) as any;
     await alepha.start();
     const warnings: string[] = [];
     provider.log.warn = (m: string) => warnings.push(m);
@@ -279,7 +275,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
     await alepha.start();
 
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const ws = new WebSocket(`${hostname}/ws/secure-reject`);
 
@@ -319,7 +315,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
       header: { typ: jwt.accessTokenTyp },
     });
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const ws = new WebSocket(`${hostname}/ws/secure-accept`, {
       headers: { authorization: `Bearer ${token}` },
@@ -360,7 +356,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
       header: { typ: jwt.accessTokenTyp },
     });
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const ws = new WebSocket(`${hostname}/ws/secure-role`, {
       headers: { authorization: `Bearer ${token}` },
@@ -393,7 +389,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
     await alepha.start();
 
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const ws = new WebSocket(`${hostname}/ws/anon-ok`);
 
@@ -430,7 +426,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
       header: { typ: jwt.accessTokenTyp },
     });
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
 
     const ws1 = new WebSocket(`${hostname}/ws/max-conns`, {
@@ -487,7 +483,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
       header: { typ: jwt.accessTokenTyp },
     });
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const open = (path: string) =>
       new WebSocket(`${hostname}${path}`, {

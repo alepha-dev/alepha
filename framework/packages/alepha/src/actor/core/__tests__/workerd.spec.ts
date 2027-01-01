@@ -6,6 +6,8 @@ import { Miniflare } from "miniflare";
 import { build } from "vite";
 import { describe, expect, it } from "vitest";
 
+import { dispatchToWorkerd } from "../../../ai/core/__tests__/workerdHarness.ts";
+
 describe("native actor workerd persistence", () => {
   it("recovers disk state after a full runtime restart, isolates instances and avoids recursive app startup", async () => {
     const dir = await mkdtemp(join(tmpdir(), "alepha-actor-"));
@@ -117,10 +119,14 @@ export default { async fetch(request, env) {
       script = await readFile(join(dir, "worker.js"), "utf8");
       runtime = boot();
       const call = async (input: unknown) => {
-        const response = await runtime!.dispatchFetch("http://actor.test/", {
-          method: "POST",
-          body: JSON.stringify(input),
-        });
+        const response = await dispatchToWorkerd(
+          runtime!,
+          "http://actor.test/",
+          {
+            method: "POST",
+            body: JSON.stringify(input),
+          },
+        );
         return { status: response.status, data: await response.json() };
       };
       expect((await call({})).data).toBe(0);

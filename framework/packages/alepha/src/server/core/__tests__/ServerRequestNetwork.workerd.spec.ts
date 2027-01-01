@@ -6,6 +6,8 @@ import { Miniflare } from "miniflare";
 import { build } from "vite";
 import { describe, it } from "vitest";
 
+import { dispatchToWorkerd } from "../../../ai/core/__tests__/workerdHarness.ts";
+
 /**
  * The visitor's network on workerd: `request.geo.network` reads the Workers
  * request's `cf.asn` and `cf.asOrganization`, which Cloudflare sets on every
@@ -88,7 +90,8 @@ export default { async fetch(request) {
         ],
       });
 
-      const response = await runtime.dispatchFetch(
+      const response = await dispatchToWorkerd(
+        runtime,
         "http://network.test/probe",
         {
           cf: { asn: 13335, asOrganization: "Cloudflare, Inc." },

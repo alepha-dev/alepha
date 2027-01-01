@@ -116,9 +116,7 @@ export const testQueueBasic = async (provider: Service<QueueProvider>) => {
   await test1.push(queue, payloadSchema, { id: "1", count: 2 });
   await test2.push(queue, payloadSchema, { id: "2", count: 3 });
 
-  await expect
-    .poll(() => expect(test3.stack).toEqual(["12", "23"]))
-    .toBeTruthy();
+  await expect.poll(() => test3.stack).toEqual(["12", "23"]);
 
   await app1.stop();
   await app2.stop();
@@ -192,7 +190,7 @@ export const testQueueHasConsumer = async (
   expect(count).toBe(0);
 
   await producer.push(queue, schema, { n: 123 });
-  await expect.poll(() => expect(count).toBe(123)).toBeTruthy();
+  await expect.poll(() => count).toBe(123);
 };
 
 /**

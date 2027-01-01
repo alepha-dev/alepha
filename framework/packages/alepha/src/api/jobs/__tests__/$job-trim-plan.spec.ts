@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { Database } from "bun:sqlite";
 
 import { Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -63,23 +63,23 @@ describe("$job retention: the trim's query plan", () => {
 
     // The statements the driver prepares, to explain the real ones.
     const { sqlite } = alepha.inject(DatabaseProvider) as unknown as {
-      sqlite: DatabaseSync;
+      sqlite: Database;
     };
     // alepha-allow no-vi-mock: records the statements the real driver prepares, replacing nothing, so their query plans can be explained below
-    const prepare = vi.spyOn(sqlite, "prepare");
+    const query = vi.spyOn(sqlite, "query");
     await (alepha.inject(JobProvider) as TestJobProvider).testTrimRingBuffers();
 
-    const reads = prepare.mock.calls
+    const reads = query.mock.calls
       .map(([statement]) => statement)
       .filter((statement) => /order by/i.test(statement));
     expect(reads.length).toBeGreaterThan(0);
-    prepare.mockRestore();
+    query.mockRestore();
 
     for (const read of reads) {
       const plan = sqlite
         .prepare(`EXPLAIN QUERY PLAN ${read}`)
         .all()
-        .map((step) => String(step.detail));
+        .map((step) => String((step as { detail: unknown }).detail));
       expect(plan.join("\n")).toMatch(/USING (COVERING )?INDEX/);
       expect(plan.join("\n")).not.toMatch(/TEMP B-TREE/);
     }

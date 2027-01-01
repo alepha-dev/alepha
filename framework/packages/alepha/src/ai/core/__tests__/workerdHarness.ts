@@ -8,6 +8,32 @@ import { Miniflare } from "miniflare";
 import { build } from "vite";
 
 /**
+ * `Miniflare#dispatchFetch` over the runtime's own port, for any runner.
+ *
+ * `dispatchFetch` sends a made-up host (`http://ai.test`) to workerd through an
+ * undici dispatcher, and Bun's `fetch` takes none: it resolves the host for
+ * real and fails with ENOTFOUND. The entry worker reads the URL, and the `cf`
+ * object, from the two headers the dispatcher sets, so they are set here.
+ */
+export const dispatchToWorkerd = async (
+  runtime: Miniflare,
+  url: string,
+  init: RequestInit & { cf?: Record<string, unknown> } = {},
+): Promise<Response> => {
+  const { cf, ...rest } = init;
+  const target = new URL(url);
+  const headers = new Headers(rest.headers);
+  headers.set("MF-Original-URL", target.href);
+  if (cf) {
+    headers.set("MF-CF-Blob", JSON.stringify(cf));
+  }
+  return fetch(new URL(target.pathname + target.search, await runtime.ready), {
+    ...rest,
+    headers,
+  });
+};
+
+/**
  * Bundle `source` for workerd (the `workerd` export conditions, as
  * `alepha build` does) and run it in Miniflare under the build's own
  * compatibility date, then hand `use` a fetch into the worker.
@@ -107,11 +133,11 @@ export const withWorkerd = async <T>(
     await options.setup?.(mf);
     return await run((body, init = {}) => {
       const { path = "/", ...rest } = init;
-      return mf.dispatchFetch(`http://ai.test${path}`, {
+      return dispatchToWorkerd(mf, `http://ai.test${path}`, {
         method: "POST",
         ...rest,
         body: JSON.stringify(body),
-      }) as unknown as Promise<Response>;
+      });
     });
   } finally {
     await runtime?.dispose();

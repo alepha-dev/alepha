@@ -6,6 +6,8 @@ import { Miniflare } from "miniflare";
 import { build } from "vite";
 import { describe, it } from "vitest";
 
+import { dispatchToWorkerd } from "../../../ai/core/__tests__/workerdHarness.ts";
+
 /**
  * The renderer's first load across requests, on workerd (#Q3792).
  *
@@ -110,10 +112,10 @@ export default { async fetch(request) {
         ],
       });
 
-      const started = await runtime.dispatchFetch("http://ssr.test/start");
+      const started = await dispatchToWorkerd(runtime, "http://ssr.test/start");
       expect(await started.text()).toBe("started");
 
-      const render = await runtime.dispatchFetch("http://ssr.test/render");
+      const render = await dispatchToWorkerd(runtime, "http://ssr.test/render");
       const body = await render.text();
       expect(body).not.toContain("since ended");
       expect(render.status).toBe(200);

@@ -7,7 +7,7 @@ import {
 } from "alepha/react/auth";
 import { $page } from "alepha/react/router";
 import { currentUserAtom } from "alepha/security";
-import { $action } from "alepha/server";
+import { $action, HttpClient } from "alepha/server";
 import { LinkProvider } from "alepha/server/links";
 import { act } from "react";
 import { beforeEach, describe, it } from "vitest";
@@ -54,6 +54,26 @@ class FetchProbe {
   });
 }
 
+/**
+ * The shell's WebView, whose `fetch` rejects with "Failed to fetch" when no
+ * response came. A server runtime words it its own way (Bun: "Unable to
+ * connect"), and the app never runs on one.
+ */
+class WebViewHttpClient extends HttpClient {
+  protected override async transport(
+    ...args: Parameters<HttpClient["transport"]>
+  ): Promise<Response> {
+    try {
+      return await super.transport(...args);
+    } catch (cause) {
+      if ((cause as Error).name === "AbortError") {
+        throw cause;
+      }
+      throw new TypeError("Failed to fetch", { cause });
+    }
+  }
+}
+
 const shellConfig = (apiUrl: string) => ({
   appId: "dev.alepha.mobile",
   variant: "base",
@@ -82,6 +102,7 @@ const nativeApp = (apiUrl: string) => {
     })
     .with({ provide: TokenStorageProvider, use: MemoryTokenStorageProvider })
     .with({ provide: ReactAuthTransport, use: NativeAuthTransport })
+    .with({ provide: HttpClient, use: WebViewHttpClient })
     .with(FetchProbe);
   alepha.inject(MemoryCapacitorConfigProvider).config = shellConfig(apiUrl);
   return alepha;

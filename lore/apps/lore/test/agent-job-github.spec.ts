@@ -26,7 +26,7 @@ import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { registerTestMachines } from "./fixtures/automationWorld.ts";
@@ -117,7 +117,7 @@ const setup = async () => {
     owner,
     machine,
     secret: await enrol(alepha, machine),
-    base: alepha.inject(NodeHttpServerProvider).hostname,
+    base: alepha.inject(ServerProvider).hostname,
     service: alepha.inject(AgentJobService),
     hostRows: alepha.inject(HostJobService),
   };

@@ -1,5 +1,5 @@
 import { Alepha, z } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 import WebSocket from "ws";
 
@@ -66,7 +66,7 @@ const boot = async () => {
   await alepha.start();
 
   const hostname = alepha
-    .inject(NodeHttpServerProvider)
+    .inject(ServerProvider)
     .hostname.replace("http://", "ws://");
 
   return {

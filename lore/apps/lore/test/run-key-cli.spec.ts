@@ -27,7 +27,7 @@ import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import {
   FileSystemProvider,
   NodeFileSystemProvider,
@@ -159,7 +159,7 @@ describe("the lore CLI with a run key", () => {
       env: {
         LOG_LEVEL: "error",
         LORE_API_KEY: token,
-        LORE_URL: alepha.inject(NodeHttpServerProvider).hostname,
+        LORE_URL: alepha.inject(ServerProvider).hostname,
         LORE_PROJECT: project.slug,
         HOME: dir,
         // The machine running this spec may be a CI of its own.

@@ -6,6 +6,8 @@ import { Miniflare } from "miniflare";
 import { build } from "vite";
 import { describe, it } from "vitest";
 
+import { dispatchToWorkerd } from "../../../ai/core/__tests__/workerdHarness.ts";
+
 /**
  * A request's ambient signal on workerd (#E85).
  *
@@ -111,7 +113,10 @@ export default { async fetch(request) {
         ],
       });
 
-      const response = await runtime.dispatchFetch("http://signal.test/probe");
+      const response = await dispatchToWorkerd(
+        runtime,
+        "http://signal.test/probe",
+      );
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         request: true,
@@ -121,12 +126,19 @@ export default { async fetch(request) {
 
       // $sse: the handler's signal composes the stream's with the request's,
       // and is the ambient one.
-      const sse = await runtime.dispatchFetch("http://signal.test/api/ticks", {
-        method: "POST",
-        headers: { accept: "text/event-stream" },
-      });
+      const sse = await dispatchToWorkerd(
+        runtime,
+        "http://signal.test/api/ticks",
+        {
+          method: "POST",
+          headers: { accept: "text/event-stream" },
+        },
+      );
       expect(await sse.text()).toContain('"n":1');
-      const seen = await runtime.dispatchFetch("http://signal.test/sse-state");
+      const seen = await dispatchToWorkerd(
+        runtime,
+        "http://signal.test/sse-state",
+      );
       expect(await seen.json()).toEqual({ ambient: true, composed: true });
     } finally {
       await runtime?.dispose();

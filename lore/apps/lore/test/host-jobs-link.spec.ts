@@ -21,7 +21,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import {
   AlephaServerLinks,
   AlephaServerLinksClient,
@@ -103,7 +103,7 @@ const setup = async () => {
   await bay.start();
   started.push(bay);
 
-  const hostname = lore.inject(NodeHttpServerProvider).hostname;
+  const hostname = lore.inject(ServerProvider).hostname;
   const project = await createTestProject(lore);
   const created = await lore.inject(MachineService).create({
     projectId: project.id,

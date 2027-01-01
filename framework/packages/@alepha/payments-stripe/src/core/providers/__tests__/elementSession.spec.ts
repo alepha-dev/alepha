@@ -133,11 +133,11 @@ const setup = async () => {
   /**
    * A Stripe `payment_intent.*` event, signed like Stripe's own delivery.
    */
-  const webhook = (
+  const webhook = async (
     type: string,
     paymentIntentId: string,
     account?: string,
-  ): Request => {
+  ): Promise<Request> => {
     const payload = JSON.stringify({
       id: "evt_1",
       object: "event",
@@ -145,9 +145,9 @@ const setup = async () => {
       account,
       data: { object: { object: "payment_intent", id: paymentIntentId } },
     });
-    const signature = new Stripe(
+    const signature = await new Stripe(
       "sk_test_dummyKeyForUnitTests",
-    ).webhooks.generateTestHeaderString({
+    ).webhooks.generateTestHeaderStringAsync({
       payload,
       secret: account ? CONNECT_SECRET : WEBHOOK_SECRET,
     });
@@ -184,7 +184,7 @@ describe("Payment Element sessions", () => {
     const { intentId, session } = await ctx.openElement();
 
     await ctx.payments.handleWebhook(
-      ctx.webhook("payment_intent.succeeded", session.providerRef),
+      await ctx.webhook("payment_intent.succeeded", session.providerRef),
     );
 
     expect((await ctx.payments.getIntent(intentId)).status).toBe("captured");
@@ -200,7 +200,7 @@ describe("Payment Element sessions", () => {
     );
 
     const event = await ctx.provider.parseConnectWebhook(
-      ctx.webhook(
+      await ctx.webhook(
         "payment_intent.succeeded",
         session.providerRef,
         VENUE_ACCOUNT,

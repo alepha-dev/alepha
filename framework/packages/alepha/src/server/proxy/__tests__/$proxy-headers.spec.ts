@@ -365,18 +365,21 @@ describe("$proxy hop-by-hop and encoding headers", () => {
     }
 
     for (const path of ["/up/zstd", "/up/gzip-zstd"]) {
-      it(`answers the decoded body of ${path} too, without its encoding headers`, async ({
-        expect,
-      }) => {
-        const answer = await raw({
-          path,
-          headers: { "accept-encoding": "identity" },
-        });
+      // Bun's `fetch` decodes one coding, never two: see
+      // `$proxy-encoding.bun.spec.ts`.
+      it.skipIf("Bun" in globalThis && path === "/up/gzip-zstd")(
+        `answers the decoded body of ${path} too, without its encoding headers`,
+        async ({ expect }) => {
+          const answer = await raw({
+            path,
+            headers: { "accept-encoding": "identity" },
+          });
 
-        expect(answer.status).toBe(200);
-        expect(answer.headers["content-encoding"]).toBeUndefined();
-        expect(answer.body.toString()).toBe(big);
-      });
+          expect(answer.status).toBe(200);
+          expect(answer.headers["content-encoding"]).toBeUndefined();
+          expect(answer.body.toString()).toBe(big);
+        },
+      );
     }
 
     it("passes a coding fetch does not decode through untouched", async ({

@@ -1,3 +1,4 @@
+import "../../../../../../scripts/browser-fetch.ts";
 import { $hook, Alepha } from "alepha";
 import { $realm, AlephaApiUsers, UserService } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -65,6 +66,26 @@ class SignOutProbe {
   });
 }
 
+/**
+ * The shell's WebView, whose `fetch` rejects with "Failed to fetch" when no
+ * response came. A server runtime words it its own way (Bun: "Unable to
+ * connect"), and the app never runs on one.
+ */
+class WebViewHttpClient extends HttpClient {
+  protected override async transport(
+    ...args: Parameters<HttpClient["transport"]>
+  ): Promise<Response> {
+    try {
+      return await super.transport(...args);
+    } catch (cause) {
+      if ((cause as Error).name === "AbortError") {
+        throw cause;
+      }
+      throw new TypeError("Failed to fetch", { cause });
+    }
+  }
+}
+
 const containers: Alepha[] = [];
 
 afterEach(async () => {
@@ -112,6 +133,7 @@ const startApp = async (apiUrl: string, items?: Map<string, string>) => {
     })
     .with({ provide: TokenStorageProvider, use: MemoryTokenStorageProvider })
     .with({ provide: ReactAuthTransport, use: NativeAuthTransport })
+    .with({ provide: HttpClient, use: WebViewHttpClient })
     .with(SignOutProbe);
   containers.push(app);
   app.inject(MemoryCapacitorConfigProvider).config = {

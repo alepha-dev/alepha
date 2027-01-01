@@ -251,9 +251,12 @@ export class SharedTools {
   /**
    * Every copy of a package that Node would consider from `from`, nearest
    * first.
+   *
+   * The folders are asked for a file of the package: `bun` alone is a module of
+   * Bun itself, which looks for it nowhere.
    */
   protected lookup(name: string, from: string): string[] {
-    return (createRequire(from).resolve.paths(name) ?? [])
+    return (createRequire(from).resolve.paths(`${name}/package.json`) ?? [])
       .map((it) => join(it, name))
       .filter((it) => existsSync(join(it, "package.json")));
   }

@@ -6,7 +6,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 
 import { AdminGitHubController } from "../src/api/controllers/AdminGitHubController.ts";
@@ -87,7 +87,7 @@ const setup = async (env: Record<string, string> = {}) => {
   const admin = await user("admin", ["admin"]);
   const other = await user("other", ["admin"]);
   const member = await user("member", ["user"]);
-  const url = alepha.inject(NodeHttpServerProvider).hostname;
+  const url = alepha.inject(ServerProvider).hostname;
   return { alepha, rows, github, api, admin, other, member, url };
 };
 

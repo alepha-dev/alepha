@@ -1,3 +1,4 @@
+import "../../../../../../scripts/browser-fetch.ts";
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 
 import { Alepha, z } from "alepha";

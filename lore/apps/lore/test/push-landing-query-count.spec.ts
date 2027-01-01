@@ -33,7 +33,7 @@ import {
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
@@ -115,7 +115,7 @@ describe("a push landing many quests", () => {
     const repository = (await alepha
       .inject(GitRepositoryService)
       .findByProject(project.id))!;
-    const baseUrl = alepha.inject(NodeHttpServerProvider).hostname;
+    const baseUrl = alepha.inject(ServerProvider).hostname;
     await alepha.inject(ProjectRepositoryService).connectAccountless({
       projectId: project.id,
       user: owner,

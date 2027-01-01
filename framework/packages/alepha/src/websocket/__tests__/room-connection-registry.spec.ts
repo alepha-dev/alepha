@@ -1,5 +1,5 @@
 import { Alepha, z } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, expect, test } from "vitest";
 import WebSocket from "ws";
 
@@ -21,7 +21,7 @@ const waitForOpen = (ws: WebSocket) =>
   new Promise<void>((resolve) => ws.on("open", resolve));
 
 const hostnameOf = (alepha: Alepha) =>
-  alepha.inject(NodeHttpServerProvider).hostname.replace("http://", "ws://");
+  alepha.inject(ServerProvider).hostname.replace("http://", "ws://");
 
 class RoomApp {
   ch = $channel({

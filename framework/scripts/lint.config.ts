@@ -93,10 +93,20 @@ export const repoLint: LintOptions = {
     //
     // The `allow` list is the set where a side-effect import IS the interface:
     // a stylesheet has nothing to export, and dayjs plugins and locales
-    // register themselves onto the shared dayjs instance by being imported.
+    // register themselves onto the shared dayjs instance by being imported. A
+    // `*.node.spec` that runs the specs of another file on Node.js imports that
+    // file, and `browser-fetch.ts` gives a spec the `fetch` of a browser.
     "import/no-unassigned-import": [
       "error",
-      { allow: ["**/*.css", "dayjs/plugin/*", "dayjs/locale/*"] },
+      {
+        allow: [
+          "**/*.css",
+          "dayjs/plugin/*",
+          "dayjs/locale/*",
+          "**/*.spec.ts",
+          "**/scripts/browser-fetch.ts",
+        ],
+      },
     ],
     // `reverse()` mutates in place; `toReversed()` is what almost every call
     // site meant.

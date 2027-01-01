@@ -36,7 +36,7 @@ import {
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity, SecurityRuntimeRules } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -100,7 +100,7 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
       .with(RuntimeViolationRecorder)
       .with(LoreBuildApi);
     await alepha.start();
-    baseUrl = alepha.inject(NodeHttpServerProvider).hostname;
+    baseUrl = alepha.inject(ServerProvider).hostname;
   });
 
   afterEach(async () => {

@@ -43,6 +43,17 @@ const upload = async (
   return { status: resp.status, text: await resp.text() };
 };
 
+/**
+ * The media type a file part carries once this runtime's `fetch` has sent it:
+ * Bun's adds a charset to a text file's, Node's sends it as it is.
+ */
+const sentType = async (file: File) => {
+  const form = new FormData();
+  form.append("file", file);
+  const parsed = await new Response(form).formData();
+  return (parsed.get("file") as File).type;
+};
+
 describe("ServerMultipartProvider", () => {
   it("should upload file via HTTP", async ({ expect }) => {
     const alepha = Alepha.create().with(AlephaServer).with(App);
@@ -58,7 +69,7 @@ describe("ServerMultipartProvider", () => {
     );
 
     expect(resp.status).toBe(200);
-    expect(await resp.text()).toBe("test.txt (12b, text/plain)");
+    expect(await resp.text()).toBe(`test.txt (12b, ${await sentType(file)})`);
   });
 
   it("should upload file locally via run()", async ({ expect }) => {
@@ -164,7 +175,10 @@ describe("ServerMultipartProvider", () => {
 
     const result = await upload(alepha, { file });
 
-    expect(result).toEqual({ status: 200, text: "empty.txt (0b, text/plain)" });
+    expect(result).toEqual({
+      status: 200,
+      text: `empty.txt (0b, ${await sentType(file)})`,
+    });
   });
 
   it("should handle mixed file and text fields", async ({ expect }) => {
@@ -439,7 +453,7 @@ describe("ServerMultipartProvider - Size Limits", () => {
 
     expect(result).toEqual({
       status: 200,
-      text: "exact.txt (100b, text/plain)",
+      text: `exact.txt (100b, ${await sentType(file)})`,
     });
   });
 
@@ -553,7 +567,7 @@ describe("ServerMultipartProvider - Size Limits", () => {
 
     expect(await upload(alepha, { file })).toEqual({
       status: 200,
-      text: "normal.txt (1000b, text/plain)",
+      text: `normal.txt (1000b, ${await sentType(file)})`,
     });
 
     // One byte past the default 5 MB a file may weigh.

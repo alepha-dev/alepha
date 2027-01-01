@@ -8,7 +8,9 @@ import { deflateSync, gzipSync } from "node:zlib";
 import { Miniflare } from "miniflare";
 import { build } from "vite";
 import { describe, it } from "vitest";
-import { WebSocketServer } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
+
+import { dispatchToWorkerd } from "../../../ai/core/__tests__/workerdHarness.ts";
 
 /**
  * `$proxy({ websocket: true })` on workerd (#Q3351): the upgrade is a routed
@@ -16,7 +18,7 @@ import { WebSocketServer } from "ws";
  * `webSocket` included. The credential default of #Q3322 applies, and with
  * `forward: ["authorization"]` the bearer `ServerAuthProvider` derives from
  * the session cookie is the one a Node handshake sends
- * (`$proxy-websocket.spec.ts` stubs the same two methods).
+ * (`$proxy-websocket.node.spec.ts` stubs the same two methods).
  */
 describe("$proxy websocket (workerd)", () => {
   it("forwards the upgrade, pipes frames both ways and sends the same credentials as Node", async ({
@@ -151,24 +153,23 @@ export default { async fetch(request) {
       });
 
       const connect = async (path: string, headers: Record<string, string>) => {
-        const response = await runtime!.dispatchFetch(
-          `http://front.test${path}`,
-          { headers: { upgrade: "websocket", ...headers } },
-        );
-        expect(response.status).toBe(101);
-        const socket = response.webSocket!;
-        socket.accept();
+        const url = new URL(path, await runtime!.ready);
+        url.protocol = "ws:";
+        // `ws` opens on a 101 alone, and errors on any other answer.
+        const socket = new WebSocket(url, { headers });
+        await new Promise<void>((resolve, reject) => {
+          socket.once("open", resolve);
+          socket.once("error", reject);
+        });
         return socket;
       };
       const roundTrip = (
-        socket: NonNullable<Awaited<ReturnType<typeof connect>>>,
+        socket: Awaited<ReturnType<typeof connect>>,
         text: string,
       ) =>
         new Promise<string>((resolve) => {
-          socket.addEventListener(
-            "message",
-            (event) => resolve(event.data as string),
-            { once: true },
+          socket.once("message", (data) =>
+            resolve((data as Buffer).toString()),
           );
           socket.send(text);
         });
@@ -199,9 +200,11 @@ export default { async fetch(request) {
       // back decoded, without the upstream's length, which no longer
       // describes it (workerd then compresses its own answer as it sees fit).
       // The deflate one goes back as received, its encoding and length with
-      // it: read from Miniflare's own port, since `dispatchFetch` decodes it
-      // and drops both.
-      const gzip = await runtime.dispatchFetch("http://front.test/plain/gzip");
+      // it.
+      const gzip = await dispatchToWorkerd(
+        runtime,
+        "http://front.test/plain/gzip",
+      );
       expect(gzip.headers.get("content-length")).toBeNull();
       expect(await gzip.text()).toBe(text);
       const deflate = await fetch(

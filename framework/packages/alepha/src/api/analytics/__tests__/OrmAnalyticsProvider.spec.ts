@@ -1,7 +1,7 @@
 import { Alepha, z } from "alepha";
 import {
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
   AlephaOrmTestPostgres,
 } from "alepha/orm";
@@ -337,7 +337,7 @@ describe.each([
     boot: () => {
       const alepha = Alepha.create().with({
         provide: DatabaseProvider,
-        use: NodeSqliteProvider,
+        use: BunSqliteProvider,
       });
       alepha.store.mut(nodeSqliteOptions, (old) => ({
         ...old,
@@ -448,19 +448,20 @@ describe.each([
 });
 
 describe("OrmAnalyticsProvider upsert ordering and returning (#Q5611)", () => {
-  class RecordingSqliteProvider extends NodeSqliteProvider {
+  class RecordingSqliteProvider extends BunSqliteProvider {
     public readonly preparedSql: string[] = [];
 
-    protected override initDrizzle(): void {
+    public override async connect(): Promise<void> {
+      await super.connect();
+      // Drizzle's `bun:sqlite` driver prepares through `query`.
       const database = this.sqlite as unknown as {
-        prepare: (text: string) => unknown;
+        query: (text: string) => unknown;
       };
-      const prepare = database.prepare.bind(database);
-      database.prepare = (text: string) => {
+      const query = database.query.bind(database);
+      database.query = (text: string) => {
         this.preparedSql.push(text);
-        return prepare(text);
+        return query(text);
       };
-      super.initDrizzle();
     }
   }
 
@@ -591,7 +592,7 @@ analyticsConformance("orm", async (datasets) => {
 analyticsConformance("orm (sqlite)", async (datasets) => {
   const alepha = Alepha.create().with({
     provide: DatabaseProvider,
-    use: NodeSqliteProvider,
+    use: BunSqliteProvider,
   });
   alepha.store.mut(nodeSqliteOptions, (old) => ({
     ...old,

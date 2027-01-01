@@ -141,9 +141,9 @@ export const testTopicBasic = async (
   // rule does not follow.
   await Promise.all([
     // oxlint-disable-next-line vitest/require-awaited-expect-poll
-    expect.poll(() => expect(test3.stack).toEqual(["12", "23"])).toBeTruthy(),
+    expect.poll(() => test3.stack).toEqual(["12", "23"]),
     // oxlint-disable-next-line vitest/require-awaited-expect-poll
-    expect.poll(() => expect(test4.stack).toEqual(["12", "23"])).toBeTruthy(),
+    expect.poll(() => test4.stack).toEqual(["12", "23"]),
   ]);
 
   await app1.stop();

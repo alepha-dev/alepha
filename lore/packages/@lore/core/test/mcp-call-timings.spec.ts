@@ -9,7 +9,7 @@ import {
 import { AlephaMcp } from "alepha/mcp";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -68,7 +68,7 @@ const setup = async (): Promise<TestContext> => {
 
   return {
     alepha,
-    baseUrl: alepha.inject(NodeHttpServerProvider).hostname,
+    baseUrl: alepha.inject(ServerProvider).hostname,
     logs: alepha.inject(MemoryDestinationProvider),
     token: tokens.access_token,
   };

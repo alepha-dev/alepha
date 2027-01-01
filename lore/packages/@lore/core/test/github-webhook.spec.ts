@@ -9,7 +9,7 @@ import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import {
   AlephaServer,
-  NodeHttpServerProvider,
+  ServerProvider,
   serverRulesOptions,
 } from "alepha/server";
 import { describe, it } from "vitest";
@@ -94,7 +94,7 @@ const setup = async () => {
     seen.push(`${context.delivery}:${context.connection?.projectId}`);
   });
 
-  const url = `${alepha.inject(NodeHttpServerProvider).hostname}/api/github/webhook`;
+  const url = `${alepha.inject(ServerProvider).hostname}/api/github/webhook`;
   const signer = alepha.inject(GitHubWebhookSignature);
   const post = async (input: {
     event?: string;
@@ -960,7 +960,7 @@ describe("the GitHub webhook endpoint", () => {
         inFlight -= 1;
       });
 
-      const url = `${alepha.inject(NodeHttpServerProvider).hostname}/api/github/webhook`;
+      const url = `${alepha.inject(ServerProvider).hostname}/api/github/webhook`;
       const signer = alepha.inject(CountingSignature);
       const receiver = alepha.inject(CountingReceiver);
       const deliveries = alepha.inject(CountingDeliveries);

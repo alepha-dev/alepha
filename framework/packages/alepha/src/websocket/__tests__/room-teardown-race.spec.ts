@@ -1,5 +1,5 @@
 import { Alepha, z } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 import WebSocket from "ws";
 
@@ -16,7 +16,7 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * orphaned engine no broadcast reached, and the next socket got a second
  * engine for the same room.
  */
-describe("$room join during teardown (Node)", () => {
+describe("$room join during teardown", () => {
   it("keeps one engine per room while a socket is in it", async ({
     expect,
   }) => {
@@ -47,7 +47,7 @@ describe("$room join during teardown (Node)", () => {
     const game = alepha.inject(Game);
     await alepha.start();
     const host = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const open = async () => {
       const ws = new WebSocket(`${host}/ws/race?roomId=r`);

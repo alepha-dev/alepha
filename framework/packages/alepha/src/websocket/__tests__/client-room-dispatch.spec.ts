@@ -1,5 +1,5 @@
 import { Alepha, z } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, test } from "vitest";
 
 import { AlephaWebSocket } from "../index.ts";
@@ -43,7 +43,7 @@ describe("WebSocketClient room dispatch", () => {
     await alepha.start();
 
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
 
     const client = alepha.inject(WebSocketClient);
@@ -93,7 +93,7 @@ describe("WebSocketClient room dispatch", () => {
     await alepha.start();
 
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
 
     const client = alepha.inject(WebSocketClient);
@@ -127,7 +127,7 @@ describe("WebSocketClient room dispatch", () => {
     const controller = alepha.inject(Controller);
     await alepha.start();
     const url = `${alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://")}${path}`;
     return { alepha, controller, client: alepha.inject(WebSocketClient), url };
   };

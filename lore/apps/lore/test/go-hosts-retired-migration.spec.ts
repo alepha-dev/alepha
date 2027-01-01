@@ -60,6 +60,9 @@ describe("go hosts retired migration", () => {
     const db: any = new DatabaseSync(":memory:", {
       enableForeignKeyConstraints: false,
     });
+    // As D1 has it. macOS' own SQLite, which Bun runs on, turns it on, and a
+    // renamed table then leaves the foreign keys that point at it behind.
+    db.exec("PRAGMA legacy_alter_table=OFF");
     for (const name of before) exec(db, name);
 
     const host = "6f1c2f9a-2b5e-4c1d-9a3e-8d7b6c5a4f30";

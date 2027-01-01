@@ -184,17 +184,19 @@ const make = (env: Record<string, string> = {}) =>
   }).inject(TestStripeProvider);
 
 const sign = (payload: string, secret: string) =>
-  new Stripe("sk_test_dummyKeyForUnitTests").webhooks.generateTestHeaderString({
+  new Stripe(
+    "sk_test_dummyKeyForUnitTests",
+  ).webhooks.generateTestHeaderStringAsync({
     payload,
     secret,
   });
 
-const webhookRequest = (event: object, secret = PLATFORM_SECRET) => {
+const webhookRequest = async (event: object, secret = PLATFORM_SECRET) => {
   const payload = JSON.stringify(event);
   return new Request("https://app.test/api/payments/webhook", {
     method: "POST",
     body: payload,
-    headers: { "stripe-signature": sign(payload, secret) },
+    headers: { "stripe-signature": await sign(payload, secret) },
   });
 };
 
@@ -229,7 +231,7 @@ describe("StripePaymentProvider", () => {
   describe("parseWebhook status mapping", () => {
     it("maps payment_intent.succeeded to captured", async () => {
       const event = await make().parseWebhook(
-        webhookRequest(piEvent("payment_intent.succeeded")),
+        await webhookRequest(piEvent("payment_intent.succeeded")),
       );
       expect(event.status).toBe("captured");
       expect(event.providerRef).toBe("pi_123");
@@ -237,7 +239,9 @@ describe("StripePaymentProvider", () => {
 
     it("maps payment_intent.amount_capturable_updated to authorized", async () => {
       const event = await make().parseWebhook(
-        webhookRequest(piEvent("payment_intent.amount_capturable_updated")),
+        await webhookRequest(
+          piEvent("payment_intent.amount_capturable_updated"),
+        ),
       );
       expect(event.status).toBe("authorized");
     });
@@ -245,18 +249,18 @@ describe("StripePaymentProvider", () => {
     it("maps payment failure and cancellation to failed", async () => {
       const provider = make();
       const failed = await provider.parseWebhook(
-        webhookRequest(piEvent("payment_intent.payment_failed")),
+        await webhookRequest(piEvent("payment_intent.payment_failed")),
       );
       expect(failed.status).toBe("failed");
       const canceled = await provider.parseWebhook(
-        webhookRequest(piEvent("payment_intent.canceled")),
+        await webhookRequest(piEvent("payment_intent.canceled")),
       );
       expect(canceled.status).toBe("failed");
     });
 
     it("passes unmapped event types through as the status", async () => {
       const event = await make().parseWebhook(
-        webhookRequest(piEvent("payment_intent.processing")),
+        await webhookRequest(piEvent("payment_intent.processing")),
       );
       expect(event.status).toBe("payment_intent.processing");
     });
@@ -270,7 +274,7 @@ describe("StripePaymentProvider", () => {
     });
 
     it("rejects a body signed with the wrong secret", async () => {
-      const request = webhookRequest(
+      const request = await webhookRequest(
         piEvent("payment_intent.succeeded"),
         "whsec_wrong_secret",
       );
@@ -281,7 +285,9 @@ describe("StripePaymentProvider", () => {
   describe("checkout-session ref selection", () => {
     it("surfaces the session id and the payment intent as the alternate ref", async () => {
       const event = await make().parseWebhook(
-        webhookRequest(sessionEvent("checkout.session.completed", "pi_777")),
+        await webhookRequest(
+          sessionEvent("checkout.session.completed", "pi_777"),
+        ),
       );
       expect(event.status).toBe("captured");
       expect(event.providerRef).toBe("cs_test_123");
@@ -290,7 +296,7 @@ describe("StripePaymentProvider", () => {
 
     it("omits the alternate ref when the payment intent was created lazily", async () => {
       const event = await make().parseWebhook(
-        webhookRequest(sessionEvent("checkout.session.completed", null)),
+        await webhookRequest(sessionEvent("checkout.session.completed", null)),
       );
       expect(event.providerRef).toBe("cs_test_123");
       expect(event.providerRefAlt).toBeUndefined();
@@ -298,7 +304,7 @@ describe("StripePaymentProvider", () => {
 
     it("maps checkout.session.expired to failed", async () => {
       const event = await make().parseWebhook(
-        webhookRequest(sessionEvent("checkout.session.expired", null)),
+        await webhookRequest(sessionEvent("checkout.session.expired", null)),
       );
       expect(event.status).toBe("failed");
     });
@@ -308,7 +314,7 @@ describe("StripePaymentProvider", () => {
       // the session before the money arrives; marking the order paid here
       // shipped goods, issued the invoice and mailed the buyer on credit.
       const event = await make().parseWebhook(
-        webhookRequest(
+        await webhookRequest(
           sessionEvent(
             "checkout.session.completed",
             "pi_777",
@@ -322,13 +328,13 @@ describe("StripePaymentProvider", () => {
 
     it("maps the async payment outcome events", async () => {
       const succeeded = await make().parseWebhook(
-        webhookRequest(
+        await webhookRequest(
           sessionEvent("checkout.session.async_payment_succeeded", "pi_777"),
         ),
       );
       expect(succeeded.status).toBe("captured");
       const failed = await make().parseWebhook(
-        webhookRequest(
+        await webhookRequest(
           sessionEvent("checkout.session.async_payment_failed", "pi_777"),
         ),
       );
@@ -340,7 +346,7 @@ describe("StripePaymentProvider", () => {
     it("throws when STRIPE_CONNECT_WEBHOOK_SECRET is not configured", async () => {
       await expect(
         make().parseConnectWebhook(
-          webhookRequest(piEvent("payment_intent.succeeded")),
+          await webhookRequest(piEvent("payment_intent.succeeded")),
         ),
       ).rejects.toThrow(AlephaError);
     });
@@ -348,7 +354,7 @@ describe("StripePaymentProvider", () => {
     it("verifies with the connect secret and surfaces the account", async () => {
       const provider = make({ STRIPE_CONNECT_WEBHOOK_SECRET: CONNECT_SECRET });
       const event = await provider.parseConnectWebhook(
-        webhookRequest(
+        await webhookRequest(
           sessionEvent("checkout.session.completed", "pi_9", "acct_42"),
           CONNECT_SECRET,
         ),
@@ -361,7 +367,10 @@ describe("StripePaymentProvider", () => {
       const provider = make({ STRIPE_CONNECT_WEBHOOK_SECRET: CONNECT_SECRET });
       await expect(
         provider.parseConnectWebhook(
-          webhookRequest(piEvent("payment_intent.succeeded"), PLATFORM_SECRET),
+          await webhookRequest(
+            piEvent("payment_intent.succeeded"),
+            PLATFORM_SECRET,
+          ),
         ),
       ).rejects.toThrow();
     });

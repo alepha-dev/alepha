@@ -132,7 +132,7 @@ describe("PostgresMigrationsService", () => {
     expect,
   }) => {
     const schema = newSchema();
-    // The CLI path: drizzle's folder migrator, as NodePostgresProvider runs
+    // The CLI path: drizzle's folder migrator, as BunPostgresProvider runs
     // it, on the same journal and search_path.
     const dir = await mkdtemp(join(tmpdir(), "pgmig-"));
     dirs.push(dir);
@@ -196,7 +196,10 @@ describe("PostgresMigrationsService", () => {
     for (let it = caught as any; it; it = it.cause) {
       chain.push(String(it.message));
     }
-    expect(chain[0]).toMatch(/^Could not connect to 127\.0\.0\.1:15432\//);
+    expect(
+      chain[0].startsWith(`Could not connect to ${new URL(URL_).host}/`),
+      chain[0],
+    ).toBe(true);
     expect(chain.join("\n")).not.toContain("s3cr3t-never-logged");
   });
 

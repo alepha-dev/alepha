@@ -6,7 +6,6 @@ import {
 import {
   $action,
   AlephaServer,
-  NodeHttpServerProvider,
   ServerLoggerProvider,
   ServerNotReadyError,
   ServerNotReadyProvider,
@@ -32,9 +31,9 @@ const gate = () => {
  * 3000, where any other app of the machine may answer in its place (#Q5939).
  */
 const firstAnswer = async (alepha: Alepha, path: string): Promise<Response> => {
-  const server = alepha.inject(NodeHttpServerProvider);
+  const server = alepha.inject(ServerProvider);
   for (let i = 0; i < 200; i++) {
-    if (server.server?.listening) {
+    if (new URL(server.hostname).port !== "3000") {
       return await fetch(`${server.hostname}${path}`);
     }
     await new Promise((r) => setTimeout(r, 10));

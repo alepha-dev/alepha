@@ -6,6 +6,8 @@ import { Miniflare } from "miniflare";
 import { build } from "vite";
 import { describe, it } from "vitest";
 
+import { dispatchToWorkerd } from "../../../ai/core/__tests__/workerdHarness.ts";
+
 /**
  * `Intl.PluralRules` on real workerd (#Q3330). A runtime with reduced locale
  * data would select English rules for every language without an error, so
@@ -103,7 +105,10 @@ export default { async fetch(request) {
         ],
       });
 
-      const response = await runtime.dispatchFetch("http://plurals.test/probe");
+      const response = await dispatchToWorkerd(
+        runtime,
+        "http://plurals.test/probe",
+      );
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         pl: ["pl-many", "pl-one", "pl-few", "pl-many", "pl-few", "pl-other"],

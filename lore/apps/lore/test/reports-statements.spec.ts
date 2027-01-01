@@ -14,7 +14,7 @@ import {
   SecurityProvider,
   type UserAccountToken,
 } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
@@ -154,7 +154,7 @@ describe("the statements of a Reports page", () => {
       alepha.inject(SecurityProvider).getRealms()[0]?.name,
       { header: { typ: jwt.accessTokenTyp } },
     );
-    const { hostname } = alepha.inject(NodeHttpServerProvider);
+    const { hostname } = alepha.inject(ServerProvider);
     const read = async () => {
       const response = await fetch(`${hostname}/${slug}${path}`, {
         headers: { authorization: `Bearer ${token}` },

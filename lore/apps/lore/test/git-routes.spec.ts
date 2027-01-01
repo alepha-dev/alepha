@@ -4,7 +4,7 @@ import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaReactRouter } from "alepha/react/router";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
@@ -32,7 +32,7 @@ describe("git routes among Lore's pages", () => {
     alepha.with(AlephaReactRouter);
     bootLore(alepha, ["api", "routes"]);
     await alepha.start();
-    baseUrl = alepha.inject(NodeHttpServerProvider).hostname;
+    baseUrl = alepha.inject(ServerProvider).hostname;
   });
 
   afterEach(async () => {

@@ -9,7 +9,7 @@ import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 
 import { bootLore } from "./bootLore.ts";
 import { MEMORY_READS } from "./memoryReads.ts";
@@ -53,7 +53,7 @@ export const requirementsProject = async (
   for (const probe of options.probes ?? []) alepha.inject(probe);
   await alepha.start();
 
-  const baseUrl = alepha.inject(NodeHttpServerProvider).hostname;
+  const baseUrl = alepha.inject(ServerProvider).hostname;
   const users = alepha.inject(UserService);
   const projects = alepha.inject(ProjectController);
   const rankApi = alepha.inject(OrganizationRankController);

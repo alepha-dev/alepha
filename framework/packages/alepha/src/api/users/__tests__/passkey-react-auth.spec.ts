@@ -1,3 +1,4 @@
+import "../../../../../../scripts/browser-fetch.ts";
 import { MfaRequiredError, ReactAuth } from "alepha/react/auth";
 import { currentUserAtom } from "alepha/security";
 import { MemoryPasskeyClient } from "alepha/testing/webauthn";
