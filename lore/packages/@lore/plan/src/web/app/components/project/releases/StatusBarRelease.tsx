@@ -1,8 +1,9 @@
-import { Badge, cn, Popover, PopoverContent, PopoverTrigger } from "@alepha/ui";
+import { Badge, cn, Popover, PopoverTrigger } from "@alepha/ui";
 import {
   capabilityOption,
   currentProjectAtom,
   ProjectStatusBarButton,
+  ProjectStatusBarPopover,
   useRank,
 } from "@lore/core/web";
 import { useStore } from "alepha/react";
@@ -90,12 +91,9 @@ const StatusBarRelease = () => {
         </span>
         <span>{pct}%</span>
       </PopoverTrigger>
-      <PopoverContent
-        side="top"
+      <ProjectStatusBarPopover
         align="start"
-        sideOffset={8}
-        arrow
-        className="w-72 p-0"
+        className="w-72"
         data-testid="status-bar-release-popover"
       >
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
@@ -203,7 +201,7 @@ const StatusBarRelease = () => {
           {tr("statusBar.release.openRelease")}
           <ArrowUpRight className="size-3" />
         </Link>
-      </PopoverContent>
+      </ProjectStatusBarPopover>
     </Popover>
   );
 };

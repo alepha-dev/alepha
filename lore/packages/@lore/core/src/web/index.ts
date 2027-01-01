@@ -683,6 +683,10 @@ export {
   default as ProjectStatusBarButton,
   type ProjectStatusBarButtonProps,
 } from "./app/components/project/status-bar/ProjectStatusBarButton.tsx";
+export {
+  default as ProjectStatusBarPopover,
+  type ProjectStatusBarPopoverProps,
+} from "./app/components/project/status-bar/ProjectStatusBarPopover.tsx";
 export { useProjectStatusBar } from "./app/components/project/status-bar/useProjectStatusBar.ts";
 export {
   default as LandingBranchList,

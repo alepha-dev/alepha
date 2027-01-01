@@ -1,4 +1,4 @@
-import { Popover, PopoverContent, PopoverTrigger, TimeAgo } from "@alepha/ui";
+import { Popover, PopoverTrigger, TimeAgo } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
 import {
   HOST_JOB_SAFETY_POLL_MS,
@@ -10,6 +10,7 @@ import {
   LandingBranchList,
   LandNowButton,
   ProjectStatusBarButton,
+  ProjectStatusBarPopover,
   jobHref,
   useJobLive,
   useProjectStatusBar,
@@ -378,12 +379,9 @@ const PromptJobsButton = () => {
             </>
           )}
         </PopoverTrigger>
-        <PopoverContent
-          side="top"
+        <ProjectStatusBarPopover
           align="end"
-          sideOffset={8}
-          arrow
-          className="ring-foreground/20 dark:ring-foreground/25 w-96 max-w-[calc(100vw-1rem)] p-0 shadow-xl dark:shadow-[rgb(0_0_0/calc(0.6*var(--shadow-scale,1)))]"
+          className="w-96 max-w-[calc(100vw-1rem)]"
           data-testid="jobs-header-popover"
         >
           <div className="flex items-center gap-2 border-b px-3 py-2">
@@ -510,7 +508,7 @@ const PromptJobsButton = () => {
             {tr("jobs.header.all")}
             <ArrowUpRight className="size-3" />
           </Link>
-        </PopoverContent>
+        </ProjectStatusBarPopover>
       </Popover>
       {notifying && (
         <PromptJobPingDialog

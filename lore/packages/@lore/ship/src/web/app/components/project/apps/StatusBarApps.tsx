@@ -1,15 +1,9 @@
-import {
-  Badge,
-  cn,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  TimeAgo,
-} from "@alepha/ui";
+import { Badge, cn, Popover, PopoverTrigger, TimeAgo } from "@alepha/ui";
 import {
   currentProjectAtom,
   hasCapability,
   ProjectStatusBarButton,
+  ProjectStatusBarPopover,
   useRank,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
@@ -84,12 +78,9 @@ const StatusBarApps = () => {
         <AppWindow className="size-3 shrink-0" />
         <span>{countText}</span>
       </PopoverTrigger>
-      <PopoverContent
-        side="top"
+      <ProjectStatusBarPopover
         align="start"
-        sideOffset={8}
-        arrow
-        className="w-80 p-0"
+        className="w-80"
         data-testid="status-bar-apps-popover"
       >
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
@@ -161,7 +152,7 @@ const StatusBarApps = () => {
           {tr("statusBar.apps.viewAll")}
           <ArrowUpRight className="size-3" />
         </Link>
-      </PopoverContent>
+      </ProjectStatusBarPopover>
     </Popover>
   );
 };

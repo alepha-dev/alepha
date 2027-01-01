@@ -1,11 +1,4 @@
-import {
-  Badge,
-  cn,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  TimeAgo,
-} from "@alepha/ui";
+import { Badge, cn, Popover, PopoverTrigger, TimeAgo } from "@alepha/ui";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -16,6 +9,7 @@ import { useState } from "react";
 import type { ProjectStatusBar } from "../../../../../api/schemas/projectStatusBarSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import ProjectStatusBarButton from "./ProjectStatusBarButton.tsx";
+import ProjectStatusBarPopover from "./ProjectStatusBarPopover.tsx";
 
 export interface StatusBarAgentQuotaProps {
   data?: ProjectStatusBar["agentQuota"];
@@ -113,12 +107,9 @@ const StatusBarAgentQuota = (props: StatusBarAgentQuotaProps) => {
           </>
         ) : null}
       </PopoverTrigger>
-      <PopoverContent
-        side="top"
+      <ProjectStatusBarPopover
         align="end"
-        sideOffset={8}
-        arrow
-        className="w-80 max-w-[calc(100vw-1rem)] p-0"
+        className="w-80 max-w-[calc(100vw-1rem)]"
         data-testid="status-bar-quota-popover"
       >
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
@@ -227,7 +218,7 @@ const StatusBarAgentQuota = (props: StatusBarAgentQuotaProps) => {
           {tr("statusBar.quota.manage")}
           <ArrowUpRight className="size-3" />
         </Link>
-      </PopoverContent>
+      </ProjectStatusBarPopover>
     </Popover>
   );
 };
