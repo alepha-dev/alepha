@@ -26,6 +26,9 @@ class RecordingDivert extends ListenerDivert {
   }
 }
 
+/** Apps run on Linux only: `ConfigStore` refuses a config that turns them on. */
+const onLinux = it.skipIf(process.platform !== "linux");
+
 /** Another process on `port`, answering "other". */
 const other = async (port: number) => {
   const child = Bun.spawn(
@@ -68,7 +71,7 @@ describe("ListenerDivert", () => {
     expect(ListenerDivert.listening(TABLE, 80)).toEqual([]);
   });
 
-  it.skipIf(process.platform !== "linux")(
+  onLinux(
     "sends every new connection to the second listener, until it is settled",
     async () => {
       const divert = Alepha.create().inject(ListenerDivert);
@@ -104,43 +107,46 @@ describe("ListenerDivert", () => {
     },
   );
 
-  it("leaves to its successor, never to itself when it gives up taking over", async () => {
-    const alepha = Alepha.create().with({
-      provide: ListenerDivert,
-      use: RecordingDivert,
-    });
-    const divert = alepha.inject(ListenerDivert) as RecordingDivert;
-    const proxy = alepha.inject(AppProxy);
-    await alepha.start();
-    const dir = await mkdtemp(join(tmpdir(), "bay-divert-"));
-    const file = join(dir, "config.json");
-    // Under 32768, where Linux starts giving outgoing connections theirs.
-    const port = 26_000 + Math.floor(Math.random() * 6_000);
-    await writeFile(
-      file,
-      JSON.stringify({
-        apps: { enabled: true, proxy: { bind: "127.0.0.1", port } },
-      }),
-    );
-    await alepha.inject(ConfigStore).load(file);
-    const { parts } = alepha.inject(BayDaemon) as unknown as {
-      parts: DaemonPart[];
-    };
-    const part = (name: string) => parts.find((it) => it.name === name)!;
-    const paths = { dataDir: dir } as BayPathSet;
+  onLinux(
+    "leaves to its successor, never to itself when it gives up taking over",
+    async () => {
+      const alepha = Alepha.create().with({
+        provide: ListenerDivert,
+        use: RecordingDivert,
+      });
+      const divert = alepha.inject(ListenerDivert) as RecordingDivert;
+      const proxy = alepha.inject(AppProxy);
+      await alepha.start();
+      const dir = await mkdtemp(join(tmpdir(), "bay-divert-"));
+      const file = join(dir, "config.json");
+      // Under 32768, where Linux starts giving outgoing connections theirs.
+      const port = 26_000 + Math.floor(Math.random() * 6_000);
+      await writeFile(
+        file,
+        JSON.stringify({
+          apps: { enabled: true, proxy: { bind: "127.0.0.1", port } },
+        }),
+      );
+      await alepha.inject(ConfigStore).load(file);
+      const { parts } = alepha.inject(BayDaemon) as unknown as {
+        parts: DaemonPart[];
+      };
+      const part = (name: string) => parts.find((it) => it.name === name)!;
+      const paths = { dataDir: dir } as BayPathSet;
 
-    await part("proxy").start({ paths, takingOver: true });
-    await proxy.stop();
-    expect(divert.left).toEqual([]);
+      await part("proxy").start({ paths, takingOver: true });
+      await proxy.stop();
+      expect(divert.left).toEqual([]);
 
-    await part("proxy").start({ paths, takingOver: true });
-    await part("proxy-settle").start({ paths });
-    await proxy.stop();
-    expect(divert.left).toEqual([[port]]);
-    await rm(dir, { recursive: true, force: true });
-  });
+      await part("proxy").start({ paths, takingOver: true });
+      await part("proxy-settle").start({ paths });
+      await proxy.stop();
+      expect(divert.left).toEqual([[port]]);
+      await rm(dir, { recursive: true, force: true });
+    },
+  );
 
-  it("leaves the stacks' TCP ports the same way", async () => {
+  onLinux("leaves the stacks' TCP ports the same way", async () => {
     const alepha = Alepha.create().with({
       provide: ListenerDivert,
       use: RecordingDivert,
