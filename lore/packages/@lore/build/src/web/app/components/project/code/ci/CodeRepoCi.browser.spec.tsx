@@ -439,7 +439,8 @@ describe("Lore CI web UI (#Q5508)", () => {
 
       gate.reject(new AlephaError("This slug is taken"));
       await waitFor(() => expect(locked()).toBe(false));
-      expect(document.activeElement).toBe(script);
+      // Given back by an effect, after the render that unlocks the field.
+      await waitFor(() => expect(document.activeElement).toBe(script));
 
       // Created: locked until its own page replaces this one.
       createGate = undefined;
