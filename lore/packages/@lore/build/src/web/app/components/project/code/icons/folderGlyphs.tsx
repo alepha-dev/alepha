@@ -27,6 +27,21 @@ export const FOLDER_GLYPHS: Record<string, [string, ReactNode]> = {
       1,
     ),
   ],
+  // The two databases of an app's `migrations`: a feather and an elephant.
+  sqlite: [
+    "cyan",
+    stroke(
+      "M10.400 7.4c-2.7.2-4.2 1.7-4.2 3.800M5.700 12.400l2.900-3.100M6.300 11.1c1.9.2 3.700-1 4.100-3.700",
+      1,
+    ),
+  ],
+  postgres: [
+    "indigo",
+    stroke(
+      "M5.300 8.2c.9-.9 2.300-.7 2.700.3.4-1 1.800-1.200 2.700-.3.5.8-.1 2.200-1.300 2.200M5.300 8.2c-.5.8.1 2.200 1.300 2.200M8 8.500v3.100a.9.9 0 0 0 1.700.3",
+      1.05,
+    ),
+  ],
   api: [
     "violet",
     stroke("M5.500 8.5h5M5.500 11.3h5M9.800 8.5h.02M9.800 11.3h.02", 1.3),
