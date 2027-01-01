@@ -134,6 +134,12 @@ describe("E2eCommand", () => {
     };
   };
 
+  /**
+   * The command line a server's supervisor starts.
+   */
+  const commandOf = (server: { env: Record<string, string> }) =>
+    JSON.parse(server.env.ALEPHA_E2E_SERVER).command;
+
   it("builds, then runs Playwright on the build", async () => {
     const { run, commands, config, shell } = create();
     await run(["home", "login", "--grep", "two words", "--shard", "2/3"]);
@@ -149,8 +155,9 @@ describe("E2eCommand", () => {
       "Desktop Chrome",
     ]);
     expect(webServer).toHaveLength(1);
+    expect(commandOf(webServer[0])).toBe('node "dist/index.node.js"');
     expect(webServer[0]).toMatchObject({
-      command: 'node "dist/index.node.js"',
+      command: `node "${join(app, "node_modules/.alepha/e2e-server.mjs")}"`,
       cwd: app,
       url: `${use.baseURL}/readyz`,
       reuseExistingServer: false,
@@ -200,7 +207,7 @@ describe("E2eCommand", () => {
     shell.runtime = "bun";
     await run();
 
-    expect((await config()).webServer[0].command).toBe(
+    expect(commandOf((await config()).webServer[0])).toBe(
       'bun --no-env-file "dist/index.bun.js"',
     );
   });
@@ -290,8 +297,8 @@ describe("E2eCommand", () => {
     const { webServer, use } = await config();
     const [idp, directory, main] = webServer;
     const origin = `http://localhost:${idp.env.PORT}`;
+    expect(commandOf(idp)).toBe("node e2e/mock-idp.ts");
     expect(idp).toMatchObject({
-      command: "node e2e/mock-idp.ts",
       cwd: app,
       url: `${origin}/health`,
       env: { PORT: idp.env.PORT },
@@ -378,7 +385,10 @@ describe("E2eCommand", () => {
     expect(resolved).toMatchObject({
       workers: 3,
       testMatch: /\.browser\.ts$/,
-      globalSetup: [join(app, "e2e/global.ts")],
+      globalSetup: [
+        join(app, "e2e/global.ts"),
+        join(app, "node_modules/.alepha/e2e-watch.mjs"),
+      ],
       reporter: [["html", { outputFolder: join(app, "report") }]],
       use: { locale: "fr-FR", trace: "retain-on-failure" },
       retries: 0,

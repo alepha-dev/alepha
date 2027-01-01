@@ -14,6 +14,8 @@ import {
   e2eOptions,
 } from "../atoms/e2eOptions.ts";
 import type { BuildManifest } from "../schemas/buildManifest.ts";
+import { e2eServerMjs } from "../templates/e2eServerMjs.ts";
+import { e2eWatchMjs } from "../templates/e2eWatchMjs.ts";
 import { AlephaCliUtils } from "./AlephaCliUtils.ts";
 import { BuildManifestReader } from "./BuildManifestReader.ts";
 import { BuildSlices } from "./BuildSlices.ts";
@@ -39,6 +41,18 @@ export interface E2eRunOptions {
  */
 type ServerEnv = Record<string, string | undefined>;
 
+/**
+ * How a server ended before the run did, as `e2eServerMjs` writes it.
+ */
+interface ServerExit {
+  code: number | null;
+  signal?: string | null;
+  /**
+   * The end of what it wrote, both streams together.
+   */
+  output: string;
+}
+
 interface PlaywrightDevice {
   defaultBrowserType: string;
 }
@@ -48,7 +62,8 @@ interface PlaywrightDevice {
  * built app, never on `alepha dev`, on a port nothing else uses, and with an
  * environment that owes nothing to the machine.
  *
- * Playwright starts and stops the servers. What it is given is a config
+ * Playwright starts and stops the servers, each under a small process that
+ * says how it ended when it did not last the run. What it is given is a config
  * written to `node_modules/.alepha/playwright.config.mjs`, with every value
  * already resolved: it imports neither `alepha.config.ts` nor Playwright.
  */
@@ -66,6 +81,11 @@ export class E2eRunner {
    * The name of the app under test among the servers.
    */
   protected static readonly APP = "app";
+
+  /**
+   * How much of an ended server's output is printed.
+   */
+  protected static readonly LAST_LINES = 40;
 
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly shell = $inject(ShellProvider);
@@ -167,7 +187,12 @@ export class E2eRunner {
         options.root,
       );
       await this.installBrowsers(options, browsers);
-      await this.playwright(options, path, env);
+      try {
+        await this.playwright(options, path, env);
+      } finally {
+        // In place of Playwright's own failure, which is only its effect.
+        await this.refuseEndedServer(options.root);
+      }
     } finally {
       this.ports.release();
       await this.dropSchemas();
@@ -221,6 +246,48 @@ export class E2eRunner {
       name: "playwright test",
       handler: () => this.shell.run(command, { root, env }),
     });
+  }
+
+  /**
+   * The folder holding one `<server>.json` for each server that ended.
+   */
+  protected exits(root: string): string {
+    return this.fs.join(
+      this.fs.resolve(root),
+      "node_modules/.alepha/e2e/.exits",
+    );
+  }
+
+  /**
+   * Fail the run when a server ended during it, with the exit code or the
+   * signal and the last lines it wrote. Thrown, so it is the last thing the
+   * command prints.
+   */
+  protected async refuseEndedServer(root: string): Promise<void> {
+    const dir = this.exits(root);
+    const files = await this.fs.ls(dir).catch(() => [] as string[]);
+    const reports: string[] = [];
+    for (const file of files.filter((it) => it.endsWith(".json")).sort()) {
+      const { code, signal, output }: ServerExit = JSON.parse(
+        await this.fs.readTextFile(this.fs.join(dir, file)),
+      );
+      const name = file.slice(0, -".json".length);
+      const how = signal
+        ? `was ended by ${signal}`
+        : `exited with code ${code}`;
+      const lines = output.trimEnd().split("\n").slice(-E2eRunner.LAST_LINES);
+      reports.push(
+        [
+          `The server "${name}" ${how} before the end of the run.`,
+          output.trim()
+            ? `Its last output:\n\n${lines.join("\n")}`
+            : "It wrote nothing.",
+        ].join(" "),
+      );
+    }
+    if (reports.length > 0) {
+      throw new CommandError(reports.join("\n\n"));
+    }
   }
 
   protected async cli(root: string): Promise<string> {
@@ -281,20 +348,44 @@ export class E2eRunner {
     );
     await this.fs.rm(data, { recursive: true, force: true });
 
+    const over = this.fs.join(this.exits(root), "over");
+    const supervisor = await this.utils.writeConfigFile(
+      "e2e-server.mjs",
+      e2eServerMjs(),
+      this.fs.resolve(root),
+    );
+    const watch = await this.utils.writeConfigFile(
+      "e2e-watch.mjs",
+      e2eWatchMjs(this.exits(root), over),
+      this.fs.resolve(root),
+    );
+
     const webServer: Array<Record<string, unknown>> = [];
     for (const [name, server] of servers) {
       if (!server.app && !server.command) {
         // A port alone, for a server a test starts.
         continue;
       }
-      webServer.push(
-        await this.webServer(name, server, {
-          options,
-          addresses,
-          data: this.fs.join(data, name),
-          build: builds.get(name),
-        }),
-      );
+      const { command, env, ...started } = await this.webServer(name, server, {
+        options,
+        addresses,
+        data: this.fs.join(data, name),
+        build: builds.get(name),
+      });
+      webServer.push({
+        ...started,
+        command: `node "${supervisor}"`,
+        env: {
+          ...env,
+          ...(env.NODE_OPTIONS ? { NODE_OPTIONS: undefined } : {}),
+          ALEPHA_E2E_SERVER: JSON.stringify({
+            command,
+            over,
+            nodeOptions: env.NODE_OPTIONS,
+            exit: this.fs.join(this.exits(root), `${name}.json`),
+          }),
+        },
+      });
     }
 
     const env: Record<string, string> = {
@@ -316,6 +407,7 @@ export class E2eRunner {
       baseURL: addresses.url(),
       outputDir: this.fs.join(data, "results"),
       webServer,
+      watch,
     });
     return { config, env, browsers };
   }
@@ -381,7 +473,7 @@ export class E2eRunner {
       data: string;
       build?: { manifest: BuildManifest; dist: string };
     },
-  ): Promise<Record<string, unknown>> {
+  ): Promise<{ command?: string; env: ServerEnv; [key: string]: unknown }> {
     const { options, addresses, build } = context;
     const env = this.resolveEnv(server.env, addresses);
     const common = {
@@ -389,7 +481,7 @@ export class E2eRunner {
       // Whatever answers there is not this run's server.
       reuseExistingServer: false,
       timeout: 120_000,
-      // The server logs errors alone, and Playwright hides stdout by default.
+      // The server logs little more than its errors, and Playwright hides stdout by default.
       stdout: "pipe",
       stderr: "pipe",
     };
@@ -425,7 +517,8 @@ export class E2eRunner {
       env: {
         ...(await this.isolate(cwd, build.manifest)),
         NODE_ENV: "production",
-        LOG_LEVEL: "error",
+        // Its errors, and the signal that stopped it, which the core logs.
+        LOG_LEVEL: "alepha.core:info,error",
         SERVER_PORT: String(addresses.port(name)),
         PUBLIC_URL: addresses.url(name),
         DATA_DIR: context.data,
@@ -538,7 +631,12 @@ export class E2eRunner {
 
   protected async playwrightConfig(
     root: string,
-    resolved: { baseURL: string; outputDir: string; webServer: unknown[] },
+    resolved: {
+      baseURL: string;
+      outputDir: string;
+      webServer: unknown[];
+      watch: string;
+    },
   ): Promise<{ config: Record<string, unknown>; browsers: string[] }> {
     const declared = this.options as E2eOptions;
     const { use, expect, projects, ...rest } = declared.playwright ?? {};
@@ -608,6 +706,9 @@ export class E2eRunner {
       projects: all,
       testDir: this.fs.resolve(root, this.dir),
       webServer: resolved.webServer,
+      // Last, so it is undone first: the app's own teardown may stop a server.
+      // One that ended during the app's setup is seen as soon as it starts.
+      globalSetup: [rest.globalSetup ?? [], resolved.watch].flat(),
     };
     return {
       config: this.anchor(root, config),

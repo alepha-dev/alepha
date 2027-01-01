@@ -27,6 +27,8 @@ alepha e2e --ui               # in Playwright's UI
 3. Starts the built server on a free port, which no other run or server uses.
 4. Runs the specs, then stops the server.
 
+A server that ends before the specs do stops the run there, instead of failing every test that is left. The command then finishes on its exit code or the signal that killed it, and the last lines it wrote. An app stopped by `SIGTERM` or `SIGINT` shuts down by itself and exits with code 0: its last lines name the signal (`Received signal`).
+
 The server starts empty and knows nothing of your machine:
 
 | Variable                                                         | Value in a run                                                                                         |
@@ -36,6 +38,7 @@ The server starts empty and knows nothing of your machine:
 | `APP_SECRET`                                                     | A test value                                                                                           |
 | `PUBLIC_URL`, `SERVER_PORT`                                      | The address of the run                                                                                 |
 | `NODE_ENV`                                                       | `production`                                                                                           |
+| `LOG_LEVEL`                                                      | `alepha.core:info,error`: errors, and the app's start and stop                                         |
 | Every other variable your app declares with `$env`, or in `.env` | Unset, whatever your shell or `.env` says: a test can never reach your dev database or a real provider |
 
 What the app needs beyond that goes in the `e2e` key of `alepha.config.ts`:
@@ -251,7 +254,7 @@ Every spec then imports `test` from `./fixtures.ts` instead of `@playwright/test
 
 ## Your own Playwright config
 
-A suite that needs more (one server per worker, a Worker under wrangler) keeps a `playwright.config.ts`, beside `package.json` or in `e2e/`. `alepha e2e` then uses it as it is: it brings Playwright and Chromium, and the config starts its servers. Set `reuseExistingServer: false` there, or Playwright adopts whatever already listens on the port, a running `alepha dev` or an old build.
+A suite that needs more (one server per worker, a Worker under wrangler) keeps a `playwright.config.ts`, beside `package.json` or in `e2e/`. `alepha e2e` then uses it as it is: it brings Playwright and Chromium, and the config starts its servers, which the run does not watch. Set `reuseExistingServer: false` there, or Playwright adopts whatever already listens on the port, a running `alepha dev` or an old build.
 
 `createE2ePortAllocator` from `alepha/testing/playwright` hands each such suite a free port from a band of its own (4300-4999 by default), derived from a hash of the checkout path so two worktrees never pick the same one. The registry maps each suite to a slot, its offset inside a stride of 10; a second argument (`{ start, end, stride }`) moves the band.
 
