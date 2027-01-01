@@ -4,11 +4,17 @@ export default {
   "uptime.subscription.label":
     "Notify me when this monitor goes down or recovers",
   "uptime.subscription.description":
-    "You will be notified in the app when this monitor's outage is confirmed, and again when it recovers. Change how on Settings > Notifications.",
-  "uptime.subscription.allLabel":
+    "When this monitor's outage is confirmed, and when it recovers: pick how, and which.",
+  "apps.subscription.all.label": "Notify me of outages and deploys",
+  "apps.subscription.all.description":
+    "For every monitor and every deploy of this project: pick how, and which of outages, recoveries, failed and successful deploys.",
+  "apps.subscription.uptime.label":
     "Notify me when any monitor goes down or recovers",
-  "uptime.subscription.allDescription":
-    "You will be notified in the app when any monitor of this project has a confirmed outage, and again when it recovers. Change how on Settings > Notifications.",
+  "apps.subscription.uptime.description":
+    "When any monitor of this project has a confirmed outage, and when it recovers: pick how, and which.",
+  "apps.subscription.deploys.label": "Notify me of deploys",
+  "apps.subscription.deploys.description":
+    "For every deploy of this project: pick how, and whether of failed deploys, successful ones, or both.",
   "project.menu.create-app": "New app",
   "workflows.title": "Workflows",
   "workflows.none":

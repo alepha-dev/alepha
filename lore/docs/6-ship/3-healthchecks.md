@@ -132,10 +132,10 @@ reminder while a monitor stays down.
 
 ### Who is alerted
 
-Nobody, until someone asks. One click on the bell on a monitor's page
-subscribes you, in the app, to its outages and its recoveries; clicked again,
-its dialog adds email, leaves either one out, or stops it. The bell on **Apps** does the same for every monitor of
-the project. **Settings ▸ Notifications** lists these subscriptions, and is
+Nobody, until someone asks. The bell on a monitor's page opens a dialog that
+subscribes you to its outages and its recoveries, in the app, by email or both,
+leaves either one out, or stops it. The bell on **Apps** does the same for every monitor of
+the project, and for its deploys. **Settings ▸ Notifications** lists these subscriptions, and is
 where a manager notifies someone else or a Discord or webhook channel: see
 [Notifications](/lore/docs/project-notifications).
 

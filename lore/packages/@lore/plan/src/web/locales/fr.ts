@@ -880,10 +880,10 @@ export default {
   "feedback.back": "Retour",
   "release.subscription.label": "M'avertir à chaque version publiée",
   "release.subscription.description":
-    "Vous serez notifié dans l'application de chaque version publiée dans ce projet. Réglez-le dans Paramètres > Notifications.",
+    "Chaque version publiée dans ce projet : choisissez comment en être averti.",
   "feedback.subscription.label": "Me notifier des nouveaux retours",
   "feedback.subscription.description":
-    "Vous serez notifié dans l'application de chaque nouveau retour dans ce projet.",
+    "Chaque nouveau retour dans ce projet : choisissez comment en être averti, et de qui.",
   "feedback.subscription.all": "Tous les retours",
   "feedback.subscription.notMine": "Tous sauf les miens",
   "feedback.subscription.notMembers": "Tous sauf ceux des membres du projet",

@@ -4,11 +4,17 @@ export default {
   "uptime.subscription.label":
     "M'avertir quand ce moniteur tombe ou se rétablit",
   "uptime.subscription.description":
-    "Vous serez notifié dans l'application quand une panne de ce moniteur est confirmée, puis quand il se rétablit. Réglez-le dans Paramètres > Notifications.",
-  "uptime.subscription.allLabel":
+    "Quand une panne de ce moniteur est confirmée, et quand il se rétablit : choisissez comment, et de quoi.",
+  "apps.subscription.all.label": "M'avertir des pannes et des déploiements",
+  "apps.subscription.all.description":
+    "Pour chaque moniteur et chaque déploiement de ce projet : choisissez comment, et parmi les pannes, les rétablissements, les déploiements échoués et réussis.",
+  "apps.subscription.uptime.label":
     "M'avertir quand un moniteur tombe ou se rétablit",
-  "uptime.subscription.allDescription":
-    "Vous serez notifié dans l'application quand une panne est confirmée sur n'importe quel moniteur de ce projet, puis quand il se rétablit. Réglez-le dans Paramètres > Notifications.",
+  "apps.subscription.uptime.description":
+    "Quand une panne est confirmée sur un moniteur de ce projet, et quand il se rétablit : choisissez comment, et de quoi.",
+  "apps.subscription.deploys.label": "M'avertir des déploiements",
+  "apps.subscription.deploys.description":
+    "Pour chaque déploiement de ce projet : choisissez comment, et s'il s'agit des déploiements échoués, réussis, ou des deux.",
   "project.menu.create-app": "Nouvelle app",
   "workflows.title": "Workflows",
   "workflows.none": "Aucun workflow de ce dépôt ne déclare workflow_dispatch.",

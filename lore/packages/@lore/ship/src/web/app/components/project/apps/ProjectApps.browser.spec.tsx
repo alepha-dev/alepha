@@ -6,6 +6,7 @@ import {
   I18n,
 } from "@lore/core/web";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -18,6 +19,7 @@ import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
+import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { afterEach, beforeAll, describe, type ExpectStatic, it } from "vitest";
 
@@ -194,7 +196,11 @@ class FakeLinkProvider extends LinkProvider {
                             apps: [],
                           };
                         }
-                      : async () => ({});
+                      : // The bell's reads (#Q6808): nobody subscribed.
+                        key === "listSubscriptions" ||
+                          key === "getProjectEventCatalog"
+                        ? async () => ({ items: [] })
+                        : async () => ({});
           fn.can = () => (key === "startDeploy" ? this.canStartDeploy : true);
           return fn;
         },
@@ -1100,6 +1106,79 @@ describe("the Apps list", () => {
       expect(rowText(view)).toHaveLength(1);
       expect(screen.queryByRole("columnheader", { name: "Uptime" })).toBeNull();
       expect(screen.queryByTestId("apps-uptime-loading")).toBeNull();
+    });
+  });
+
+  /**
+   * The bell (#Q6808): the project's outages and deploys, of what is on, and
+   * there without a monitor.
+   */
+  describe("the bell", () => {
+    const openBell = async (options: { uptime: boolean; deploy: boolean }) => {
+      const { alepha } = await mount(
+        [anInstance("api", "production")],
+        options,
+      );
+      act(() => {
+        alepha.store.set(currentUserAtom, {
+          id: "00000000-0000-4000-8000-000000000001",
+          roles: ["user"],
+        } as never);
+      });
+      return alepha;
+    };
+
+    it("offers outages and deploys, starting from outages and failed deploys", async ({
+      expect,
+    }) => {
+      await openBell({ uptime: true, deploy: true });
+      const bell = await screen.findByTestId("apps-subscription-bell");
+      expect(bell.getAttribute("aria-label")).toBe(
+        "Notify me of outages and deploys",
+      );
+      await waitFor(() => expect(bell.hasAttribute("disabled")).toBe(false));
+      fireEvent.click(bell);
+      await screen.findByRole("dialog");
+      const events = screen.getByTestId("subscription-bell-events");
+      expect(events.textContent).toContain("Monitor down, Deploy failed");
+      fireEvent.keyDown(within(events).getByRole("combobox"), {
+        key: "ArrowDown",
+      });
+      const options = (await screen.findAllByRole("option")).map(
+        (it) => it.textContent,
+      );
+      expect(options).toEqual(
+        expect.arrayContaining([
+          "Monitor down",
+          "Monitor recovered",
+          "Deploy failed",
+          "Deploy succeeded",
+        ]),
+      );
+    });
+
+    it("is there with Uptime off, for deploys only", async ({ expect }) => {
+      await openBell({ uptime: false, deploy: true });
+      const bell = await screen.findByTestId("apps-subscription-bell");
+      expect(bell.getAttribute("aria-label")).toBe("Notify me of deploys");
+      await waitFor(() => expect(bell.hasAttribute("disabled")).toBe(false));
+      fireEvent.click(bell);
+      await screen.findByRole("dialog");
+      const events = screen.getByTestId("subscription-bell-events");
+      fireEvent.keyDown(within(events).getByRole("combobox"), {
+        key: "ArrowDown",
+      });
+      const options = (await screen.findAllByRole("option")).map(
+        (it) => it.textContent,
+      );
+      expect(options).not.toContain("Monitor down");
+      expect(options).toContain("Deploy succeeded");
+    });
+
+    it("is absent with Uptime and deploys off", async ({ expect }) => {
+      await openBell({ uptime: false, deploy: false });
+      await screen.findByText("production");
+      expect(screen.queryByTestId("apps-subscription-bell")).toBeNull();
     });
   });
 

@@ -1520,11 +1520,12 @@ test.describe("docs screenshots", () => {
       await page.keyboard.press("Escape");
     }
 
-    // A monitor's bell, clicked again: how, and of what.
+    // A monitor's bell, turned on, then opened again: how, and of what.
     if (wantShot("notifications-bell")) {
       await page.goto(`/${slug}/apps/web/production/uptime`);
       const bell = page.getByTestId("monitor-subscription-bell");
       await bell.click();
+      await page.getByTestId("subscription-bell-confirm").click();
       await expect(bell).toHaveAttribute("data-subscribed", "true");
       await bell.click();
       await page.getByRole("dialog").waitFor();

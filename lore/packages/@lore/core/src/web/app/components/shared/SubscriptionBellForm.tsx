@@ -1,9 +1,8 @@
-import { Button, Checkbox, DialogFooter, Label } from "@alepha/ui";
+import { Button, DialogFooter } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { z } from "alepha";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { useState } from "react";
 
 /**
  * Whose events a bell with authors tells of (#Q4290): every one, all but the
@@ -54,29 +53,34 @@ export interface SubscriptionBellAuthors {
 
 /**
  * The body of a bell's dialog (#Q4290): Channels, a multi select, and for a
- * bell with authors, From whom, a single select; the events as checkboxes
- * when the bell has several. Mounted each time the dialog opens, so it
- * starts from what the viewer's rows say. No Stop button (#Q4452): Channels
- * may be left empty, or every event unchecked (#Q4791), and the confirm
+ * bell with authors, From whom, a single select; Of what, a multi select too,
+ * when the bell has several events (#Q6808). Mounted each time the dialog
+ * opens, so it starts from what the viewer's rows say. No Stop button
+ * (#Q4452): Channels or Of what may be left empty (#Q4791), and the confirm
  * button then reads Turn off.
  */
 const SubscriptionBellForm = (props: SubscriptionBellFormProps) => {
   const { tr } = useI18n();
-  const [events, setEvents] = useState(props.initial.events);
   const form = useForm({
     schema: z.object({
       // Optional: empty is how a bell is turned off (#Q4452).
       channels: z.array(z.text()).optional(),
+      events: z.array(z.text()).optional(),
       from: z.enum(["all", "notMine", "notMembers"]),
     }),
     initialValues: {
       channels: props.initial.channels,
+      events: props.initial.events,
       from: props.initial.from,
     },
     handler: async () => {},
   });
   const values = useFormValues(form);
   const channels = values.channels ?? [];
+  // In the bell's order, whatever order they were picked in.
+  const events = props.events
+    .map((it) => it.value)
+    .filter((it) => (values.events ?? []).includes(it));
   // No channel or no event picked says "none": Save turns the bell off
   // (#Q4452, #Q4791), which an off bell has nothing to do.
   const off = channels.length === 0 || events.length === 0;
@@ -92,33 +96,15 @@ const SubscriptionBellForm = (props: SubscriptionBellFormProps) => {
         />
       </div>
       {props.events.length > 1 && (
-        <div className="flex flex-col gap-1.5">
-          <span id="subscription-bell-events" className="text-sm font-medium">
-            {tr("notifications.bell.events")}
-          </span>
-          <div
-            role="group"
-            aria-labelledby="subscription-bell-events"
-            className="flex flex-col gap-2"
-          >
-            {props.events.map((event) => (
-              <Label key={event.value} className="flex items-center gap-2">
-                <Checkbox
-                  checked={events.includes(event.value)}
-                  onCheckedChange={(checked) =>
-                    setEvents((current) =>
-                      props.events
-                        .map((it) => it.value)
-                        .filter((it) =>
-                          it === event.value ? checked : current.includes(it),
-                        ),
-                    )
-                  }
-                />
-                {event.label}
-              </Label>
-            ))}
-          </div>
+        <div data-testid="subscription-bell-events">
+          <Control
+            input={form.input.events}
+            label={tr("notifications.bell.events")}
+            items={props.events}
+            clearLabel={tr("notifications.bell.none")}
+            // A dialog's full width names all four of the Apps bell.
+            maxTriggerLength={80}
+          />
         </div>
       )}
       {props.authors && (

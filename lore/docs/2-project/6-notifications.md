@@ -123,18 +123,19 @@ language, with a link to what it is about. It cannot be edited.
 ### The bell on a page
 
 The quickest way to subscribe is the bell on the page concerned: a monitor,
-the Apps list, the Releases list, the Feedback inbox. Except on the Feedback
-inbox, one click subscribes you, in the app, to every event the bell covers, and the bell then
-reads **You are notified**. Clicked again, it opens a dialog that chooses how
-(in the app, on your phone, by email, or several) and, for a bell over several events, which
-ones; it then reads **You are notified of part of it** when you kept only some.
-The same dialog stops it: clear every channel (or untick every event) and
-confirm with **Turn off**.
+the Apps list, the Releases list, the Feedback inbox. A click opens its dialog,
+and nothing is subscribed until you confirm. It chooses how (in the app, on
+your phone, by email, or several) and, for a bell over several events, which
+ones. The bell then reads **You are notified**, or **You are notified of part
+of it** when you kept only some events. Clicked again, the same dialog changes
+it, or stops it: clear every channel (or every event) and confirm with **Turn
+off**.
 
-The Feedback bell opens its dialog on the first click, since it also asks whose
-feedback to tell you about: nothing is subscribed until you confirm.
+The bell on **Apps** covers outages, recoveries, failed deploys and successful
+deploys, of what the project has turned on; it starts from outages and failed
+deploys. The Feedback bell also asks whose feedback to tell you about.
 
-![A monitor's bell, clicked again: how, and of what](/screenshots/lore/notifications-bell-light.png)
+![A monitor's bell, opened again: how, and of what](/screenshots/lore/notifications-bell-light.png)
 
 A bell is a shortcut to the same subscriptions **Settings ▸ Notifications**
 lists: what you set with one shows on the other.

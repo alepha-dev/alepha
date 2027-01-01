@@ -88,8 +88,9 @@ class FakeLinkProvider extends LinkProvider {
 }
 
 /**
- * The bell is a plain subscription (#Q3892): one click turns it on, in the
- * app, scoped to the page's resource, and it creates no automation.
+ * The bell is a plain subscription (#Q3892), scoped to the page's resource,
+ * and it creates no automation. A click opens its dialog, and nothing is
+ * written before it is saved (#Q6808).
  */
 describe("SubscriptionBell", () => {
   let alepha: Alepha | undefined;
@@ -113,6 +114,7 @@ describe("SubscriptionBell", () => {
       notMembersLabel: string;
     },
     permissions?: string[],
+    defaults?: string[],
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -139,6 +141,7 @@ describe("SubscriptionBell", () => {
             label="Notify me"
             description="You are notified of it."
             {...(authors ? { authors } : {})}
+            {...(defaults ? { defaults } : {})}
             testId="bell"
           />
         </DialogProvider>
@@ -148,12 +151,21 @@ describe("SubscriptionBell", () => {
   };
   const bell = () => screen.getByTestId("bell");
 
-  it("subscribes its viewer in one click, in the app, scoped to the page's resource", async ({
+  it("opens its dialog on a click, writes nothing before Save, then subscribes in the app, scoped to the page's resource (#Q6808)", async ({
     expect,
   }) => {
     const server = await show(["monitor.down", "monitor.up"], "mon-1");
     await waitFor(() => expect(bell().hasAttribute("disabled")).toBe(false));
     fireEvent.click(bell());
+    const dialog = await screen.findByRole("dialog");
+    expect(server.calls).not.toContain("setSubscription");
+    // Both events picked, in a multi select rather than checkboxes.
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+    const events = screen.getByTestId("subscription-bell-events");
+    expect(events.textContent).toContain("Monitor down");
+    expect(events.textContent).toContain("Monitor recovered");
+
+    fireEvent.click(screen.getByTestId("subscription-bell-confirm"));
     await waitFor(() => expect(server.rows).toHaveLength(2));
     expect(server.rows).toEqual([
       expect.objectContaining({
@@ -169,6 +181,78 @@ describe("SubscriptionBell", () => {
     await waitFor(() =>
       expect(bell().getAttribute("aria-pressed")).toBe("true"),
     );
+  });
+
+  it("starts an off bell from its defaults, and saves only the events picked (#Q6808)", async ({
+    expect,
+  }) => {
+    const server = await show(
+      ["monitor.down", "monitor.up", "deploy.failed", "deploy.succeeded"],
+      undefined,
+      [],
+      undefined,
+      undefined,
+      ["monitor.down", "deploy.failed"],
+    );
+    await waitFor(() => expect(bell().hasAttribute("disabled")).toBe(false));
+    fireEvent.click(bell());
+    await screen.findByRole("dialog");
+    const events = screen.getByTestId("subscription-bell-events");
+    expect(events.textContent).toContain("Monitor down");
+    expect(events.textContent).toContain("Deploy failed");
+    expect(events.textContent).not.toContain("Deploy succeeded");
+
+    await pick("subscription-bell-events", "Deploy succeeded");
+    fireEvent.click(screen.getByTestId("subscription-bell-confirm"));
+    await waitFor(() => expect(server.rows).toHaveLength(3));
+    expect(server.rows.map((it) => it.event)).toEqual([
+      "monitor.down",
+      "deploy.failed",
+      "deploy.succeeded",
+    ]);
+    // Three of four: partly on.
+    await waitFor(() =>
+      expect(bell().getAttribute("data-partial")).toBe("true"),
+    );
+  });
+
+  it("reads back a subscription to outages only as partly on, and keeps it (#Q6808)", async ({
+    expect,
+  }) => {
+    const server = await show(
+      ["monitor.down", "monitor.up", "deploy.failed", "deploy.succeeded"],
+      undefined,
+      [
+        {
+          id: "row-0",
+          projectId: 1,
+          event: "monitor.down",
+          memberId: ME,
+          channels: ["email"],
+          createdAt: "2026-11-18T00:00:00.000Z",
+        },
+      ],
+      undefined,
+      undefined,
+      ["monitor.down", "deploy.failed"],
+    );
+    await waitFor(() =>
+      expect(bell().getAttribute("data-partial")).toBe("true"),
+    );
+    fireEvent.click(bell());
+    await screen.findByRole("dialog");
+    const events = screen.getByTestId("subscription-bell-events");
+    expect(events.textContent).toContain("Monitor down");
+    expect(events.textContent).not.toContain("Deploy failed");
+    expect(
+      screen.getByTestId("subscription-bell-channels").textContent,
+    ).toContain("Email");
+
+    fireEvent.click(screen.getByTestId("subscription-bell-confirm"));
+    await waitFor(() => expect(server.calls).toContain("setSubscription"));
+    expect(server.rows).toEqual([
+      expect.objectContaining({ event: "monitor.down", channels: ["email"] }),
+    ]);
   });
 
   const AUTHORS = {
@@ -190,7 +274,7 @@ describe("SubscriptionBell", () => {
     const server = await show(["feedback.created"], undefined, [], AUTHORS);
     await waitFor(() => expect(bell().hasAttribute("disabled")).toBe(false));
 
-    // The first click opens the dialog rather than subscribing.
+    // The click opens the dialog rather than subscribing.
     fireEvent.click(bell());
     await screen.findByRole("dialog");
     expect(server.calls).not.toContain("setSubscription");

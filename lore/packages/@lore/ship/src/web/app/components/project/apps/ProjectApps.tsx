@@ -179,6 +179,11 @@ const ProjectApps = () => {
   // Creating/deleting an instance is gated on `app:manage`; upgrading copies
   // to `latest` is gated independently on `ship.deploy` + `deploy:manage`
   // (#Q5568), matching `DeployController.deployGate()`.
+  const deploysOn = Boolean(capabilityOption(project, "ship", "deploy"));
+  const bellEvents = [
+    ...(uptimeOn ? ["monitor.down", "monitor.up"] : []),
+    ...(deploysOn ? ["deploy.failed", "deploy.succeeded"] : []),
+  ];
   const isOwner = can("app:manage");
   const canDelete = isOwner && deleteApps.can;
   const canUpgrade =
@@ -446,16 +451,33 @@ const ProjectApps = () => {
         // Keyed per project: `env` values are project-specific, so one
         // project's stored column layout has no business on another's list.
         persist={{ filters: false }}
-        // Uptime alerts are subscriptions (#Q3892): this bell covers every
-        // monitor of the project, down and recovered, and is independent of
-        // each monitor's own bell (it binds no scope).
+        // Uptime alerts and deploys are subscriptions (#Q3892, #Q6808): this
+        // bell covers every monitor and every deploy of the project, of what
+        // is on, and is independent of each monitor's own bell (it binds no
+        // scope). An off bell starts from outages and failed deploys: every
+        // recovery and every deploy that went well is the viewer's choice.
         toolbar={
-          uptimeOn ? (
+          bellEvents.length > 0 ? (
             <SubscriptionBell
-              events={["monitor.down", "monitor.up"]}
-              label={tr("uptime.subscription.allLabel")}
-              description={tr("uptime.subscription.allDescription")}
-              testId="apps-uptime-bell"
+              events={bellEvents}
+              defaults={bellEvents.filter(
+                (it) => it === "monitor.down" || it === "deploy.failed",
+              )}
+              label={
+                uptimeOn && deploysOn
+                  ? tr("apps.subscription.all.label")
+                  : uptimeOn
+                    ? tr("apps.subscription.uptime.label")
+                    : tr("apps.subscription.deploys.label")
+              }
+              description={
+                uptimeOn && deploysOn
+                  ? tr("apps.subscription.all.description")
+                  : uptimeOn
+                    ? tr("apps.subscription.uptime.description")
+                    : tr("apps.subscription.deploys.description")
+              }
+              testId="apps-subscription-bell"
             />
           ) : undefined
         }

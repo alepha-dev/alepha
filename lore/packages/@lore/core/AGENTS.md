@@ -729,7 +729,12 @@ changes.
 - Web: **Settings ▸ Notifications** (`ProjectSettingsNotificationsPage`, the
   **Channels** tab `ProjectSettingsNotificationChannelsPage`) and
   `SubscriptionBell`, the bell on a monitor, a host, Apps, Releases and the
-  Feedback inbox: a shortcut to the same rows.
+  Feedback inbox: a shortcut to the same rows. A click always opens its
+  dialog, and nothing is written before it is saved (#Q6808); a bell over
+  several events offers them as a multi select, starting from its `defaults`
+  for a viewer who has none of them. The Apps bell covers `monitor.down`,
+  `monitor.up`, `deploy.failed` and `deploy.succeeded`, of what is on (Uptime,
+  deploys), and shows while either is.
 - MCP: `event_catalog`, `event_list`, `subscription_list`, `subscription_set`
   (`NotificationTools`); CLI `lore event`, `lore subscription`. They call the
   services the page's actions call.

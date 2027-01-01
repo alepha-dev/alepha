@@ -861,10 +861,10 @@ export default {
   "feedback.back": "Back",
   "release.subscription.label": "Notify me when a release is published",
   "release.subscription.description":
-    "You will be notified in the app of every release published in this project. Change how on Settings > Notifications.",
+    "Every release published in this project: pick how you are told.",
   "feedback.subscription.label": "Notify me of new feedback",
   "feedback.subscription.description":
-    "You will be notified in the app of every new feedback in this project.",
+    "Every new feedback in this project: pick how you are told, and from whom.",
   "feedback.subscription.all": "All feedback",
   "feedback.subscription.notMine": "All except mine",
   "feedback.subscription.notMembers": "All except project members'",

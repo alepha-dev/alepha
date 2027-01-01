@@ -49,10 +49,15 @@ export interface SubscriptionBellProps {
   /** The dialog's sentence on what turning it on does. */
   description: string;
   /**
+   * The events picked in the dialog of a viewer who has none of the bell's
+   * yet, in the bell's order. Absent, every event: give it when some of them
+   * are too many to be told of by default, such as every successful deploy.
+   */
+  defaults?: string[];
+  /**
    * Who caused the event, as a From whom select in the dialog (#Q4055,
    * #Q4290): All, All except from me, All except from project members.
-   * Given, the bell opens its dialog on the first click too, since the
-   * choice is the point; off, an event is told whoever caused it.
+   * Off, an event is told whoever caused it.
    */
   authors?: SubscriptionBellAuthors;
   testId?: string;
@@ -70,11 +75,11 @@ const CHANNEL_PREFIX = "channel:";
  * subscription row per event, the viewer's own, scoped to the resource the
  * page shows. It creates no automation (#F1501 is superseded).
  *
- * One click turns it on, in the app, for every event of the bell. Lit when
- * every event has an unmuted row of the viewer's, "partly on" when some do;
- * then a click opens its dialog, which picks the channels and, for a bell
- * over several events, which ones, or stops it. A double click writes one
- * row per event: the server's key is unique.
+ * A click opens its dialog, on or off (#Q6808): nothing is written before it
+ * is saved. It picks the channels and, for a bell over several events, which
+ * ones, or stops it. Lit when every event has an unmuted row of the
+ * viewer's, "partly on" when some do. A double save writes one row per
+ * event: the server's key is unique.
  */
 export const SubscriptionBell = (props: SubscriptionBellProps) => {
   const { tr } = useI18n();
@@ -158,14 +163,9 @@ export const SubscriptionBell = (props: SubscriptionBellProps) => {
   );
   const partial = !subscribed && live.length > 0;
 
-  const save = useAction<[on: boolean, picked?: SubscriptionBellPick], void>(
+  const save = useAction<[on: boolean, wanted: SubscriptionBellPick], void>(
     {
-      handler: async (_ctx, on, picked) => {
-        const wanted = picked ?? {
-          channels: ["inapp"],
-          events: [...props.events],
-          from: "all" as const,
-        };
+      handler: async (_ctx, on, wanted) => {
         const personal = CHANNELS.filter((it) => wanted.channels.includes(it));
         if (on && personal.includes("push")) {
           await alepha.events.emit("lore:push:wanted", {});
@@ -237,18 +237,9 @@ export const SubscriptionBell = (props: SubscriptionBellProps) => {
     : partial
       ? tr("notifications.bell.partial")
       : props.label;
-  // Off, one click turns it on, in the app, for every event of the bell;
-  // on, the click opens the dialog that changes or stops it.
+  // The dialog, on or off, starts from the viewer's rows: an event they are
+  // told of stays picked, and an off bell starts from its defaults.
   const toggle = () => {
-    // With author choices the first click opens the dialog too (#Q4055).
-    if (!subscribed && !partial && !props.authors) {
-      void save.run(true, {
-        channels: ["inapp"],
-        events: [...props.events],
-        from: "all",
-      });
-      return;
-    }
     const current = live[0]?.channels ?? [];
     const routed = manage
       ? [
@@ -262,7 +253,9 @@ export const SubscriptionBell = (props: SubscriptionBellProps) => {
         ...(current.length || routed.length ? current : ["inapp"]),
         ...routed,
       ],
-      events: live.length ? live.map((row) => row.event) : [...props.events],
+      events: live.length
+        ? live.map((row) => row.event)
+        : [...(props.defaults ?? props.events)],
       from: live[0]?.notMine
         ? "notMine"
         : live[0]?.notMembers
