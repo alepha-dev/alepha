@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { Alepha } from "alepha";
 import { CliProvider } from "alepha/command";
@@ -144,6 +145,81 @@ describe("alepha test", () => {
     const content = await fs.readTextFile(generated);
     expect(content).toContain("/project/vite.config.ts");
     expect(content).toContain("../../alepha.config.ts");
+  });
+
+  describe("the defaults of the generated config", () => {
+    /**
+     * The `test` options Vitest is given, for an app that sets `own`. On disk:
+     * the generated config imports Vite and `alepha.config.ts`.
+     */
+    const resolve = async (own?: string, loreCi = "") => {
+      const root = await mkdtemp(join(tmpdir(), "alepha-test-defaults-"));
+      try {
+        await writeFile(join(root, "package.json"), '{ "type": "module" }');
+        await writeFile(
+          join(root, "alepha.config.ts"),
+          `export default Object.assign(() => ({}), { [Symbol.for("alepha.cli.config")]: { test: ${own} } });`,
+        );
+        const alepha = Alepha.create({
+          env: { LOG_LEVEL: "silent", LORE_CI: loreCi },
+        })
+          .with({ provide: FileSystemProvider, use: NodeFileSystemProvider })
+          .with({ provide: ShellProvider, use: MemoryShellProvider });
+        await alepha
+          .inject(CliProvider)
+          .run(alepha.inject(TestCommand).test, { root });
+
+        const { command } = alepha.inject(MemoryShellProvider).calls[0];
+        const path = /--config="([^"]+)"/.exec(command)![1];
+        const { default: config } = await import(pathToFileURL(path).href);
+        const { test } = await config({ command: "serve", mode: "test" });
+        return test;
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    };
+
+    it("leaves dot-folders out, gives a test 20 s and inlines @alepha/ui", async () => {
+      const test = await resolve();
+
+      expect(test).toMatchObject({
+        globals: true,
+        testTimeout: 20_000,
+        exclude: ["**/node_modules/**", "**/.*/**"],
+        server: { deps: { inline: ["@alepha/ui"] } },
+      });
+      expect(test.maxWorkers).toBeUndefined();
+      expect(test.retry).toBeUndefined();
+    });
+
+    it("limits the workers and retries in Lore CI", async () => {
+      const test = await resolve(undefined, "1");
+
+      expect(test.retry).toBe(2);
+      expect(test.maxWorkers).toBeGreaterThan(0);
+      expect(test.maxWorkers).toBeLessThanOrEqual(4);
+    });
+
+    it("lets alepha.config.ts replace each of them, and add to the lists", async () => {
+      const test = await resolve(
+        `{ testTimeout: 1000, retry: 0, maxWorkers: "50%", exclude: ["old/**"], server: { deps: { inline: ["look"] } } }`,
+        "1",
+      );
+
+      expect(test).toMatchObject({
+        testTimeout: 1000,
+        retry: 0,
+        maxWorkers: "50%",
+        exclude: ["**/node_modules/**", "**/.*/**", "old/**"],
+        server: { deps: { inline: ["@alepha/ui", "look"] } },
+      });
+    });
+
+    it("keeps `inline: true`, which Vitest reads as every package", async () => {
+      const test = await resolve("{ server: { deps: { inline: true } } }");
+
+      expect(test.server.deps.inline).toBe(true);
+    });
   });
 
   it("should honour an explicit --config flag without generating one", async () => {

@@ -13,6 +13,7 @@ const verifyTaskSchema = z.union([
  *
  * When omitted, `alepha verify` runs its built-in sequence:
  * clean, lint, check, typecheck, test, db migrations check, build, e2e, clean.
+ * In Lore CI, it fails right after lint when lint rewrote a tracked file.
  * At the root of a workspace, lint, check and test run once and the other
  * steps in each app.
  */

@@ -21,6 +21,7 @@ import {
 import { BunTestProgress } from "../helpers/BunTestProgress.ts";
 import { AlephaCliUtils } from "./AlephaCliUtils.ts";
 import { SharedTools } from "./SharedTools.ts";
+import { TestDefaults } from "./TestDefaults.ts";
 
 export interface BunTestRunOptions {
   root: string;
@@ -169,6 +170,7 @@ export class BunTestRunner {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly utils = $inject(AlephaCliUtils);
   protected readonly tools = $inject(SharedTools);
+  protected readonly defaults = $inject(TestDefaults);
   protected readonly build = $store(buildOptions);
   protected readonly options = $store(testOptions);
   protected readonly vite = $store(viteOptions);
@@ -400,9 +402,10 @@ export class BunTestRunner {
    * @throws CommandError naming what Bun cannot run.
    */
   protected passes(): BunTestPass[] {
-    const { projects, ...options } = this.options as BunTestPassOptions & {
+    const { projects, ...own } = this.options as BunTestPassOptions & {
       projects?: unknown;
     };
+    const options = this.extend({ ...this.defaults.options() }, own);
     this.refuse("test", this.options, BunTestRunner.KEYS);
     this.checkValues("test", options);
 

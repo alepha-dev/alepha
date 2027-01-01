@@ -112,7 +112,7 @@ describe('alepha test on toolchain "bun"', () => {
     const [server, browser, ...rest] = commands();
     expect(rest).toEqual([]);
     expect(server).toMatch(
-      /^"\/tools\/bun" test --config="[^"]+" --no-env-file --parallel --files-from=/,
+      /^"\/tools\/bun" test --config="[^"]+" --no-env-file --parallel --timeout=20000 --files-from=/,
     );
     expect(await files(server)).toEqual([
       "src/api/a.test.mts",

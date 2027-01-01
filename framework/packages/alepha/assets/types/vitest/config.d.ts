@@ -11,7 +11,7 @@ interface SharedTestOptions {
    */
   include?: string[];
   /**
-   * The files to leave out, as globs.
+   * The files to leave out, as globs, beside `node_modules` and dot-folders.
    */
   exclude?: string[];
   /**
@@ -27,15 +27,17 @@ interface SharedTestOptions {
    */
   env?: Partial<Record<string, string>>;
   /**
-   * How long a test may take, in milliseconds.
+   * How long a test may take, in milliseconds. 20 s by default.
    */
   testTimeout?: number;
   /**
-   * How many times a failing test runs again. A test may set its own.
+   * How many times a failing test runs again. A test may set its own. None by
+   * default, 2 in Lore CI.
    */
   retry?: number;
   /**
-   * How many processes run the spec files. One per core by default.
+   * How many processes run the spec files. One per core by default, 4 at most in
+   * Lore CI.
    */
   maxWorkers?: number;
   /**

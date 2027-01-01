@@ -50,7 +50,7 @@ In a repository of several apps, run it at the root: it checks each of them. See
 
 ### lint
 
-On toolchain `node`, uses [oxlint](https://oxc.rs/docs/guide/usage/linter.html) with `--fix`, then [oxfmt](https://oxc.rs/docs/guide/usage/formatter.html). Automatically formats code, sorts imports, and applies lint rules; correctness findings it cannot fix stop the run. No configuration needed.
+On toolchain `node`, uses [oxlint](https://oxc.rs/docs/guide/usage/linter.html) with `--fix`, then [oxfmt](https://oxc.rs/docs/guide/usage/formatter.html). Automatically formats code, sorts imports, and applies lint rules; correctness findings it cannot fix stop the run. No configuration needed. In Lore CI, `alepha verify` also fails when this step rewrites a file, so commit what it changed.
 
 ### typecheck
 

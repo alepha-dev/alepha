@@ -1,5 +1,5 @@
 import { $inject, Alepha } from "alepha";
-import { $command } from "alepha/command";
+import { $command, Runner } from "alepha/command";
 import { FileSystemProvider } from "alepha/system";
 
 import { checkOptions } from "../atoms/checkOptions.ts";
@@ -32,6 +32,7 @@ export class VerifyCommand {
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly workspace = $inject(WorkspaceApps);
   protected readonly toolchain = $inject(ToolchainResolver);
+  protected readonly runner = $inject(Runner);
 
   /**
    * Whether the project has any tests to run.
@@ -60,7 +61,8 @@ export class VerifyCommand {
    * The steps this project's verification runs, in order:
    *
    * - Clean the project
-   * - Format and lint the code (one pass)
+   * - Format and lint the code (one pass), and in Lore CI fail when that
+   *   rewrote a file
    * - Check the conventions (`alepha check`), unless the config says
    *   `check: false`
    * - Type check the code
@@ -223,6 +225,17 @@ export class VerifyCommand {
 
     if (cfg.lint !== false) {
       steps.push(this.toStep("alepha lint"));
+      // Lint rewrites what it can fix, so an unformatted commit passes. In CI
+      // nobody commits the rewrite: it is a failure. Anywhere else the tree
+      // may hold work in progress.
+      if (this.runner.isLoreCi()) {
+        steps.push(
+          this.toStep({
+            name: "lint rewrote nothing",
+            run: "git diff --exit-code -- .",
+          }),
+        );
+      }
     }
 
     // Between lint and typecheck: a convention finding is cheaper to read

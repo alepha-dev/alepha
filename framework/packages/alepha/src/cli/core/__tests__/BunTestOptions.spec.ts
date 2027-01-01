@@ -50,9 +50,9 @@ describe('the test options on toolchain "bun"', () => {
     await writeFile(join(root, path), content);
   };
 
-  const run = async (config: Record<string, unknown> = {}) => {
+  const run = async (config: Record<string, unknown> = {}, loreCi = "") => {
     const alepha = Alepha.create({
-      env: { LOG_LEVEL: "info", ALEPHA_TOOLCHAIN: "bun" },
+      env: { LOG_LEVEL: "info", ALEPHA_TOOLCHAIN: "bun", LORE_CI: loreCi },
     })
       .with({ provide: FileSystemProvider, use: NodeFileSystemProvider })
       .with({ provide: ShellProvider, use: MemoryShellProvider })
@@ -130,6 +130,37 @@ describe('the test options on toolchain "bun"', () => {
     );
     expect(jsdom.bunfig).toContain('environment = "jsdom"');
     expect(jsdom.bunfig.match(/vitest\/setup\.ts/g)).toHaveLength(1);
+  });
+
+  it("gives a test 20 s and leaves dot-folders out by default", async () => {
+    await write(".claude/worktrees/other/src/c.spec.ts");
+
+    const { passes } = await run();
+    expect(passes.flatMap((it) => it.files)).toEqual([
+      "src/a.spec.ts",
+      "src/b.browser.spec.tsx",
+    ]);
+    for (const { command } of passes) {
+      expect(command).toContain("--timeout=20000");
+      expect(command).toContain("--parallel ");
+      expect(command).not.toContain("--retry");
+    }
+
+    const added = await run({
+      test: { testTimeout: 1000, exclude: ["src/b.*"] },
+    });
+    expect(added.passes.flatMap((it) => it.files)).toEqual(["src/a.spec.ts"]);
+    expect(added.passes[0].command).toContain("--timeout=1000");
+  });
+
+  it("limits the processes and retries in Lore CI, unless the app says otherwise", async () => {
+    const [server] = (await run({}, "1")).passes;
+    expect(server.command).toMatch(/--parallel=[1-4] /);
+    expect(server.command).toContain("--retry=2 ");
+
+    const own = await run({ test: { maxWorkers: 7, retry: 0 } }, "1");
+    expect(own.passes[0].command).toContain("--parallel=7 ");
+    expect(own.passes[0].command).toContain("--retry=0 ");
   });
 
   it("gives each pass the number of processes and of retries", async () => {

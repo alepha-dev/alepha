@@ -76,6 +76,7 @@ import { PackageManagerUtils } from "./services/PackageManagerUtils.ts";
 import { ProjectScaffolder } from "./services/ProjectScaffolder.ts";
 import { SharedTools } from "./services/SharedTools.ts";
 import { StackTraceResolver } from "./services/StackTraceResolver.ts";
+import { TestDefaults } from "./services/TestDefaults.ts";
 import { ToolchainResolver } from "./services/ToolchainResolver.ts";
 import { ViteUtils } from "./services/ViteUtils.ts";
 import { WorkspaceApps } from "./services/WorkspaceApps.ts";
@@ -241,6 +242,7 @@ export const AlephaCliServices = $module({
     ArchiveCompressor,
     BuildSlices,
     BunTestRunner,
+    TestDefaults,
     BuildPipeline,
     DockerImageBuilder,
     DesktopAdapterResolver,

@@ -4,8 +4,11 @@ import type { TestUserConfig } from "vitest/config";
 /**
  * The `test` options of `alepha.config.ts`, as Vitest names them.
  *
- * Merged over Alepha's defaults (`root`, `globals: true`) by `alepha test`. On toolchain
- * `bun`, one Bun has no equivalent for is refused by name.
+ * Merged over Alepha's defaults by `alepha test`: `root`, `globals: true`, a
+ * `testTimeout` of 20 s, `node_modules` and dot-folders in `exclude`,
+ * `@alepha/ui` in `server.deps.inline`, and in Lore CI 4 workers at most and 2
+ * retries. Lists add up, the rest is replaced. On toolchain `bun`, an option Bun
+ * has no equivalent for is refused by name.
  */
 export type TestOptions = TestUserConfig;
 

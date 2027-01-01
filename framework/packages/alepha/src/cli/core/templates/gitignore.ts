@@ -34,6 +34,9 @@ logs/
 # Test coverage
 coverage/
 
+# Claude Code: each worktree is another branch's checkout
+.claude/worktrees/
+
 # Yarn
 .yarn/*
 !.yarn/patches

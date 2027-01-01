@@ -255,7 +255,11 @@ export class Runner {
     this.finished = 0;
   }
 
-  protected isLoreCi(): boolean {
+  /**
+   * Whether this is a job of Lore CI (`LORE_CI=1`). Not `CI`, which Bay sets
+   * on every process it starts, an agent at work included.
+   */
+  public isLoreCi(): boolean {
     if (this.alepha.env.LORE_CI !== undefined) {
       return this.alepha.env.LORE_CI === "1";
     }

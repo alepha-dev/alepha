@@ -352,6 +352,10 @@ pipeline), `LORE_EVENT`, `LORE_REF`, `LORE_SHA`, and
 is the former name of `LORE_CI_JOB`, still set for one release: read
 `LORE_CI_JOB`.
 
+Alepha reads `LORE_CI` too, with nothing to configure: `alepha test` uses at most
+4 workers and runs a failing test again twice, and `alepha verify` fails when
+lint rewrote a file that was pushed unformatted.
+
 ### In CI: the `lore` command line
 
 A **protected run** (a push to the default branch, a tag, a scheduled run, or

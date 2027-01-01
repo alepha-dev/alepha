@@ -17,6 +17,7 @@ import { BunTestRunner } from "../services/BunTestRunner.ts";
 import { E2eRunner } from "../services/E2eRunner.ts";
 import { ProjectScaffolder } from "../services/ProjectScaffolder.ts";
 import { SharedTools } from "../services/SharedTools.ts";
+import { TestDefaults } from "../services/TestDefaults.ts";
 import { ToolchainResolver } from "../services/ToolchainResolver.ts";
 import { ViteUtils } from "../services/ViteUtils.ts";
 import { WorkspaceApps } from "../services/WorkspaceApps.ts";
@@ -32,6 +33,7 @@ export class TestCommand {
   protected readonly workspace = $inject(WorkspaceApps);
   protected readonly toolchain = $inject(ToolchainResolver);
   protected readonly bunTests = $inject(BunTestRunner);
+  protected readonly defaults = $inject(TestDefaults);
 
   protected readonly configFileNames = [
     "vitest.config.ts",
@@ -126,8 +128,9 @@ export default async (env) => {
    *   declares neither `test` nor `vite.plugins` in `alepha.config.ts` lets
    *   Vitest load that file directly.
    * - Otherwise Alepha generates `node_modules/.alepha/vitest.config.mjs`
-   *   carrying Alepha's defaults (`root`, `globals: true`, tsconfig path
-   *   aliases, optional `@tailwindcss/vite`) merged with any existing
+   *   carrying Alepha's defaults (`root`, `globals: true`, those of
+   *   {@link TestDefaults}, tsconfig path aliases, optional
+   *   `@tailwindcss/vite`) merged with any existing
    *   `vite.config.*` and with `alepha.config.ts`'s `vite.plugins` and `test`.
    */
   protected async resolveConfigArg(
@@ -192,6 +195,7 @@ ${alephaConfigImport}
 const root = ${JSON.stringify(resolvedRoot)};
 const existingConfig = ${JSON.stringify(existingConfig ? this.fs.resolve(existingConfig) : null)};
 const tailwindUrl = ${JSON.stringify(tailwindUrl ?? null)};
+const defaults = ${JSON.stringify(this.defaults.options())};
 
 const createTsconfigPathsPlugin = () => ({
   name: "alepha-tsconfig-paths",
@@ -257,6 +261,8 @@ export default async (env) => {
     test: {
       root,
       globals: true,
+      ...defaults,
+      server: { deps: { inline: ${JSON.stringify(TestDefaults.INLINE)} } },
     },
   };
 
@@ -273,6 +279,11 @@ export default async (env) => {
   }
   if (alephaConfig?.test) {
     config = mergeConfig(config, { test: alephaConfig.test });
+  }
+  // \`inline: true\` was merged into the list of the defaults, where Vitest
+  // expects names only.
+  if (config.test.server.deps.inline.includes?.(true)) {
+    config.test.server.deps.inline = true;
   }
 
   if (!(await hasTailwindPlugin(config.plugins))) {

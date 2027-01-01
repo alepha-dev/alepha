@@ -110,6 +110,47 @@ describe("VerifyCommand", () => {
     });
   });
 
+  describe("the check that lint rewrote nothing", () => {
+    const run = async (
+      env: Record<string, string>,
+      verify?: NonNullable<Parameters<typeof defineConfig>[0]>["verify"],
+    ) => {
+      const alepha = Alepha.create({
+        env: { LOG_LEVEL: "silent", LORE_CI: "", ...env },
+      })
+        .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+        .with({ provide: ShellProvider, use: MemoryShellProvider });
+      defineConfig({ verify })(alepha);
+      await alepha
+        .inject(MemoryFileSystemProvider)
+        .mkdir("/app/src", { recursive: true });
+      await alepha
+        .inject(CliProvider)
+        .run(alepha.inject(VerifyCommand).verify, { root: "/app" });
+      return alepha
+        .inject(MemoryShellProvider)
+        .calls.map((call) => call.command);
+    };
+    const check = "git diff --exit-code -- .";
+
+    it("follows lint in Lore CI", async () => {
+      const commands = await run({ LORE_CI: "1" });
+      expect(commands[commands.indexOf("alepha lint") + 1]).toBe(check);
+    });
+
+    it("does not run where the tree may hold work in progress, an agent's job included", async () => {
+      expect(await run({})).not.toContain(check);
+      expect(await run({ CI: "1" })).not.toContain(check);
+    });
+
+    it("goes with the lint step", async () => {
+      expect(await run({ LORE_CI: "1" }, { lint: false })).not.toContain(check);
+      expect(
+        await run({ LORE_CI: "1" }, { steps: ["alepha lint"] }),
+      ).not.toContain(check);
+    });
+  });
+
   it("reports the whole sequence before the first step runs", async () => {
     const alepha = Alepha.create({
       env: { LOG_LEVEL: "silent", ALEPHA_PROGRESS_FILE: "/tmp/p.ndjson" },

@@ -37,6 +37,21 @@ alepha test test/user.spec.ts  # A single file
 
 See [`alepha test`](/docs/cli-commands-toolchain#test) in the CLI reference.
 
+### Defaults
+
+`alepha test` sets these before it reads `test` in `alepha.config.ts`, on both toolchains:
+
+| Option               | Default                                                                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `globals`            | `true`                                                                                                                                         |
+| `exclude`            | `node_modules`, and every folder whose name starts with a dot: the specs of a git worktree under `.claude/worktrees/` belong to another branch |
+| `testTimeout`        | 20 seconds: the first test of a spec waits for a whole app to start, while every other spec does the same                                      |
+| `server.deps.inline` | `@alepha/ui`, which imports stylesheets that Node.js cannot load                                                                               |
+| `maxWorkers`         | In Lore CI (`LORE_CI=1`), 4 at most, since the machine runs other jobs. Elsewhere, what the test runner chooses                                |
+| `retry`              | In Lore CI, 2: a real failure still fails three times. Elsewhere, 0                                                                            |
+
+What the app sets replaces the default, except for the lists (`exclude`, `inline`), which add up. An entry of `test.projects` takes them with `extends: true`. A project that keeps its own `vitest.config.*` or `vite.config.*`, with no `test` in `alepha.config.ts`, has Vitest's defaults instead.
+
 ### Coverage
 
 `--coverage` measures the run and leaves two machine-readable reports in

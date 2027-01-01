@@ -781,6 +781,12 @@ describe("alepha init", () => {
 
       await cli.run(cmd.init, { root: "/project" });
 
+      expect(
+        fs.wasWrittenMatching(
+          "/project/.gitignore",
+          /^\.claude\/worktrees\/$/m,
+        ),
+      ).toBe(true);
       expect(fs.wasWrittenMatching("/project/.gitignore", /node_modules/)).toBe(
         true,
       );

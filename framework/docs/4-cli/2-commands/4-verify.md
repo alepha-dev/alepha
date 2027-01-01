@@ -11,7 +11,7 @@ alepha verify
 Without a project override, the framework runs these steps sequentially:
 
 1. Clean generated build artifacts.
-2. Lint, then format, with the tools of the app's [toolchain](/docs/cli-commands-toolchain#two-toolchains).
+2. Lint, then format, with the tools of the app's [toolchain](/docs/cli-commands-toolchain#two-toolchains). In Lore CI (`LORE_CI=1`), the pipeline then fails if that rewrote a tracked file: what was pushed was not formatted.
 3. Check the conventions (`alepha check`), unless `alepha.config.ts` sets `check: false`.
 4. Typecheck.
 5. Run the specs when there are any.
