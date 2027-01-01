@@ -521,7 +521,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
           // thread fill the space above the composer when short (preserving
           // `emptyCentered`) while never compressing overflowing content.
           className={cn(
-            "flex w-full shrink-0 flex-col gap-4 px-4 pt-4 *:shrink-0",
+            "group/thread flex w-full shrink-0 flex-col gap-4 px-4 pt-4 *:shrink-0",
             centred ? "mt-auto" : "grow",
             empty ? "pb-4" : "pb-10",
             props.maximized && "mx-auto max-w-3xl",
@@ -603,7 +603,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                 ),
               )}
               {props.renderAfterItems ? (
-                <div className="me-4 flex max-w-[calc(100%-1rem)] min-w-0 flex-col">
+                <div className="group/message me-4 flex max-w-[calc(100%-1rem)] min-w-0 flex-col">
                   <div className="flex flex-col gap-4">
                     {props.renderAfterItems}
                   </div>

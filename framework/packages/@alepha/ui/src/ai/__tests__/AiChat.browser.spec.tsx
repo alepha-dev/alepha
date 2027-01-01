@@ -2127,7 +2127,7 @@ describe("AiChat", () => {
     expect(band.className).not.toContain("border-border");
   });
 
-  it("places the sticky composer inside the full-height scroll thread, adds bottom breathing room, and shows message actions without hovering (#Q5662, #Q6600)", async () => {
+  it("places the sticky composer inside the full-height scroll thread, adds bottom breathing room, and reveals message actions on hover/focus (#Q5662)", async () => {
     const { view, say } = await mount(
       (links) => {
         links.streams.push([
@@ -2178,9 +2178,21 @@ describe("AiChat", () => {
     // Non-empty threads get generous bottom spacing above the composer.
     expect(inner.className.split(/\s+/)).toContain("pb-10");
 
-    // Under a finished answer, its actions show without hovering (#Q6600).
+    // Assistant message actions stay in the DOM to reserve height, hidden
+    // until hover or keyboard focus-within on the assistant message block.
+    const assistant = view.getByTestId("ai-chat-assistant");
     const actions = view.getByTestId("ai-chat-message-actions");
-    expect(actions.className).not.toMatch(/opacity-|pointer-events-|group-/);
+    expect(assistant.className.split(/\s+/)).toContain("group/message");
+    expect(actions.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "opacity-0",
+        "pointer-events-none",
+        "group-hover/message:opacity-100",
+        "group-hover/message:pointer-events-auto",
+        "group-focus-within/message:opacity-100",
+        "group-focus-within/message:pointer-events-auto",
+      ]),
+    );
     expect(within(actions).getByTestId("custom-copy")).toBeTruthy();
   });
 });
