@@ -199,7 +199,11 @@ describe("ReferenceRows (#Q5992)", () => {
       ),
     );
     expect(rows()[0].getAttribute("href")).toBe(`/acme/jobs/${JOB}`);
-    expect(rows()[1].textContent).toBe("job 0193f000Not found");
+    // The rows are published before the read stops loading: a missing one
+    // may still say "Loading…" when the found one is drawn.
+    await waitFor(() =>
+      expect(rows()[1].textContent).toBe("job 0193f000Not found"),
+    );
     expect(jobReads).toEqual([
       {
         params: { projectId: 1 },
