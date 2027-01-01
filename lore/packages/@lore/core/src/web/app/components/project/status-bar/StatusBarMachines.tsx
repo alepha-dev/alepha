@@ -69,7 +69,7 @@ const StatusBarMachines = (props: StatusBarMachinesProps) => {
       </PopoverTrigger>
       <PopoverContent
         side="top"
-        align="start"
+        align="end"
         sideOffset={8}
         arrow
         className="w-80 max-w-[calc(100vw-1rem)] p-0"

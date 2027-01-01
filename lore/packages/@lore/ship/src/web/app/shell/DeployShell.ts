@@ -63,7 +63,7 @@ export class DeployShell {
     // Apps health segment in the desktop project status bar (#Q5518).
     this.statusBar.register({
       key: "apps",
-      side: "right",
+      side: "left",
       order: 20,
       component: StatusBarApps,
     });

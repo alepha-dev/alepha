@@ -47,7 +47,7 @@ import PromptJobsRow from "./PromptJobsRow.tsx";
 
 /**
  * The project status bar's jobs item (#Q4514, #Q5581), registered from
- * `PromptsShell` on `ProjectStatusBarRegistry` (left side, order 20, right
+ * `PromptsShell` on `ProjectStatusBarRegistry` (right side, order 20, right
  * after pull requests): inside a project with Prompts on, for a member with
  * `machine:read`, which the jobs API asks.
  *
@@ -380,10 +380,7 @@ const PromptJobsButton = () => {
         </PopoverTrigger>
         <PopoverContent
           side="top"
-          align="start"
-          // The trigger sits on the sidebar's border: the card overhangs it
-          // (#Q5862).
-          alignOffset={-8}
+          align="end"
           sideOffset={8}
           arrow
           className="ring-foreground/20 dark:ring-foreground/25 w-96 max-w-[calc(100vw-1rem)] p-0 shadow-xl dark:shadow-[rgb(0_0_0/calc(0.6*var(--shadow-scale,1)))]"

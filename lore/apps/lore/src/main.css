@@ -1655,8 +1655,8 @@ body::before {
  *
  * Auto-hidden whenever zero segments render (`:has([data-status-bar-item])`),
  * so sparse projects pay zero vertical chrome. On a phone (`< 768px`,
- * #Q5842) it shows its left part only (the component hides the right one)
- * and sits above the bottom safe area: the inset is padding under the
+ * #Q5842) it shows its right part only (the component hides the left one),
+ * at the start of the bar, and sits above the bottom safe area: the inset is padding under the
  * 26px strip, so the segments keep their height.
  * ──────────────────────────────────────────────────────────────────────── */
 
@@ -1678,6 +1678,40 @@ body::before {
 .lore-project-status-bar-right > [data-status-bar-item] {
   border-inline-start: 1px solid
     color-mix(in oklch, var(--border) 65%, transparent);
+}
+
+/* Alone on a phone, the right part starts the bar: it separates like the left. */
+@media (max-width: 767px) {
+  .lore-project-status-bar-right > [data-status-bar-item] {
+    border-inline-start: 0;
+    border-inline-end: 1px solid
+      color-mix(in oklch, var(--border) 65%, transparent);
+  }
+}
+
+/*
+ * The feedback button floats at the bottom right, over the machines segment
+ * (#Q6832): it stands above the bar while there is one, unless it was dragged
+ * elsewhere. `phone.css` places it on a phone.
+ */
+@media (min-width: 768px) {
+  body:has(.lore-project-status-bar [data-status-bar-item])
+    button.alepha-sigil-fb:is([data-shape="circle"], [data-shape="pill"]):not(
+      [data-positioned="true"]
+    ) {
+    bottom: 42px;
+  }
+
+  /* And it leaves the corner to the list a segment opens there. */
+  body:has(.lore-project-status-bar-right [data-popup-open])
+    button.alepha-sigil-fb:not([data-positioned="true"]) {
+    visibility: hidden;
+  }
+
+  body:has(.lore-project-status-bar [data-status-bar-item])
+    div.alepha-sigil-fb-thanks:not([data-shape="tab"]) {
+    bottom: 88px;
+  }
 }
 
 /*

@@ -9,7 +9,7 @@ import {
 /**
  * Project status bar (#Q5518): auto-hides when empty, renders non-duplicate
  * project signals with interactive popovers on desktop, and keeps only its
- * left part on a phone (#Q5842).
+ * right part on a phone (#Q5842).
  */
 test.describe("Project status bar", () => {
   test("auto-hides when empty, shows signals and popovers on desktop, and steps aside for the bottom bar on mobile", async ({
@@ -92,6 +92,15 @@ test.describe("Project status bar", () => {
     await expect(machinesBtn).toContainText("0/1");
     await expect(releaseBtn).toContainText("1.0.0");
     await expect(covBtn).toContainText("84.5%");
+
+    // Release then coverage at the left end, machines at the right (#Q6832).
+    const at = async (segment: typeof covBtn) => (await segment.boundingBox())!;
+    expect((await at(releaseBtn)).x).toBeLessThan(box!.x + 20);
+    expect((await at(covBtn)).x).toBeGreaterThan((await at(releaseBtn)).x);
+    const machines = await at(machinesBtn);
+    expect(machines.x + machines.width).toBeGreaterThan(
+      box!.x + box!.width - 20,
+    );
 
     // Verify interactive popovers.
     await machinesBtn.click();

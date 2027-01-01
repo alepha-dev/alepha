@@ -79,11 +79,11 @@ export class PromptsShell {
       capability: "prompts",
       useGroup: usePromptSpotlightGroup,
     });
-    // The project's agent jobs in flight, in the project footer status bar
-    // right after pull requests (#Q4514, #Q5581).
+    // The project's agent jobs in flight, in the project footer status bar,
+    // first of its right side (#Q4514, #Q5581, #Q6832).
     this.statusBar.register({
       key: "prompt-jobs",
-      side: "left",
+      side: "right",
       order: 20,
       component: PromptJobsButton,
     });

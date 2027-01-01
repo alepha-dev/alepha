@@ -15,7 +15,7 @@ export interface StatusBarCoverageProps {
 
 /**
  * Latest CI test coverage segment for the project status bar (#Q5518), on
- * its right side, which a phone does not show (#Q5842):
+ * its left side, which a phone does not show (#Q5842):
  * shows lines coverage % (and delta when available) and opens a popover with
  * lines, statements, functions, branches, and test pass/fail totals. A measure
  * the run does not have reads "-", with an empty bar (#Q6715).
@@ -73,7 +73,7 @@ const StatusBarCoverage = (props: StatusBarCoverageProps) => {
       </PopoverTrigger>
       <PopoverContent
         side="top"
-        align="end"
+        align="start"
         sideOffset={8}
         arrow
         className="w-72 p-0"

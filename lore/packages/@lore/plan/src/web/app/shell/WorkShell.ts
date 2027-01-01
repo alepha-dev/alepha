@@ -531,7 +531,7 @@ export class WorkShell {
     // Active release segment in the desktop project status bar (#Q5518).
     this.statusBar.register({
       key: "release",
-      side: "right",
+      side: "left",
       order: 10,
       component: StatusBarRelease,
     });

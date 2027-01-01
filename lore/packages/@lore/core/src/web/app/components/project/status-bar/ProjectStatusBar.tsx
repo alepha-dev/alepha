@@ -15,15 +15,16 @@ import { useProjectStatusBar } from "./useProjectStatusBar.ts";
 /**
  * VS Code-style project status bar (#Q5518): full-bleed 26px chrome strip
  * pinned to the bottom of the project frame (spanning sidebar + main
- * canvas). On a phone (#Q5842) it shows its left part only, each segment
+ * canvas). On a phone (#Q5842) it shows its right part only, each segment
  * in its compact form, above the bottom safe area.
  *
  * Displays strictly non-duplicate project signals:
- * - Left: default agent quota, machines online/offline, plus any registered
- *   left segments (`@lore/prompts` jobs, whose popover also shows what is
- *   landing and **Land now**, #Q5846).
- * - Right: registered right segments (`@lore/plan` active release,
- *   `@lore/ship` apps health), and quality coverage.
+ * - Left (#Q6832), what the project is: registered left segments
+ *   (`@lore/plan` active release, `@lore/ship` apps health), and quality
+ *   coverage.
+ * - Right, what works on it: registered right segments (`@lore/prompts` jobs,
+ *   whose popover also shows what is landing and **Land now**, #Q5846),
+ *   default agent quota, machines online/offline.
  *
  * Never blind-polls (refreshes on `job.changed` frames and socket
  * reconnects), and auto-hides completely via
@@ -65,11 +66,11 @@ const ProjectStatusBar = () => {
   const rightItems = registry.items("right");
   const data = status.data;
 
-  // Interleave core left segments with registered left segments by numeric
+  // Interleave core right segments with registered right segments by numeric
   // order (#Q5581): prompt-jobs (20), agent-quota (30), machines (40). The
   // landing segment (10) is gone: the jobs popover shows it (#Q5846). Core
   // segments keep sharing `getProjectStatusBar` data.
-  const leftSegments = [
+  const rightSegments = [
     {
       key: "agent-quota",
       order: 30,
@@ -80,7 +81,7 @@ const ProjectStatusBar = () => {
       order: 40,
       node: <StatusBarMachines key="machines" data={data?.machines} />,
     },
-    ...leftItems.map((entry) => {
+    ...rightItems.map((entry) => {
       const Item = entry.component;
       return {
         key: entry.key,
@@ -96,22 +97,22 @@ const ProjectStatusBar = () => {
       data-testid="project-status-bar"
       className="lore-project-status-bar chrome border-border/80 h-[26px] shrink-0 items-center justify-between overflow-hidden border-t"
     >
-      <div className="lore-project-status-bar-left no-scrollbar flex min-w-0 items-center overflow-x-auto">
-        {leftSegments.map((segment) => segment.node)}
-      </div>
-      {/* Desktop only (#Q5842): a phone keeps the left part, which fits.
-          Not mounted there, so its segments fetch nothing and cannot keep
-          an otherwise empty bar showing; hidden in CSS as well for the
-          first paint, before the viewport is known. */}
+      {/* Desktop only (#Q5842): a phone keeps the right part, which fits, at
+          the start of the bar. Not mounted there, so its segments fetch
+          nothing and cannot keep an otherwise empty bar showing; hidden in
+          CSS as well for the first paint, before the viewport is known. */}
       {!isMobile && (
-        <div className="lore-project-status-bar-right hidden shrink-0 items-center md:flex">
-          {rightItems.map((entry) => {
+        <div className="lore-project-status-bar-left hidden shrink-0 items-center md:flex">
+          {leftItems.map((entry) => {
             const Item = entry.component;
             return <Item key={entry.key} />;
           })}
           <StatusBarCoverage data={data?.coverage} />
         </div>
       )}
+      <div className="lore-project-status-bar-right no-scrollbar flex min-w-0 items-center overflow-x-auto">
+        {rightSegments.map((segment) => segment.node)}
+      </div>
     </footer>
   );
 };

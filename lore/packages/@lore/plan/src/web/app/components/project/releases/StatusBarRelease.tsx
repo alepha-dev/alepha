@@ -92,7 +92,7 @@ const StatusBarRelease = () => {
       </PopoverTrigger>
       <PopoverContent
         side="top"
-        align="end"
+        align="start"
         sideOffset={8}
         arrow
         className="w-72 p-0"

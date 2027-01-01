@@ -91,7 +91,7 @@ describe("ProjectStatusBar", () => {
     if (options?.registerRelease) {
       alepha.inject(ProjectStatusBarRegistry).register({
         key: "test-release",
-        side: "right",
+        side: "left",
         order: 10,
         component: () => (
           <ProjectStatusBarButton data-testid="status-bar-custom-release">
@@ -198,6 +198,19 @@ describe("ProjectStatusBar", () => {
         "42%",
       );
     });
+    // Release then coverage on the left, quota then machines on the right
+    // (#Q6832).
+    const side = (name: string) =>
+      [
+        ...document.querySelectorAll(
+          `.lore-project-status-bar-${name} [data-status-bar-item]`,
+        ),
+      ].map((el) => el.getAttribute("data-testid"));
+    expect(side("left")).toEqual([
+      "status-bar-custom-release",
+      "status-bar-coverage",
+    ]);
+    expect(side("right")).toEqual(["status-bar-quota", "status-bar-machines"]);
     // What is landing shows in the jobs popover now, not as a segment.
     expect(screen.queryByTestId("status-bar-landing")).toBeNull();
     expect(screen.getByTestId("status-bar-machines").textContent).toContain(
@@ -270,7 +283,7 @@ describe("ProjectStatusBar", () => {
     expect(text).toContain("Functions79%");
   });
 
-  it("renders on mobile too, its right part hidden and its segments compact (#Q5842)", async ({
+  it("renders on mobile too, its left part hidden and its segments compact (#Q5842)", async ({
     expect,
   }) => {
     apiState.payload = {
@@ -298,15 +311,15 @@ describe("ProjectStatusBar", () => {
 
     await mount({ mobile: true });
 
-    // Fetched and rendered on a phone: the left part shows.
+    // Fetched and rendered on a phone: the right part shows.
     await waitFor(() => {
       expect(screen.getByTestId("status-bar-machines").textContent).toContain(
         "1/1",
       );
     });
-    // The right part is desktop only: not mounted on a phone, so coverage
+    // The left part is desktop only: not mounted on a phone, so coverage
     // alone cannot keep an empty bar showing.
-    expect(document.querySelector(".lore-project-status-bar-right")).toBeNull();
+    expect(document.querySelector(".lore-project-status-bar-left")).toBeNull();
     expect(screen.queryByTestId("status-bar-coverage")).toBeNull();
     // The machines segment drops its server icon below md.
     expect(
@@ -317,7 +330,7 @@ describe("ProjectStatusBar", () => {
     ).toContain("max-md:hidden");
   });
 
-  it("interleaves registered left segments with core left segments by order (#Q5581)", async ({
+  it("interleaves registered right segments with core right segments by order (#Q5581)", async ({
     expect,
   }) => {
     apiState.payload = {
@@ -361,7 +374,7 @@ describe("ProjectStatusBar", () => {
     alepha.inject(I18n);
     alepha.inject(ProjectStatusBarRegistry).register({
       key: "prompt-jobs",
-      side: "left",
+      side: "right",
       order: 20,
       component: () => (
         <ProjectStatusBarButton data-testid="jobs-header-button">
@@ -384,11 +397,11 @@ describe("ProjectStatusBar", () => {
       expect(screen.getByTestId("status-bar-machines")).toBeTruthy();
     });
 
-    const leftContainer = document.querySelector(
-      ".lore-project-status-bar-left",
+    const rightContainer = document.querySelector(
+      ".lore-project-status-bar-right",
     )!;
     const order = [
-      ...leftContainer.querySelectorAll("[data-status-bar-item]"),
+      ...rightContainer.querySelectorAll("[data-status-bar-item]"),
     ].map((el) => el.getAttribute("data-testid"));
     expect(order).toEqual(["jobs-header-button", "status-bar-machines"]);
   });
