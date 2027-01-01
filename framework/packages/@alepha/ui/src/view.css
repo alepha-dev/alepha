@@ -12,3 +12,14 @@
 @import "tw-animate-css";
 
 @import "./theme.css";
+
+/*
+ * The page is the host's: only what the view draws on it has a surface. A
+ * body with the theme's own background shows as a square block in the host,
+ * in the corners of a rounded card first.
+ */
+@layer base {
+  body {
+    @apply bg-transparent;
+  }
+}

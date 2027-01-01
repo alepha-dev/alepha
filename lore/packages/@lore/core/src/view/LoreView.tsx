@@ -34,7 +34,7 @@ export const LoreView = <Data,>(props: LoreViewProps<Data>) => {
   const sentence = refusal ?? (data === undefined ? failure : undefined);
   if (sentence !== undefined) {
     return (
-      <Card size="sm">
+      <Card size="sm" className={CARD_CLASS}>
         <CardContent className="flex flex-col items-start gap-3">
           <Alert>
             <CircleAlert aria-hidden="true" />
@@ -60,7 +60,7 @@ export const LoreView = <Data,>(props: LoreViewProps<Data>) => {
 
   if (data === undefined) {
     return (
-      <Card size="sm">
+      <Card size="sm" className={CARD_CLASS}>
         <CardContent
           className="flex flex-col gap-2"
           role="status"
@@ -74,7 +74,7 @@ export const LoreView = <Data,>(props: LoreViewProps<Data>) => {
   }
 
   return (
-    <Card size="sm">
+    <Card size="sm" className={CARD_CLASS}>
       <CardContent className="flex flex-col gap-3">
         {props.children(data)}
         {failure !== undefined && readAt !== undefined && (
@@ -86,6 +86,11 @@ export const LoreView = <Data,>(props: LoreViewProps<Data>) => {
     </Card>
   );
 };
+
+/**
+ * The card fills its frame edge to edge, which cuts a line drawn outside it.
+ */
+const CARD_CLASS = "ring-inset";
 
 const timeText = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

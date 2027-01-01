@@ -25,6 +25,11 @@ const WEIGHT_LIMIT = 550_000;
 
 const FRAME_WIDTH = 732;
 
+/**
+ * The page of the host, a colour no theme of Lore has.
+ */
+const HOST_COLOR = "40,90,140";
+
 interface ToolResult {
   isError?: boolean;
   content: Array<{ type: string; text: string }>;
@@ -35,7 +40,7 @@ interface ToolResult {
  * The page of a host: one frame with scripts and nothing else, as the
  * specification asks, and the view's calls answered through `callLore`.
  */
-const HOST_PAGE = `<!doctype html><html><body style="margin:0">
+const HOST_PAGE = `<!doctype html><html><body style="margin:0;background:rgb(${HOST_COLOR})">
 <iframe id="view" sandbox="allow-scripts" style="border:0;width:${FRAME_WIDTH}px;height:400px"></iframe>
 <script>
   const frame = document.getElementById("view");
@@ -228,18 +233,23 @@ test.describe("the job card of an MCP host", () => {
 
       await test.step("it follows the host's theme", async () => {
         const light = await cardColor(view);
+        await blends(host);
         await test.info().attach("job-card-light", {
           body: await host.locator("#view").screenshot(),
           contentType: "image/png",
         });
-        await host.evaluate(() =>
+        await host.evaluate(() => {
+          // A frame is see-through only while its own color scheme is the one
+          // of its document: a browser paints it opaque otherwise.
+          document.getElementById("view")!.style.colorScheme = "dark";
           (window as unknown as HostWindow).notify(
             "ui/notifications/host-context-changed",
             { theme: "dark" },
-          ),
-        );
+          );
+        });
         await expect(view.locator("html")).toHaveClass(/dark/);
         await expect.poll(() => cardColor(view)).not.toBe(light);
+        await blends(host);
         await test.info().attach("job-card-dark", {
           body: await host.locator("#view").screenshot(),
           contentType: "image/png",
@@ -276,6 +286,42 @@ const openView = (host: Page, html: string, result: ToolResult) =>
 const fits = async (view: FrameLocator) => {
   const width = await view.locator("html").evaluate((html) => html.scrollWidth);
   expect(width).toBeLessThanOrEqual(FRAME_WIDTH);
+};
+
+/**
+ * The card sits on the host's own page: the corners its radius leaves are the
+ * host's colour, and its line shows on all four sides of the frame.
+ */
+const blends = async (host: Page) => {
+  const frame = host.locator("#view");
+  const box = (await frame.boundingBox())!;
+  const shot = (await frame.screenshot({ scale: "css" })).toString("base64");
+  const seen = await host.evaluate(
+    async ({ shot, width, height }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${shot}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      const at = (x: number, y: number) =>
+        [...context.getImageData(x, y, 1, 1).data].slice(0, 3).join(",");
+      const [right, bottom] = [width - 1, height - 1];
+      const [x, y] = [width >> 1, height >> 1];
+      return {
+        corners: [at(0, 0), at(right, 0), at(0, bottom), at(right, bottom)],
+        sides: [at(x, 0), at(x, bottom), at(0, y), at(right, y)],
+        surface: at(4, y),
+      };
+    },
+    { shot, width: Math.floor(box.width), height: Math.floor(box.height) },
+  );
+  expect(seen.corners).toEqual(Array(4).fill(HOST_COLOR));
+  for (const side of seen.sides) {
+    expect(side).not.toBe(seen.surface);
+  }
 };
 
 const cardColor = (view: FrameLocator) =>
