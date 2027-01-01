@@ -2,6 +2,7 @@ import {
   type AgentBuiltinRun,
   AgentJobs,
   GitBranchRegistry,
+  HostJobService,
   Lander,
   MachineCommandTransport,
 } from "@lore/core/api";
@@ -90,6 +91,7 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
 
     const quests = alepha.inject(QuestController);
     const lander = alepha.inject(Lander);
+    const jobs = alepha.inject(HostJobService);
 
     const quest = await quests.createQuest(
       {
@@ -112,6 +114,7 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
       probe,
       projectId,
       lander,
+      jobs,
       quests,
       questId: quest.id,
       completed,
@@ -509,5 +512,84 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
     expect(landed.outcome).toBe("landing");
     const job = await probe.jobs.getById(landed.jobId!);
     expect(job.input.source).toMatchObject({ branch: Lander.LANDING_BRANCH });
+  });
+
+  for (const [name, duringFreeze] of [
+    [
+      "a branch that starts waiting during a freeze",
+      async (world: Awaited<ReturnType<typeof landingProject>>) => {
+        // The quest's own wait is dropped: it completes while frozen.
+        await world.probe.projects.updateById(world.projectId, {
+          landingDueAt: null as never,
+        });
+        await world.jobs.freeze(world.projectId, true);
+        return world.lander.arm(world.projectId);
+      },
+    ],
+    [
+      "a branch whose wait runs out during a freeze",
+      async (world: Awaited<ReturnType<typeof landingProject>>) => {
+        await world.jobs.freeze(world.projectId, true);
+        await world.probe.projects.updateById(world.projectId, {
+          landingDueAt: "2020-01-01T00:00:00.000Z",
+        });
+        await world.lander.sweep();
+        return false;
+      },
+    ],
+  ] as const) {
+    it(`lands ${name}, once the jobs are unfrozen (#Q6858)`, async ({
+      expect,
+    }) => {
+      const world = await landingProject();
+      const { probe, projectId, lander, jobs } = world;
+      const project = () => probe.projects.getById(projectId);
+
+      // Nothing starts, and nothing is left for the sweep to see.
+      expect(await duringFreeze(world)).toBe(false);
+      await lander.sweep();
+      expect((await project()).landingDueAt).toBeUndefined();
+      expect(await probe.jobs.count({ projectId: { eq: projectId } })).toBe(0);
+
+      await jobs.freeze(projectId, false);
+      expect((await project()).landingDueAt).toBeDefined();
+      await probe.projects.updateById(projectId, {
+        landingDueAt: "2020-01-01T00:00:00.000Z",
+      });
+      expect(await lander.landDue(projectId)).toBe("landing");
+    });
+  }
+
+  it("lands again after a freeze that cancelled the landing job in the queue (#Q6858)", async ({
+    expect,
+  }) => {
+    const { probe, projectId, lander, jobs, owner } = await landingProject();
+    const { jobId } = await lander.landNow({ projectId, startedBy: owner.id });
+    await probe.jobs.updateById(jobId!, { status: "queued" });
+
+    expect((await jobs.freeze(projectId, true)).cancelled).toBe(1);
+    await jobs.freeze(projectId, false);
+    expect(
+      (await probe.projects.getById(projectId)).landingDueAt,
+    ).toBeDefined();
+  });
+
+  it("arms nothing when jobs that were not frozen are unfrozen, nor under the review policy (#Q6858)", async ({
+    expect,
+  }) => {
+    const { probe, projectId, jobs } = await landingProject();
+    const armed = async () =>
+      !!(await probe.projects.getById(projectId)).landingDueAt;
+    await probe.projects.updateById(projectId, {
+      landingDueAt: null as never,
+    });
+
+    await jobs.freeze(projectId, false);
+    expect(await armed()).toBe(false);
+
+    await jobs.freeze(projectId, true);
+    await probe.projects.updateById(projectId, { jobMergePolicy: "review" });
+    await jobs.freeze(projectId, false);
+    expect(await armed()).toBe(false);
   });
 });

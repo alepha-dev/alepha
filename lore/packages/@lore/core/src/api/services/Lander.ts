@@ -102,8 +102,8 @@ export interface QuestFlowBranchPlanState {
  *
  * Plan says which branches wait ({@link registerQuestFlowBranchDiscoverer}):
  * core reads no Plan table. Each edge (a quest completing into `landing`, a
- * write job ending, a landing job succeeding) {@link arm}s a wait of
- * {@link Lander.WAIT_MINUTES}, pushed back by the next edge, so a burst of
+ * write job ending, a landing job succeeding, the project's jobs unfrozen)
+ * {@link arm}s a wait of {@link Lander.WAIT_MINUTES}, pushed back by the next edge, so a burst of
  * completions lands in one run. Land now skips the wait.
  *
  * ## A run that landed nothing
@@ -227,6 +227,18 @@ export class Lander {
       await this.onJobEnd(job).catch((error) =>
         this.log.warn("Job end not handled by the lander", {
           jobId: job.id,
+          error,
+        }),
+      );
+    },
+  });
+
+  protected readonly onJobsUnfrozen = $hook({
+    on: "host:jobs:unfrozen",
+    handler: async ({ projectId }) => {
+      await this.onUnfrozen(projectId).catch((error) =>
+        this.log.warn("Unfrozen jobs not handled by the lander", {
+          projectId,
           error,
         }),
       );
@@ -528,6 +540,16 @@ export class Lander {
       Lander.STATE_RETRIED,
       `${Lander.STATE_REFUSED}${Lander.STATE_RETRIED}`,
     ].some((it) => recorded?.startsWith(it));
+  }
+
+  /**
+   * The project's jobs were unfrozen (#Q6858): a wait that could not be armed
+   * during the freeze, or ran out in it, left no trace, so what waits is
+   * armed whatever the last run was started on. The freeze may also have
+   * cancelled that run before its machine took it.
+   */
+  async onUnfrozen(projectId: number): Promise<void> {
+    await this.arm(projectId, { onRemote: true });
   }
 
   /**

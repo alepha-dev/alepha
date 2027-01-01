@@ -1363,6 +1363,9 @@ export class HostJobQueueService {
    * are cancelled, then those sent to a machine that has not picked them up
    * (#Q6539): an offline one would start them once it is back. In that order,
    * or the slot such a job frees would go to the next one of the queue.
+   *
+   * Unfreezing says so once (`host:jobs:unfrozen`, #Q6858), for what could
+   * not start meanwhile.
    */
   public async freeze(
     projectId: number,
@@ -1370,9 +1373,17 @@ export class HostJobQueueService {
     by?: string,
   ): Promise<{ frozenAt?: string; cancelled: number }> {
     if (!frozen) {
-      await this.projects.updateById(projectId, {
-        jobsFrozenAt: null as never,
-      });
+      const unfrozen = await this.projects.updateMany(
+        { id: { eq: projectId }, jobsFrozenAt: { isNotNull: true } },
+        { jobsFrozenAt: null as never },
+      );
+      if (unfrozen.length > 0) {
+        await this.alepha.events.emit(
+          "host:jobs:unfrozen",
+          { projectId },
+          { catch: true },
+        );
+      }
       return { cancelled: 0 };
     }
     const frozenAt =

@@ -917,7 +917,8 @@ the snowflake **Freeze jobs** button in the toolbar of
 - Until you unfreeze, nothing starts a job but a run by hand: **Run** on a
   prompt, `lore prompt run`, `lore agent run`, a chat message and Land now. Triggers and the landing job start nothing.
 - Clicking the snowflake again (**Unfreeze jobs**) lets them start again.
-  Nothing cancelled is replayed.
+  Nothing cancelled is replayed, but the branches that wait to land are landed
+  five minutes later, when Lore lands on its own.
 
 While the jobs are frozen, the snowflake turns blue and spins, and its tooltip
 says since when. Freezing needs `prompt:manage`.

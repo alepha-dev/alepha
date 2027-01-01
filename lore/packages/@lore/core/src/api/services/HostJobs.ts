@@ -62,6 +62,13 @@ declare module "alepha" {
       job: HostJobSummary;
     };
     /**
+     * A member unfroze a project's jobs (#Q6858): what could not start on its
+     * own meanwhile may look again. Not emitted for jobs that were not frozen.
+     */
+    "host:jobs:unfrozen": {
+      projectId: number;
+    };
+    /**
      * A machine completed its WebSocket `hello` handshake and resumed its
      * queue (#Q5505): listeners (such as Lore CI's scheduler) may dispatch
      * pending work onto it.
