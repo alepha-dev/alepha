@@ -1,8 +1,9 @@
-import { Alepha, AlephaError, z } from "alepha";
+import { Alepha, AlephaError, TimeoutError, z } from "alepha";
 import { DatabaseProvider, NodeSqliteProvider } from "alepha/orm";
 import {
   $action,
   BadRequestError,
+  HttpError,
   NotFoundError,
   ServerProvider,
 } from "alepha/server";
@@ -209,6 +210,93 @@ describe("POST /api/_batch", () => {
     expect(data[0].error).toBe("Internal Server Error");
     expect(JSON.stringify(data)).not.toContain("hunter2");
     expect(JSON.stringify(data)).not.toContain("db.internal");
+
+    await alepha.stop();
+  });
+
+  it("rebuilds a declared 5xx as its class in production, without its details (#Q6797)", async ({
+    expect,
+  }) => {
+    const StockUnavailable = HttpError.extend({
+      name: "BATCH_STOCK_UNAVAILABLE",
+      default: { status: 503 },
+      schema: z.object({ warehouse: z.text() }),
+    });
+
+    class App {
+      stock = $action({
+        path: "/stock",
+        method: "GET",
+        errors: [StockUnavailable],
+        schema: { response: z.text() },
+        handler: () => {
+          throw new StockUnavailable(
+            { warehouse: "north", details: "db.internal:5432" },
+            { message: "connect ECONNREFUSED db.internal:5432" },
+          );
+        },
+      });
+      slow = $action({
+        path: "/slow",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: () => {
+          throw new TimeoutError({ timeout: 2000 });
+        },
+      });
+    }
+
+    const alepha = Alepha.create({
+      env: {
+        NODE_ENV: "production",
+        SERVER_PORT: 0,
+        APP_SECRET: "test-secret",
+      },
+    })
+      .with(App)
+      .with(ServerLinksProvider);
+    await alepha.start();
+    const { hostname } = alepha.inject(ServerProvider);
+
+    const res = await fetch(`${hostname}/api/_batch`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify([{ action: "stock" }, { action: "slow" }]),
+    });
+    const entries = await res.json();
+
+    for (const [i, path] of ["stock", "slow"].entries()) {
+      const {
+        action: _,
+        status,
+        error,
+        name,
+        requestId,
+        errorData,
+      } = entries[i];
+      const alone = await fetch(`${hostname}/api/${path}`);
+      expect(alone.status).toBe(status);
+      // The same failure as the call sent alone, request id aside.
+      expect(await alone.json()).toEqual({
+        name,
+        message: error,
+        data: { ...errorData, status, requestId: expect.any(String) },
+      });
+      expect(requestId).toEqual(expect.any(String));
+    }
+
+    expect(entries[0].error).toBe("Internal Server Error");
+    expect(entries[0].errorData).toStrictEqual({ warehouse: "north" });
+    expect(entries[1].errorData).toStrictEqual({ timeout: 2000 });
+    expect(JSON.stringify(entries)).not.toContain("db.internal");
+
+    const rebuilt = HttpError.fromJSON({
+      name: entries[0].name,
+      message: entries[0].error,
+      data: { ...entries[0].errorData, status: entries[0].status },
+    });
+    expect(rebuilt).toBeInstanceOf(StockUnavailable);
+    expect(rebuilt.data).toMatchObject({ warehouse: "north", status: 503 });
 
     await alepha.stop();
   });

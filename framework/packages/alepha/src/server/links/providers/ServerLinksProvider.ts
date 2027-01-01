@@ -492,8 +492,8 @@ export class ServerLinksProvider {
           requestId: z.text().optional(),
           /**
            * A failed entry's error data beyond its status (a 400's `part`
-           * and `issues`), as the single-request path sends it. Never sent
-           * for a 5xx in production.
+           * and `issues`), as the single-request path sends it: a 5xx in
+           * production keeps it too, minus `details`.
            */
           errorData: z.record(z.text(), z.any()).optional(),
         }),
@@ -637,10 +637,7 @@ export class ServerLinksProvider {
           // (#Q3104). It used to arrive as a bare status and message.
           name: this.errorName(reason, status),
           requestId: request.requestId,
-          errorData:
-            status >= 500 && this.alepha.isProduction()
-              ? undefined
-              : this.errorData(reason),
+          errorData: this.errorData(reason, status),
         });
       }
 
@@ -1016,9 +1013,16 @@ export class ServerLinksProvider {
   /**
    * A declared HTTP error's data minus what the entry already carries
    * (`status`, `requestId`), so a batched 400 keeps its `part` and `issues`.
+   *
+   * A 5xx loses its `details` in production, and only that, the rule of
+   * `ServerRouterProvider.errorHandler`: without the rest, the client could
+   * not rebuild a class whose schema has a required field (#Q6797).
    */
-  protected errorData(error: unknown): Record<string, any> | undefined {
-    if (!(error instanceof HttpError)) {
+  protected errorData(
+    error: unknown,
+    status: number,
+  ): Record<string, any> | undefined {
+    if (!(error instanceof HttpError || error instanceof TimeoutError)) {
       return undefined;
     }
     const {
@@ -1026,6 +1030,9 @@ export class ServerLinksProvider {
       requestId: _requestId,
       ...rest
     } = HttpError.toJSON(error).data ?? {};
+    if (status >= 500 && this.alepha.isProduction()) {
+      delete rest.details;
+    }
     return Object.keys(rest).length ? rest : undefined;
   }
 
