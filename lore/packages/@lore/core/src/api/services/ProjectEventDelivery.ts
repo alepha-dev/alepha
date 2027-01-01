@@ -102,8 +102,8 @@ export class ProjectEventDelivery {
    * deliverable jobs in one `pushMany` bulk insert.
    *
    * Callers pass freshly-created event UUIDs from the same transaction, so
-   * `key` is omitted on purpose: `JobProvider.pushMany` then takes its single
-   * `executions.createMany` path instead of running per-item keyed lookups.
+   * `key` is omitted on purpose: none can have been pushed before, so there is
+   * nothing for `JobProvider.pushMany` to look up.
    */
   public async enqueueMany(
     events: Array<{

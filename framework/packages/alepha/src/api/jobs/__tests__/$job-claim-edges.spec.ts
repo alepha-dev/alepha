@@ -28,6 +28,7 @@ class TestJobProvider extends JobProvider {
   }
   // The dispatcher runs nothing here: each test starts its runs itself.
   protected override async dispatch(): Promise<void> {}
+  protected override async dispatchMany(): Promise<void> {}
 }
 
 const payloadSchema = z.object({ v: z.integer() });

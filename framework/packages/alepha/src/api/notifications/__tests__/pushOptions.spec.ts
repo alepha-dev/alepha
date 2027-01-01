@@ -214,6 +214,34 @@ describe("$notification.pushMany fans out over contacts", () => {
     expect(langs).toContain(undefined);
   });
 
+  it("writes keyed notifications in one batch, one row per key", async ({
+    expect,
+  }) => {
+    const { alepha, templates, rows } = await boot();
+    const batches: number[] = [];
+    alepha.events.on("repository:create:before", ({ tableName, data }) => {
+      if (tableName === "job_executions") {
+        batches.push((data as unknown[]).length);
+      }
+    });
+    const push = (people: string[]) =>
+      templates.bothChannels.pushMany({
+        contacts: people.map((contact) => ({
+          contact,
+          variables: { what: "one" },
+        })),
+        key: (contact) => `welcome:${contact}`,
+        delay: [1, "hour"],
+      });
+
+    await push(["a@example.com", "b@example.com", "b@example.com"]);
+    await push(["b@example.com", "c@example.com"]);
+
+    // Two channels a contact: a and b, then c alone.
+    expect(batches).toEqual([4, 2]);
+    expect(await rows()).toHaveLength(6);
+  });
+
   it("does nothing for an empty contact list", async ({ expect }) => {
     const { templates, rows } = await boot();
 

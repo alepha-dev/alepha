@@ -33,6 +33,7 @@ import { ManualCronProvider } from "./fixtures/ManualCronProvider.ts";
 
 class QuietQueue extends JobQueueProvider {
   public override async dispatch() {}
+  public override async dispatchMany() {}
 }
 class Rows extends TestEntityRepositories {
   jobs = $repository(jobExecutionEntity);

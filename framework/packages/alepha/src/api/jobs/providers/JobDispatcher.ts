@@ -54,8 +54,8 @@ export abstract class JobDispatcher {
    * dispatchers backed by a real queue should override this to use the
    * provider's batch send (e.g. Cloudflare Queues `sendBatch`).
    *
-   * `options` applies to the whole batch. `pushMany` passes none: its batch
-   * is the rows to run now, and each delayed row is dispatched on its own.
+   * `options` applies to the whole batch. `pushMany` passes none for the rows
+   * to run now, and the delay of a batch of rows due at the same instant.
    */
   public async dispatchMany(
     items: Array<{ jobName: string; executionId: string }>,

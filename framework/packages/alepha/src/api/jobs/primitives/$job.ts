@@ -508,7 +508,9 @@ export class JobPrimitive<T extends ZType = ZType> extends PipelinePrimitive<
 
   /**
    * Push multiple payloads at once (queue-mode only).
-   * Batched INSERT + batched queue send when supported.
+   * Batched INSERT + batched queue send when supported, for items with a
+   * `key` too: their keys are read together, and a key already held, or given
+   * twice in the batch, answers with the one execution that holds it.
    *
    * Inside a transaction the rows are written in it and dispatched after the
    * outermost commit, as with {@link push}; a rollback discards them all.

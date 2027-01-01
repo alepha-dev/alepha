@@ -99,6 +99,23 @@ export interface PushManyItem<T extends ZType = ZType> {
   scheduledAt?: Date;
 }
 
+/**
+ * A row `pushMany` is about to write.
+ */
+interface PushManyRow {
+  jobName: string;
+  key?: string;
+  payload: Record<string, unknown>;
+  status: JobStatus;
+  maxAttempts: number;
+  scheduledAt?: string;
+}
+
+interface DispatchItem {
+  jobName: string;
+  executionId: string;
+}
+
 export interface JobTriggerContext<T extends ZType = ZType> {
   payload?: Infer<T>;
   triggeredBy?: string;
@@ -1202,11 +1219,12 @@ export class JobProvider {
         .toISOString();
     }
 
-    if (options?.key) {
+    const key = this.keyOf(options?.key);
+    if (key) {
       // Key-based dedup: check for existing row first, then insert.
       // Two queries in the no-conflict path, but deterministic across dialects.
       const existing = await this.executions.findMany({
-        where: { jobName: { eq: name }, key: { eq: options.key } },
+        where: { jobName: { eq: name }, key: { eq: key } },
         limit: 1,
       });
       if (existing.length > 0) {
@@ -1214,15 +1232,15 @@ export class JobProvider {
       }
       const { id: executionId, created } = await this.createKeyedExecution({
         jobName: name,
-        key: options.key,
+        key,
         payload: validated as Record<string, unknown>,
         status,
         maxAttempts,
         scheduledAt,
-        triggeredBy: options.triggeredBy,
-        triggeredByName: options.triggeredByName,
+        triggeredBy: options?.triggeredBy,
+        triggeredByName: options?.triggeredByName,
         ...(seed?.steps ? { steps: seed.steps } : {}),
-        ...(options.expiresAt
+        ...(options?.expiresAt
           ? { expiresAt: options.expiresAt.toISOString() }
           : {}),
       });
@@ -1416,6 +1434,14 @@ export class JobProvider {
   }
 
   /**
+   * A key as its column stores it: trimmed, as every `z.text()` is. Looked up
+   * as it was given, a key with a space around it was never found again.
+   */
+  protected keyOf(key: string | undefined): string | undefined {
+    return key?.trim() || undefined;
+  }
+
+  /**
    * Insert a keyed execution row, resolving the dedup pre-check/insert
    * race: a concurrent same-key push can land between the read and this
    * insert, so a unique violation on (jobName, key) is settled by
@@ -1517,90 +1543,189 @@ export class JobProvider {
     }
     const maxAttempts = (opts.retry?.retries ?? 0) + 1;
 
-    const keyed: Array<{ item: PushManyItem; index: number }> = [];
-    // Where each bulk row sits in `items`, so the ids come back in the
-    // caller's order whatever the mix of keyed and unkeyed items.
-    const bulkIndexes: number[] = [];
-    const bulk: Array<{
-      jobName: string;
-      payload: Record<string, unknown>;
-      status: JobStatus;
-      maxAttempts: number;
-      scheduledAt?: string;
-    }> = [];
-
-    for (const [index, item] of items.entries()) {
-      const validated = this.alepha.codec.validate(opts.schema!, item.payload);
-      if (item.key) {
-        keyed.push({
-          item: { ...item, payload: validated as Infer<ZType> },
-          index,
-        });
-        continue;
-      }
-      bulkIndexes.push(index);
-      const isDelayed = item.delay || item.scheduledAt;
-      const status: JobStatus = isDelayed ? "scheduled" : "pending";
-      let scheduledAt: string | undefined;
-      if (item.scheduledAt) {
-        scheduledAt = item.scheduledAt.toISOString();
-      } else if (item.delay) {
-        scheduledAt = this.dt
-          .now()
-          .add(this.dt.duration(item.delay))
-          .toISOString();
-      }
-      bulk.push({
+    // One clock for the batch: items sharing a `delay` share an instant, so
+    // their dispatches go out together.
+    const now = this.dt.now();
+    const rows: PushManyRow[] = items.map((item) => {
+      const key = this.keyOf(item.key);
+      const scheduledAt = item.scheduledAt
+        ? item.scheduledAt.toISOString()
+        : item.delay
+          ? now.add(this.dt.duration(item.delay)).toISOString()
+          : undefined;
+      return {
         jobName: name,
-        payload: validated as Record<string, unknown>,
-        status,
+        // Left out rather than undefined: each column named binds a value.
+        ...(key ? { key } : {}),
+        payload: this.alepha.codec.validate(
+          opts.schema!,
+          item.payload,
+        ) as Record<string, unknown>,
+        status: scheduledAt ? "scheduled" : "pending",
         maxAttempts,
         scheduledAt,
-      });
+      };
+    });
+
+    const unkeyed = rows.filter((row) => !row.key);
+    // The first item of a key is the one that runs, as when pushed in turn.
+    const keyed = new Map<string, PushManyRow>();
+    for (const row of rows) {
+      if (row.key && !keyed.has(row.key)) keyed.set(row.key, row);
     }
 
-    const ids: string[] = Array.from({ length: items.length });
+    const written = await this.insertMany(name, unkeyed, keyed);
+    const ids = rows.map(
+      (row) => written.created.get(row) ?? written.byKey.get(row.key ?? "")!,
+    );
 
-    for (const { item, index } of keyed) {
-      ids[index] = await this.push(name, item.payload, {
-        key: item.key,
-        delay: item.delay,
-        scheduledAt: item.scheduledAt,
-      });
+    if (written.created.size > 0) {
+      await this.dispatchAfterCommit(name, () =>
+        this.dispatchCreated(
+          name,
+          rows.flatMap((row) => {
+            const executionId = written.created.get(row);
+            return executionId
+              ? [{ executionId, scheduledAt: row.scheduledAt }]
+              : [];
+          }),
+        ),
+      );
     }
 
-    if (bulk.length > 0) {
-      const created = await this.executions.createMany(bulk);
-      for (const [position, exec] of created.entries()) {
-        ids[bulkIndexes[position]] = exec.id;
-      }
-      await this.dispatchAfterCommit(name, async () => {
-        // Collect pending rows so we hand them to the dispatcher in a single
-        // batch: the queue dispatcher can fan them out in one network call.
-        const toDispatch: Array<{ jobName: string; executionId: string }> = [];
-        for (const exec of created) {
-          if (exec.status === "pending" && !this.stopping) {
-            toDispatch.push({ jobName: name, executionId: exec.id });
-          } else if (
-            exec.status === "scheduled" &&
-            exec.scheduledAt &&
-            !this.stopping
-          ) {
-            await this.dispatchDelayed(name, exec.id, exec.scheduledAt);
-          }
-        }
-        if (toDispatch.length > 0) {
-          await this.dispatchMany(toDispatch);
-        }
-      });
-    }
-
-    this.log.debug(`pushMany '${name}': ${ids.length} jobs created`, {
-      bulk: bulk.length,
-      keyed: keyed.length,
+    this.log.debug(`pushMany '${name}': ${written.created.size} jobs created`, {
+      items: items.length,
+      keyed: keyed.size,
     });
 
     return ids;
+  }
+
+  /**
+   * How many times a `pushMany` reads its keys before it gives up. A second
+   * read happens only when another push took a key in between, a third only
+   * when that run also ended, and so released the key, before the second.
+   */
+  protected readonly maxKeyReads = 5;
+
+  /**
+   * Write the rows of a {@link pushMany}: read the keys already held, insert
+   * every other row in one `createMany`, and leave the database to refuse a
+   * key another push took in between. Such a key is read again.
+   *
+   * @returns the id of each row written here, and for every key the id of the
+   * execution that holds it, written here or not.
+   */
+  protected async insertMany(
+    name: string,
+    unkeyed: PushManyRow[],
+    keyed: Map<string, PushManyRow>,
+  ): Promise<{
+    created: Map<PushManyRow, string>;
+    byKey: Map<string, string>;
+  }> {
+    const created = new Map<PushManyRow, string>();
+    const byKey = new Map<string, string>();
+    // Sorted: two batches that insert the same keys in opposite orders wait
+    // for each other, which Postgres ends as a deadlock.
+    let missing = [...keyed.keys()].sort();
+    let plain = unkeyed;
+
+    for (let read = 0; missing.length > 0 || plain.length > 0; read++) {
+      if (read === this.maxKeyReads) {
+        throw new AlephaError(
+          `Job '${name}': ${missing.length} keys of a pushMany were taken and released by other pushes each time they were read.`,
+        );
+      }
+      for (const [key, id] of await this.findKeyHolders(name, missing)) {
+        byKey.set(key, id);
+      }
+      missing = missing.filter((key) => !byKey.has(key));
+
+      const entities = await this.executions.createMany(
+        [...plain, ...missing.map((key) => keyed.get(key)!)],
+        { onConflictDoNothing: missing.length > 0 },
+      );
+      let position = 0;
+      for (const entity of entities) {
+        // A row without a key collides with nothing: all of them are here, in
+        // the order they were given.
+        const row = entity.key ? keyed.get(entity.key)! : plain[position++];
+        created.set(row, entity.id);
+        if (entity.key) byKey.set(entity.key, entity.id);
+      }
+      plain = [];
+      missing = missing.filter((key) => !byKey.has(key));
+    }
+
+    return { created, byKey };
+  }
+
+  /**
+   * The executions holding these keys, by key. In as many statements as the
+   * driver's bound parameters ask for.
+   */
+  protected async findKeyHolders(
+    name: string,
+    keys: string[],
+  ): Promise<Map<string, string>> {
+    const size = Math.min(
+      1000,
+      this.executions.provider.maxBoundParameters - 10,
+    );
+    const holders = new Map<string, string>();
+    for (let i = 0; i < keys.length; i += size) {
+      const found = await this.executions.findMany({
+        where: {
+          jobName: { eq: name },
+          key: { inArray: keys.slice(i, i + size) },
+        },
+        columns: ["id", "key"],
+      });
+      for (const { id, key } of found) {
+        holders.set(key!, id);
+      }
+    }
+    return holders;
+  }
+
+  /**
+   * Dispatch the rows of a {@link pushMany}: those to run now in one batch,
+   * then the delayed ones, one batch per instant.
+   */
+  protected async dispatchCreated(
+    name: string,
+    created: Array<{ executionId: string; scheduledAt?: string }>,
+  ): Promise<void> {
+    const delayed = new Map<string, DispatchItem[]>();
+    const pending: DispatchItem[] = [];
+    for (const { executionId, scheduledAt } of created) {
+      const item = { jobName: name, executionId };
+      if (!scheduledAt) {
+        pending.push(item);
+        continue;
+      }
+      const batch = delayed.get(scheduledAt);
+      if (batch) batch.push(item);
+      else delayed.set(scheduledAt, [item]);
+    }
+
+    for (const [scheduledAt, batch] of delayed) {
+      const delayMs = Math.max(
+        0,
+        new Date(scheduledAt).getTime() - this.dt.nowMillis(),
+      );
+      try {
+        await this.dispatchMany(batch, { delaySeconds: delayMs / 1000 });
+      } catch (e) {
+        // The rows are `scheduled`: late, never lost.
+        this.log.warn(
+          `Failed to dispatch ${batch.length} delayed '${name}'; the sweep will run them when due`,
+          e,
+        );
+      }
+    }
+    await this.dispatchMany(pending);
   }
 
   /**
@@ -1688,10 +1813,11 @@ export class JobProvider {
    * batch network call (e.g. Cloudflare Queues `sendBatch`).
    */
   protected async dispatchMany(
-    items: Array<{ jobName: string; executionId: string }>,
+    items: DispatchItem[],
+    options?: JobDispatchOptions,
   ): Promise<void> {
     if (this.stopping || items.length === 0) return;
-    await this.dispatcher.dispatchMany(items);
+    await this.dispatcher.dispatchMany(items, options);
   }
 
   // --- Manual trigger (admin / CLI) ------------------------------------------------------------------------------
@@ -1894,7 +2020,7 @@ export class JobProvider {
       const row = await this.executions.updateOne(
         {
           jobName: { eq: jobName },
-          key: { eq: key },
+          key: { eq: key.trim() },
           status: { inArray: ["pending", "scheduled"] },
         },
         {

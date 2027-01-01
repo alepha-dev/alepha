@@ -152,7 +152,9 @@ const executionId = await this.welcome.push({ userId: "u1" });
 
 `pushMany()` takes an array of `{ payload, key?, delay?, scheduledAt? }`
 and writes them in a batched INSERT. It returns the execution ids in the order
-of its items.
+of its items. Items with a `key` are batched too: the keys are read together,
+and a key that is already held, or that the batch gives twice, returns the id of
+the one execution holding it.
 
 `trigger()` runs a job now, outside its schedule: a cron job fires its handler
 once (see [Multi-replica deployments](#multi-replica-deployments) for how it
