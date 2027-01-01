@@ -2,6 +2,7 @@ import { type Infer, z } from "alepha";
 
 import { codeDependencySchema } from "./codeDependencySchema.ts";
 import { codeDependencyStateSchema } from "./codeDependencyStateSchema.ts";
+import { codeVendoredSourceSchema } from "./codeVendoredSourceSchema.ts";
 
 /**
  * The Dependencies tab (#E270): the default branch's packages as the last
@@ -27,6 +28,11 @@ export const codeDependenciesSchema = z.object({
    */
   checkedAt: z.datetime().optional(),
   packages: z.array(codeDependencySchema),
+  /**
+   * The source it vendors, which is there even when its lockfile could not be
+   * read.
+   */
+  vendored: codeVendoredSourceSchema.optional(),
 });
 
 export type CodeDependencies = Infer<typeof codeDependenciesSchema>;

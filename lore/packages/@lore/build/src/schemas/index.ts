@@ -37,6 +37,7 @@ export * from "../api/schemas/codeDependencyReleasesSchema.ts";
 export * from "../api/schemas/codeDependencySchema.ts";
 export * from "../api/schemas/codeDependencyStateSchema.ts";
 export * from "../api/schemas/codeDependencyUpdateSchema.ts";
+export * from "../api/schemas/codeVendoredSourceSchema.ts";
 export * from "../api/schemas/codeDeploymentSchema.ts";
 export * from "../api/schemas/codeDiffFileSchema.ts";
 export * from "../api/schemas/codeDiffHunkSchema.ts";

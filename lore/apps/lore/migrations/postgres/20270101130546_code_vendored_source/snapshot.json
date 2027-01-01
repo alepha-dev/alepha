@@ -1,0 +1,68 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cf4f0498-175c-4444-920c-e7fd45cd6bbd",
+  "prevIds": ["2acecec1-b492-4902-bee5-b004784bb562"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "code_dependencies", "vendored"],
+      "writes": [
+        "s|col|public.code_dependencies.vendored",
+        "n|col|public.code_dependencies.vendored",
+        "e|col|public.code_dependencies.vendored"
+      ],
+      "reads": ["n|tbl|public.code_dependencies", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "code_dependencies",
+        "vendored_behind"
+      ],
+      "writes": [
+        "s|col|public.code_dependencies.vendored_behind",
+        "n|col|public.code_dependencies.vendored_behind",
+        "e|col|public.code_dependencies.vendored_behind"
+      ],
+      "reads": ["n|tbl|public.code_dependencies", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_dependencies",
+        "name": "vendored",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_dependencies",
+        "name": "vendored_behind",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

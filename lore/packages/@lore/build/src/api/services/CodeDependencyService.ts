@@ -13,12 +13,14 @@ import type { CodeRepository } from "../entities/codeRepositories.ts";
 import type { CodeDependencies } from "../schemas/codeDependenciesSchema.ts";
 import type { CodeDependencyReleases } from "../schemas/codeDependencyReleasesSchema.ts";
 import type { CodeDependencyResource } from "../schemas/codeDependencySchema.ts";
+import type { CodeVendoredSource } from "../schemas/codeVendoredSourceSchema.ts";
 import {
   type CodeDependency,
   CodeDependencyReader,
 } from "./CodeDependencyReader.ts";
 import { NpmPackageService } from "./NpmPackageService.ts";
 import { NpmVersions } from "./NpmVersions.ts";
+import { VendoredSourceService } from "./VendoredSourceService.ts";
 
 /**
  * A repository's dependencies against npm (#E270): the check that writes the
@@ -43,12 +45,13 @@ export class CodeDependencyService {
   protected readonly backend = $inject(GitBackend);
   protected readonly reader = $inject(CodeDependencyReader);
   protected readonly npm = $inject(NpmPackageService);
+  protected readonly vendoredSources = $inject(VendoredSourceService);
   protected readonly snapshots = $repository(codeDependencies);
 
   /**
-   * Reads the default branch and npm, and writes the snapshot. Answers
-   * whether another check is owed: the branch moved, or npm was wanted again,
-   * while this one ran.
+   * Reads the default branch, npm and the source it vendors, and writes the
+   * snapshot. Answers whether another check is owed: the branch moved, or npm
+   * was wanted again, while this one ran.
    */
   public async check(repository: CodeRepository): Promise<boolean> {
     const before = await this.find(repository.id);
@@ -59,19 +62,27 @@ export class CodeDependencyService {
       ? await this.reader.read(repository, tip)
       : { state: "no-manifest" as const, packages: [] };
 
+    const olderThan =
+      wanted && request
+        ? this.dt
+            .of(request)
+            .subtract(CodeDependencyService.PACKAGE_FRESH_MINUTES, "minutes")
+            .toISOString()
+        : undefined;
     const known = await this.npm.refresh(
       reading.packages
         .filter((it) => it.registry === "npm")
         .map((it) => it.name),
-      wanted && request
-        ? {
-            olderThan: this.dt
-              .of(request)
-              .subtract(CodeDependencyService.PACKAGE_FRESH_MINUTES, "minutes")
-              .toISOString(),
-          }
-        : {},
+      { olderThan },
     );
+    // Whatever became of the lockfile: a vendored source needs none.
+    const vendored =
+      tip && reading.state !== "no-manifest"
+        ? await this.vendoredSources.check(repository, tip, {
+            olderThan,
+            before: await this.vendoredOf(repository.id),
+          })
+        : undefined;
     const packages = reading.packages.map((it) =>
       this.compare(it, known.get(it.name)),
     );
@@ -92,6 +103,8 @@ export class CodeDependencyService {
         major: count("major"),
         minor: count("minor"),
         patch: count("patch"),
+        vendored,
+        vendoredBehind: this.isVendoredBehind(vendored) ? 1 : 0,
         checkedAt: this.checkedAt(before, known),
         refreshServedAt: request,
       },
@@ -109,6 +122,8 @@ export class CodeDependencyService {
           major: incoming("major"),
           minor: incoming("minor"),
           patch: incoming("patch"),
+          vendored: incoming("vendored"),
+          vendoredBehind: incoming("vendoredBehind"),
           checkedAt: incoming("checkedAt"),
           refreshServedAt: incoming("refreshServedAt"),
         },
@@ -255,7 +270,9 @@ export class CodeDependencyService {
     const known = row && row.state !== "no-manifest" ? row : undefined;
     return {
       state: known?.state ?? "pending",
-      behind: known ? known.major + known.minor + known.patch : 0,
+      behind: known
+        ? known.major + known.minor + known.patch + known.vendoredBehind
+        : 0,
       owed: this.isBehind(row, tip),
     };
   }
@@ -281,6 +298,7 @@ export class CodeDependencyService {
         commitSha: row?.commitSha,
         checkedAt: row?.checkedAt,
         packages: row?.packages ?? [],
+        vendored: row?.vendored,
       },
     };
   }
@@ -346,6 +364,7 @@ export class CodeDependencyService {
         "major",
         "minor",
         "patch",
+        "vendoredBehind",
         "checkedAt",
         "refreshRequestedAt",
         "refreshServedAt",
@@ -353,6 +372,26 @@ export class CodeDependencyService {
       limit: 1,
     });
     return row;
+  }
+
+  /**
+   * What the last check found of the vendored source.
+   */
+  protected async vendoredOf(
+    repositoryId: number,
+  ): Promise<CodeVendoredSource | undefined> {
+    const [row] = await this.snapshots.findMany({
+      where: { repositoryId: { eq: repositoryId } },
+      columns: ["vendored"],
+      limit: 1,
+    });
+    return row?.vendored;
+  }
+
+  protected isVendoredBehind(
+    vendored: CodeVendoredSource | undefined,
+  ): boolean {
+    return vendored?.update === "range" || vendored?.update === "latest";
   }
 
   protected async ensure(repositoryId: number): Promise<void> {
@@ -395,6 +434,7 @@ type Head = Pick<
   | "major"
   | "minor"
   | "patch"
+  | "vendoredBehind"
   | "checkedAt"
   | "refreshRequestedAt"
   | "refreshServedAt"

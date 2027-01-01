@@ -10,6 +10,7 @@ import {
 } from "../entities/codeRepositories.ts";
 import { CodeDependencyService } from "../services/CodeDependencyService.ts";
 import { NpmPackageService } from "../services/NpmPackageService.ts";
+import { VendoredSourceService } from "../services/VendoredSourceService.ts";
 
 /**
  * When a repository's dependencies are checked against npm (#E270).
@@ -32,6 +33,7 @@ export class CodeDependencyJobs {
   protected readonly log = $logger();
   protected readonly dependencies = $inject(CodeDependencyService);
   protected readonly npm = $inject(NpmPackageService);
+  protected readonly vendored = $inject(VendoredSourceService);
   protected readonly repositories = $repository(codeRepositories);
   protected readonly projects = $repository(projects);
   protected readonly capabilities = $repository(projectCapabilities);
@@ -68,13 +70,14 @@ export class CodeDependencyJobs {
     timeout: [3, "hours"],
     rules: {
       "db.repeated-query": {
-        limit: CodeDependencyJobs.SWEEP_MAX * 5,
+        limit: CodeDependencyJobs.SWEEP_MAX * 6,
         reason:
           "Each repository is a check of its own, with its snapshot and its packages read and written: together they would hold every repository's packages in memory, and one that fails would fail the others",
       },
     },
     handler: async ({ signal }) => {
       await this.npm.deleteUnused();
+      await this.vendored.deleteUnused();
       const repositories = await this.inUse();
       // All at once, so that one this run does not reach is still owed.
       await this.dependencies.requestAll(repositories.map((it) => it.id));

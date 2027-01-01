@@ -7,6 +7,7 @@ import type { CodeRepository } from "../entities/codeRepositories.ts";
 import { type Lockfile, LockfileParser } from "./LockfileParser.ts";
 import { LoreJsonService, type PackageManager } from "./LoreJsonService.ts";
 import { NpmRegistryConfig } from "./NpmRegistryConfig.ts";
+import { VendorLockReader } from "./VendorLockReader.ts";
 import { WorkspaceGlob } from "./WorkspaceGlob.ts";
 
 /**
@@ -95,7 +96,11 @@ export class CodeDependencyReader {
 
     const folders =
       locked.workspaces ?? (await this.globbed(repo, commit, root));
-    const workspaces = [...new Set(["", ...folders])];
+    // What only a vendored manifest asks for moves with its source: editing
+    // one makes the next `alepha vendor sync` abort.
+    const workspaces = [...new Set(["", ...folders])].filter(
+      (it) => !it.startsWith(`${VendorLockReader.DIR}/`),
+    );
     if (workspaces.length > CodeDependencyReader.MAX_MANIFESTS) {
       return answer("too-large");
     }

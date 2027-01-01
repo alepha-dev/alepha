@@ -57,6 +57,9 @@ import { LoreJsonService } from "./services/LoreJsonService.ts";
 import { LoreRepoConnection } from "./services/LoreRepoConnection.ts";
 import { NpmPackageService } from "./services/NpmPackageService.ts";
 import { NpmRegistry } from "./services/NpmRegistry.ts";
+import { VendoredSourceService } from "./services/VendoredSourceService.ts";
+import { VendorLockReader } from "./services/VendorLockReader.ts";
+import { VendorRemote } from "./services/VendorRemote.ts";
 
 /**
  * The server half of `@lore/build`, Lore's fourth pillar (#E162, restored in
@@ -92,6 +95,9 @@ export const LoreBuildApi = $module({
     CodeDependencyReader,
     NpmRegistry,
     NpmPackageService,
+    VendorLockReader,
+    VendorRemote,
+    VendoredSourceService,
     CodeDependencyService,
     CodeDependencyJobs,
     BuildPromptPages,
@@ -375,6 +381,17 @@ export {
   type NpmUpdate,
   NpmVersions,
 } from "./services/NpmVersions.ts";
+export { VendoredSourceService } from "./services/VendoredSourceService.ts";
+export {
+  VendorLockReader,
+  type VendorLockReading,
+  type VendorLockSource,
+} from "./services/VendorLockReader.ts";
+export {
+  type VendorClone,
+  VendorRemote,
+  type VendorRemoteRelease,
+} from "./services/VendorRemote.ts";
 export { CodeDiffService } from "./services/CodeDiffService.ts";
 export { CodeCommitStatusService } from "./services/CodeCommitStatusService.ts";
 export {

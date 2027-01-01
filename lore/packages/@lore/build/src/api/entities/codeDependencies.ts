@@ -3,6 +3,7 @@ import { $entity, db } from "alepha/orm";
 
 import { codeDependencySchema } from "../schemas/codeDependencySchema.ts";
 import { codeDependencyStateSchema } from "../schemas/codeDependencyStateSchema.ts";
+import { codeVendoredSourceSchema } from "../schemas/codeVendoredSourceSchema.ts";
 import { codeRepositories } from "./codeRepositories.ts";
 
 /**
@@ -10,7 +11,7 @@ import { codeRepositories } from "./codeRepositories.ts";
  * per repository, deleted with it.
  *
  * The counts are columns so that a page wanting only them, as every Code
- * page does for the tab, never loads `packages`.
+ * page does for the tab, never loads `packages` nor `vendored`.
  */
 export const codeDependencies = $entity({
   name: "code_dependencies",
@@ -34,6 +35,11 @@ export const codeDependencies = $entity({
     patch: db.default(z.integer(), 0),
     total: db.default(z.integer(), 0),
     packages: z.array(codeDependencySchema),
+    /**
+     * The source it vendors (#E277), and 1 when that is behind.
+     */
+    vendored: codeVendoredSourceSchema.optional(),
+    vendoredBehind: db.default(z.integer(), 0),
     /**
      * When npm was last asked, which a push does not do for a package it
      * already knows.
