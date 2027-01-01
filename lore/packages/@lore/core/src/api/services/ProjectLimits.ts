@@ -65,6 +65,16 @@ export class ProjectLimits {
         .meta({ title: "Quality runs kept per project" })
         .optional(),
       /**
+       * Build reports kept per project (#Q6817), optional for the same
+       * reason.
+       */
+      maxBuildReportsPerProject: z
+        .integer()
+        .min(1)
+        .max(100_000)
+        .meta({ title: "Build reports kept per project" })
+        .optional(),
+      /**
        * Commands kept per host, terminal ones, swept by
        * `HostCommandJobs`. Optional for the same reason as the key above:
        * an override saved before this key existed comes back without it.
@@ -99,6 +109,7 @@ export class ProjectLimits {
       maxQuestsPerProject: 100_000,
       maxReleasesPerProject: 200,
       maxQualityRunsPerProject: 500,
+      maxBuildReportsPerProject: 500,
       maxCommandsPerHost: 200,
       maxRepositorySizeMb: 1024,
     },
@@ -126,6 +137,12 @@ export class ProjectLimits {
    * destroying exactly the history that justifies keeping them.
    */
   public static readonly DEFAULT_MAX_QUALITY_RUNS = 500;
+
+  /**
+   * Build reports kept per project when nothing says otherwise: a row per
+   * branch and day, as the quality runs.
+   */
+  public static readonly DEFAULT_MAX_BUILD_REPORTS = 500;
 
   /**
    * Maximum number of projects a single user can create. Read at the
@@ -166,6 +183,17 @@ export class ProjectLimits {
     return (
       (await this.limits.get()).maxQualityRunsPerProject ??
       ProjectLimits.DEFAULT_MAX_QUALITY_RUNS
+    );
+  }
+
+  /**
+   * Build reports kept per project. Read by the `$job` sweep in
+   * `BuildReportJobs`.
+   */
+  public async maxBuildReportsPerProject(): Promise<number> {
+    return (
+      (await this.limits.get()).maxBuildReportsPerProject ??
+      ProjectLimits.DEFAULT_MAX_BUILD_REPORTS
     );
   }
 

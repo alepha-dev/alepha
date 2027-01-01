@@ -9,6 +9,7 @@ import {
   ProjectController,
   ProjectSecurityService,
   QualityController,
+  BuildReportController,
 } from "@lore/core/api";
 import { QuestController } from "@lore/plan/api";
 import { QuestTools } from "@lore/plan/mcp";
@@ -262,6 +263,31 @@ describe("the capability gate", () => {
           },
           tests: { total: 10, passed: 10, failed: 0, skipped: 0 },
           durationMs: 1234,
+        },
+      }),
+    );
+
+    expect(pushed).toBeTruthy();
+    await ctx.alepha.stop();
+  });
+
+  it("accepts a build report whatever the switches say (#Q6817)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const project = await ctx.asUser(ctx.owner.id, () =>
+      ctx.projectApi.createProject({ body: { title: "CiReport" } }),
+    );
+
+    const pushed = await ctx.asUser(ctx.owner.id, () =>
+      ctx.alepha.inject(BuildReportController).pushBuildReport({
+        params: { projectId: project.id },
+        body: {
+          branch: "main",
+          commitSha: "abc1234",
+          durationMs: 1234,
+          steps: [],
+          apps: [],
         },
       }),
     );

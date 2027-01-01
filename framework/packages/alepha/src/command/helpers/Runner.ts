@@ -14,11 +14,37 @@ export type Task = {
   name: string;
 
   /**
+   * The shell command behind it, when there is one.
+   */
+  command?: string;
+
+  /**
    * @param step the step the progress file knows this task by, when the run
    *   is reported.
    */
   handler: (step?: number) => any;
 };
+
+/**
+ * A task that ended well, as {@link RunObserver} receives it.
+ */
+export interface FinishedTask {
+  name: string;
+  command?: string;
+  durationMs: number;
+}
+
+/**
+ * Who follows a command's tasks: `Runner.observe`.
+ */
+export interface RunObserver {
+  /**
+   * One call of `run` is over: its tasks, one or a parallel group. Awaited
+   * before the command goes on, so the next task finds what the observer
+   * left.
+   */
+  finished(tasks: FinishedTask[]): Promise<void> | void;
+}
 
 export interface RunOptions {
   /**
@@ -78,6 +104,7 @@ export class Runner {
    * How many tasks finished since the last `end()`.
    */
   protected finished = 0;
+  protected observer?: RunObserver;
   protected readonly startTime: number = this.dateTime.nowMillis();
   protected readonly alepha = $inject(Alepha);
   protected readonly shell = $inject(ShellProvider);
@@ -105,6 +132,7 @@ export class Runner {
           typeof it === "string"
             ? {
                 name: it,
+                command: it,
                 handler: (step) => this.exec(it, { root, env, step }),
               }
             : it,
@@ -119,7 +147,12 @@ export class Runner {
               ? (step?: number) => this.exec(cmd, { root, env, step })
               : cmd.handler;
 
-        tasks = { name, handler };
+        tasks = {
+          name,
+          handler,
+          ...(typeof cmd === "string" &&
+            typeof options !== "function" && { command: cmd }),
+        };
       }
 
       return await this.execute(tasks);
@@ -231,13 +264,41 @@ export class Runner {
    * @param task - A single task or an array of tasks to run in parallel.
    */
   protected async execute(task: Task | Task[]): Promise<string> {
+    const observer = this.observer;
+    const finished: FinishedTask[] = [];
+    const tasks = Array.isArray(task) ? task : [task];
+    const outputs = await Promise.all(
+      tasks.map((it, index) =>
+        this.executeTask(it, (durationMs) => {
+          finished[index] = {
+            name: it.name,
+            ...(it.command && { command: it.command }),
+            durationMs,
+          };
+        }),
+      ),
+    );
+    await observer?.finished(finished);
     if (Array.isArray(task)) {
-      const outputs = await Promise.all(task.map((t) => this.executeTask(t)));
       // Order follows the input array, not completion order, so the result is
       // deterministic regardless of how the parallel tasks interleave.
       return outputs.filter(Boolean).join("\n");
     }
-    return await this.executeTask(task);
+    return outputs[0]!;
+  }
+
+  /**
+   * Follow the tasks of the command until the returned function is called.
+   * One observer at a time.
+   */
+  public observe(observer: RunObserver): () => void {
+    if (this.observer) {
+      throw new CommandError("The command's tasks are already observed");
+    }
+    this.observer = observer;
+    return () => {
+      this.observer = undefined;
+    };
   }
 
   /**
@@ -266,7 +327,10 @@ export class Runner {
     return typeof process === "object" && process.env?.LORE_CI === "1";
   }
 
-  protected async executeTask(task: Task): Promise<string> {
+  protected async executeTask(
+    task: Task,
+    onFinished?: (durationMs: number) => void,
+  ): Promise<string> {
     const now = this.dateTime.nowMillis();
     const emitSubstep = this.isLoreCi();
 
@@ -335,6 +399,7 @@ export class Runner {
     }
 
     this.finished++;
+    onFinished?.(durationMs);
 
     return stdout;
   }

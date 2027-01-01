@@ -78,6 +78,7 @@ import { SharedTools } from "./services/SharedTools.ts";
 import { StackTraceResolver } from "./services/StackTraceResolver.ts";
 import { TestDefaults } from "./services/TestDefaults.ts";
 import { ToolchainResolver } from "./services/ToolchainResolver.ts";
+import { VerifyReporter } from "./services/VerifyReporter.ts";
 import { ViteUtils } from "./services/ViteUtils.ts";
 import { WorkspaceApps } from "./services/WorkspaceApps.ts";
 import { WorkspaceCompiler } from "./services/WorkspaceCompiler.ts";
@@ -148,6 +149,7 @@ export * from "./services/BuildManifestReader.ts";
 export * from "./schemas/presetSchema.ts";
 export * from "./schemas/toolchainSchema.ts";
 export * from "./schemas/infraProviderSchema.ts";
+export * from "./schemas/verifyReportSchema.ts";
 export * from "./services/AlephaCliUtils.ts";
 export * from "./services/AppMapRenderer.ts";
 export * from "./services/PackageManagerUtils.ts";
@@ -166,6 +168,7 @@ export * from "./services/E2ePorts.ts";
 export * from "./services/E2eRunner.ts";
 export * from "./services/WorkspaceApps.ts";
 export * from "./services/MigrationSafetyChecker.ts";
+export * from "./services/VerifyReporter.ts";
 export * from "./services/ViteUtils.ts";
 export * from "./services/DesktopAdapterResolver.ts";
 export * from "./services/DocsLibrary.ts";
@@ -273,6 +276,7 @@ export const AlephaCliServices = $module({
     NoWindowDialogRule,
     JobNameRule,
     WorkspacePacker,
+    VerifyReporter,
     // Build tasks. `BuildCommand` orchestrates these and stays in `AlephaCli`:
     // it is a command, and it is the thing nobody outside the CLI wants.
     BuildClientTask,

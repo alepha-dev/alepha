@@ -793,6 +793,8 @@ export {
 } from "../api/schemas/hostInventoryBackupSchema.ts";
 
 // ---- Quality (#Q3070), core's since #Q4217 ----
+export { buildReports } from "../api/entities/buildReports.ts";
+export type { BuildReportPush } from "../api/schemas/buildReportPushSchema.ts";
 export { qualityRuns } from "../api/entities/qualityRuns.ts";
 export type { QualityRunPush } from "../api/schemas/qualityRunPushSchema.ts";
 

@@ -1,10 +1,18 @@
 import { $atom, type Infer, z } from "alepha";
 
+import { verifyPhaseSchema } from "../schemas/verifyReportSchema.ts";
+
 const verifyTaskSchema = z.union([
   z.string().min(1),
   z.object({
     name: z.string().min(1),
     run: z.string().min(1),
+    /**
+     * What `alepha verify --report` files the step's duration under. Absent,
+     * it is read from the command, then from the name, and a step that fits
+     * no phase keeps its own name.
+     */
+    phase: verifyPhaseSchema.optional(),
   }),
 ]);
 

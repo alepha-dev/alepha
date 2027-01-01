@@ -14,6 +14,7 @@ import { PackageManagerUtils } from "./PackageManagerUtils.ts";
 export interface WorkspaceAppConfig {
   e2e?: { dir?: string };
   verify?: VerifyOptions;
+  build?: { output?: { dist?: string; public?: string } };
   toolchain?: Toolchain;
 }
 

@@ -69,6 +69,7 @@ describe("the Lore CLI command surface", () => {
       "artifacts",
       "attachments",
       "bot",
+      "build",
       "channel",
       "chat",
       "ci",
@@ -173,6 +174,7 @@ describe("the Lore CLI command surface", () => {
       artifacts: ["push", "push-image", "list", "get", "delete"],
       attachments: ["push", "pull"],
       bot: ["list", "get", "create", "update", "delete", "reset"],
+      build: ["push"],
       chat: ["room", "message", "attachment"],
       ci: [
         "pipelines",
@@ -443,8 +445,8 @@ describe("the Lore CLI command surface", () => {
    * from the list would unguard the single name most likely to leak, since
    * `BuildCommand` is exactly what #1809 moved away from; renaming the verb
    * would make the CLI worse to use to keep a test green. What separates them
-   * is where the command sits - a leaked `alepha build` is TOP-LEVEL, and ours
-   * is a child of `apps`.
+   * is where the command sits, and what is under it: see the `build` case
+   * below.
    */
   it.each(["clean", "db", "dev", "gen", "init", "lint", "pack", "typecheck"])(
     "does not carry the Alepha CLI's `%s`",
@@ -466,18 +468,18 @@ describe("the Lore CLI command surface", () => {
     ).not.toContain("test");
   });
 
-  it("carries no top-level `build`, which is the framework's", () => {
-    // The same guard as the cases above, expressed so `lore apps build` passes
-    // and `alepha build` leaking in still fails.
-    const cli = setup();
-    const top = cli.testGetTopLevelCommands().map((command) => command.name);
+  it("carries one top-level `build`, Lore's own and not the framework's", () => {
+    // `lore build push` (#Q6817) sends a build report. A leaked `alepha build`
+    // would be a second one, and it has no `push`.
+    const top = setup().testGetTopLevelCommands();
+    const builds = top.filter((command) => command.name === "build");
 
-    expect(top).not.toContain("build");
-    // ...and ours is still there, one level down, so this cannot pass by the
-    // command having disappeared.
     expect(
-      cli
-        .testGetTopLevelCommands()
+      builds.map((command) => command.children.map((child) => child.name)),
+    ).toEqual([["push"]]);
+    // `lore apps build` is still there, one level down.
+    expect(
+      top
         .find((command) => command.name === "apps")
         ?.children.map((child) => child.name),
     ).toEqual(["build", "deploy", "redeploy", "destroy", "move", "instance"]);

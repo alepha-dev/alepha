@@ -6,7 +6,12 @@ import { promisify } from "node:util";
 
 import { AlephaLoreCli } from "@alepha/lore/cli";
 import { ProjectCapabilityController, RunKeyService } from "@lore/core/api";
-import { machineProjects, machines } from "@lore/core/schemas";
+import {
+  buildReports,
+  hostJobs,
+  machineProjects,
+  machines,
+} from "@lore/core/schemas";
 import { CoreTestEntities, createTestProject } from "@lore/core/testing";
 import { ReleaseController } from "@lore/plan/api";
 import { StackController } from "@lore/ship/api";
@@ -39,6 +44,8 @@ class Rows {
   machines = $repository(machines);
   loans = $repository(machineProjects);
   stackDeployments = $repository(stackDeployments);
+  buildReports = $repository(buildReports);
+  hostJobs = $repository(hostJobs);
 }
 
 /**
@@ -55,6 +62,7 @@ describe("the lore CLI with a run key", () => {
   let dir: string;
   let owner: { id: string; roles: string[] };
   let project: Awaited<ReturnType<typeof createTestProject>>;
+  let jobId: string;
   let other: Awaited<ReturnType<typeof createTestProject>>;
 
   beforeEach(async () => {
@@ -80,8 +88,9 @@ describe("the lore CLI with a run key", () => {
     });
     owner = { id: project.createdBy, roles: ["user"] };
 
+    jobId = crypto.randomUUID();
     const token = await alepha.inject(RunKeyService).mint({
-      id: crypto.randomUUID(),
+      id: jobId,
       projectId: project.id,
       kind: "ci",
       status: "running",
@@ -195,6 +204,44 @@ describe("the lore CLI with a run key", () => {
 
   it("pushes a quality report", async ({ expect }) => {
     await expect(run("quality push")).resolves.toBeDefined();
+  });
+
+  it("pushes a build report, filed under the job's machine (#Q6817)", async ({
+    expect,
+  }) => {
+    const rows = alepha.inject(Rows);
+    const machine = await rows.machines.create({
+      projectId: project.id,
+      createdBy: project.createdBy,
+      slug: "builder",
+    });
+    await rows.hostJobs.create({
+      id: jobId,
+      projectId: project.id,
+      machineId: machine.id,
+      kind: "ci",
+      status: "running",
+      input: { timeoutSeconds: 600 },
+      queuedAt: new Date().toISOString(),
+    });
+    await mkdir(join(dir, "node_modules/.alepha"), { recursive: true });
+    await writeFile(
+      join(dir, "node_modules/.alepha/verify-report.json"),
+      JSON.stringify({
+        version: 1,
+        complete: true,
+        startedAt: "2027-01-01T03:00:00.000Z",
+        durationMs: 1000,
+        steps: [{ name: "alepha lint", phase: "lint", durationMs: 900 }],
+        apps: [],
+      }),
+    );
+
+    await run("build push", ["--machine", "elsewhere"]);
+
+    expect(await rows.buildReports.findMany({})).toMatchObject([
+      { projectId: project.id, durationMs: 1000, machine: "builder" },
+    ]);
   });
 
   it("checks, reads and publishes a release", async ({ expect }) => {

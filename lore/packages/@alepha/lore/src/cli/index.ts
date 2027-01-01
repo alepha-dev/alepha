@@ -12,6 +12,7 @@ import { AreaCommand } from "./commands/AreaCommand.ts";
 import { ArtifactCommand } from "./commands/ArtifactCommand.ts";
 import { AttachmentCommand } from "./commands/AttachmentCommand.ts";
 import { BotCommand } from "./commands/BotCommand.ts";
+import { BuildCommand } from "./commands/BuildCommand.ts";
 import { ChannelCommand } from "./commands/ChannelCommand.ts";
 import { ChatCommand } from "./commands/ChatCommand.ts";
 import { CiCommand } from "./commands/CiCommand.ts";
@@ -53,6 +54,7 @@ import { WorkflowCommand } from "./commands/WorkflowCommand.ts";
 import type { LoreEnvironmentOptions } from "./schemas/loreEnvironmentOptions.ts";
 import { AttachmentDownloader } from "./services/AttachmentDownloader.ts";
 import { AttachmentUploader } from "./services/AttachmentUploader.ts";
+import { BuildReportReader } from "./services/BuildReportReader.ts";
 import { LoreCodeImport } from "./services/LoreCodeImport.ts";
 import { LoreGitCredentials } from "./services/LoreGitCredentials.ts";
 import { LoreOutput } from "./services/LoreOutput.ts";
@@ -116,6 +118,7 @@ export const AlephaLoreCli = $module({
   imports: [AlephaServerLinksClient, AlephaLoreDeploy],
   services: [
     QualityReportReader,
+    BuildReportReader,
     // ⚠️ None of the services below is re-exported. Each names, directly or
     // through what it injects, a type from the private `lore` workspace, and
     // an exported signature carrying one would put that workspace in the
@@ -170,6 +173,8 @@ export const AlephaLoreCli = $module({
     // A project's dashboards and their cards (#Q4206).
     DashboardCommand,
     QualityCommand,
+    // What `alepha verify --report` measured (#Q6817).
+    BuildCommand,
     AppInstanceCommand,
     DeployCommand,
     AppsCommand,

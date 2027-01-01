@@ -1,4 +1,4 @@
-import { $inject, Alepha, type State } from "alepha";
+import { $inject, Alepha, type State, z } from "alepha";
 import { $command, Runner } from "alepha/command";
 import { FileSystemProvider } from "alepha/system";
 
@@ -8,10 +8,12 @@ import {
   type VerifyTask,
   verifyOptions,
 } from "../atoms/verifyOptions.ts";
+import type { VerifyPhase } from "../schemas/verifyReportSchema.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
 import { E2eRunner } from "../services/E2eRunner.ts";
 import { PackageManagerUtils } from "../services/PackageManagerUtils.ts";
 import { ToolchainResolver } from "../services/ToolchainResolver.ts";
+import { VerifyReporter } from "../services/VerifyReporter.ts";
 import { type WorkspaceApp, WorkspaceApps } from "../services/WorkspaceApps.ts";
 
 /**
@@ -22,6 +24,7 @@ interface VerifyStep {
   name: string;
   run: string;
   root?: string;
+  phase?: VerifyPhase;
 }
 
 export class VerifyCommand {
@@ -33,6 +36,7 @@ export class VerifyCommand {
   protected readonly workspace = $inject(WorkspaceApps);
   protected readonly toolchain = $inject(ToolchainResolver);
   protected readonly runner = $inject(Runner);
+  protected readonly reporter = $inject(VerifyReporter);
 
   /**
    * Whether the project has any tests to run.
@@ -296,7 +300,7 @@ export class VerifyCommand {
   protected toStep(task: VerifyTask, app?: WorkspaceApp): VerifyStep {
     const step = typeof task === "string" ? { name: task, run: task } : task;
     return app
-      ? { name: `${app.name}: ${step.name}`, run: step.run, root: app.root }
+      ? { ...step, name: `${app.name}: ${step.name}`, root: app.root }
       : step;
   }
 
@@ -304,12 +308,23 @@ export class VerifyCommand {
     name: "verify",
     description: "Verify the Alepha project",
     progress: true,
-    handler: async ({ root, run }) => {
-      const steps = await this.steps(root);
-      run.plan(steps.map((it) => it.name));
-      for (const step of steps) {
-        await run(step.run, { alias: step.name, root: step.root });
-      }
+    flags: z.object({
+      report: z
+        .boolean()
+        .describe(
+          `Write each step's duration and each app's build sizes to ${VerifyReporter.FILE}`,
+        )
+        .optional(),
+    }),
+    handler: async ({ root, run, flags }) => {
+      await this.reporter.record({ root, enabled: flags.report }, async () => {
+        const steps = await this.steps(root);
+        this.reporter.setPhases(steps);
+        run.plan(steps.map((it) => it.name));
+        for (const step of steps) {
+          await run(step.run, { alias: step.name, root: step.root });
+        }
+      });
     },
   });
 }

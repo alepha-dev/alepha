@@ -1,6 +1,7 @@
 import { $inject } from "alepha";
 import type { SQLLike } from "alepha/orm";
 
+import { buildReports } from "../entities/buildReports.ts";
 import { qualityRuns } from "../entities/qualityRuns.ts";
 import {
   type ProjectMergeChange,
@@ -18,7 +19,7 @@ import {
  * Quality's step of a project merge, registered on `ProjectMergeService`
  * (#E162, core's since #Q4217): the quality runs move into the target, and a
  * day of coverage on a branch the target already measured keeps the
- * target's row.
+ * target's row. The build reports (#Q6817) go the same way.
  */
 export class QualityProjectMerge {
   protected readonly merge = $inject(ProjectMergeService);
@@ -28,6 +29,12 @@ export class QualityProjectMerge {
     {
       kind: "quality run",
       entity: qualityRuns,
+      keys: ["branch", "day"],
+      onCollision: "keepTarget",
+    },
+    {
+      kind: "build report",
+      entity: buildReports,
       keys: ["branch", "day"],
       onCollision: "keepTarget",
     },

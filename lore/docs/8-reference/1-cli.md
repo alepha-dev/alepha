@@ -146,7 +146,7 @@ branch of its repository rather than the command: `setup`, `verify` and
   release-job commands, which exit `1` for both: `lore deploy`,
   `lore apps build`, `redeploy` and `destroy`, `lore secrets`,
   `lore artifacts push` and `push-image`, `lore attachments push`,
-  `lore quality push`, and `lore releases check`, `cut`, `publish` and
+  `lore quality push`, `lore build push`, and `lore releases check`, `cut`, `publish` and
   `changelog` (without `--frozen`).
 
 ## Environment variables
@@ -580,6 +580,15 @@ project's **Quality** report. It reads `coverage/coverage-summary.json` and
 `coverage/test-results.json`, the two files `alepha test --coverage` writes.
 `--branch` files the run under another branch than the checked-out one. See
 [Quality](/lore/docs/project-quality).
+
+## Build report
+
+`lore build push` sends the step durations and the build sizes of the last
+`alepha verify --report`, from `node_modules/.alepha/verify-report.json`.
+`--branch` files it under another branch than the checked-out one, and
+`--machine` names the machine, instead of its processor and cores. It exits `1`
+without that file, and with one of a run that did not pass. See
+[Build report](/lore/docs/project-build-report).
 
 ## Code
 

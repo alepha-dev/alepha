@@ -26,6 +26,7 @@ import { AdminMcpController } from "./controllers/AdminMcpController.ts";
 import { AdminProjectController } from "./controllers/AdminProjectController.ts";
 import { AdminReportController } from "./controllers/AdminReportController.ts";
 import { AgentHostController } from "./controllers/AgentHostController.ts";
+import { BuildReportController } from "./controllers/BuildReportController.ts";
 import { CodeRepositoryController } from "./controllers/CodeRepositoryController.ts";
 import { DashboardController } from "./controllers/DashboardController.ts";
 import { GitHubWebhookController } from "./controllers/GitHubWebhookController.ts";
@@ -70,6 +71,7 @@ import { UserDeletionHook } from "./hooks/UserDeletionHook.ts";
 import { UserDockHooks } from "./hooks/UserDockHooks.ts";
 import { AccountQuotaJobs } from "./jobs/AccountQuotaJobs.ts";
 import { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
+import { BuildReportJobs } from "./jobs/BuildReportJobs.ts";
 import { DefaultRankJobs } from "./jobs/DefaultRankJobs.ts";
 import { GitHubCodeAccountBackfillJobs } from "./jobs/GitHubCodeAccountBackfillJobs.ts";
 import { GitHubDeliveryJobs } from "./jobs/GitHubDeliveryJobs.ts";
@@ -127,6 +129,7 @@ import { BayRegistry } from "./services/BayRegistry.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 import { BotSignatures } from "./services/BotSignatures.ts";
 import { BranchJobs } from "./services/BranchJobs.ts";
+import { BuildReportService } from "./services/BuildReportService.ts";
 import { BuiltinBotRegistry } from "./services/BuiltinBotRegistry.ts";
 import { CardTileMetric } from "./services/CardTileMetric.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
@@ -673,6 +676,10 @@ export const LoreCoreApi = $module({
     QualityNumericMetrics,
     QualityJobs,
     QualityService,
+    // What a verification took and its builds weigh (#Q6817).
+    BuildReportJobs,
+    BuildReportService,
+    BuildReportController,
     CoverageThreshold,
     ProjectQualityReportService,
     QualityController,
@@ -1431,6 +1438,9 @@ export {
 } from "./services/AgentHostPlacementPreview.ts";
 
 // ---- Quality (#Q3070), core's since #Q4217 ----
+export { BuildReportController } from "./controllers/BuildReportController.ts";
+export { BuildReportJobs } from "./jobs/BuildReportJobs.ts";
+export { BuildReportService } from "./services/BuildReportService.ts";
 export { QualityController } from "./controllers/QualityController.ts";
 export { QualityReportsController } from "./controllers/QualityReportsController.ts";
 export { QualityJobs } from "./jobs/QualityJobs.ts";

@@ -241,13 +241,22 @@ describe("the lore binary, as installed", () => {
    * would have shipped `build`, `dev`, `db` and `verify` inside this binary,
    * under a second name and a second release cadence. Measured before the fix:
    * 25 commands.
+   *
+   * `lore build` is Lore's own group, and holds `push` alone (#Q6817): the
+   * Alepha CLI's `build` would be a command, with its flags.
    */
   it("carries none of the Alepha CLI's own commands", async () => {
     const result = await run(`"${LORE}" --help`, PROJECT_DIR);
 
-    for (const leaked of ["build", "dev", "pack", "verify", "typecheck"]) {
+    for (const leaked of ["dev", "pack", "verify", "typecheck"]) {
       expect(result.stdout).not.toContain(`lore ${leaked}`);
     }
+
+    const build = await run(`"${LORE}" build --help`, PROJECT_DIR);
+    expect(result.stdout).toContain("lore build <command>");
+    expect(
+      build.stdout.match(/^ +lore build \S+/gm)?.map((it) => it.trim()),
+    ).toEqual(["lore build push"]);
   });
 
   /**

@@ -17,6 +17,13 @@ export interface WorkspacePackOptions {
   root: string;
 
   /**
+   * The build's folder, relative to {@link root}. Defaults to the
+   * `build.output.dist` of this process's config, which is not the one of an
+   * app packed from the root of its workspace.
+   */
+  dist?: string;
+
+  /**
    * Project name for the artifact filename.
    *
    * Taken verbatim when given, so a caller that passes it can build the same
@@ -212,7 +219,8 @@ export class WorkspacePacker {
     const filename = `${project}-${tag}.tar.zst`;
     const outputPath = this.fs.join(outputDir, filename);
 
-    const includes = await this.resolveIncludes(root);
+    const dist = options.dist ?? this.build.output?.dist ?? "dist";
+    const includes = await this.resolveIncludes(root, dist);
 
     const write = async () => {
       // Under `.alepha/`, which every pack excludes, so an output directory
@@ -225,7 +233,7 @@ export class WorkspacePacker {
         await this.writeArchive(
           root,
           outputPath,
-          this.tarArguments(root, includes, staging),
+          this.tarArguments(root, includes, staging, dist),
         );
       } finally {
         await this.fs.rm(staging, { recursive: true, force: true });
@@ -258,14 +266,13 @@ export class WorkspacePacker {
     root: string,
     includes: string[],
     staging: string,
+    dist: string,
   ): string {
     const parts: string[] = [];
     for (const include of includes) {
       if (include === "dist") {
         // Unwrapped: its contents ARE the archive root.
-        parts.push(
-          `-C ${this.quote(this.fs.join(root, this.build.output?.dist ?? "dist"))} .`,
-        );
+        parts.push(`-C ${this.quote(this.fs.join(root, dist))} .`);
       } else {
         // Named, because a deployer looks for `migrations/<dialect>`, and
         // taken from the staged copy, which holds no `snapshot.json`.
@@ -429,17 +436,15 @@ export class WorkspacePacker {
    * What of `dist/` and `migrations/` exists, having refused the two shapes
    * that pack cleanly and then fail at deploy time.
    */
-  protected async resolveIncludes(root: string): Promise<string[]> {
+  protected async resolveIncludes(
+    root: string,
+    dist: string,
+  ): Promise<string[]> {
     const includes: string[] = [];
     for (const candidate of WorkspacePacker.CANDIDATES) {
       if (
         await this.fs.exists(
-          this.fs.join(
-            root,
-            candidate === "dist"
-              ? (this.build.output?.dist ?? "dist")
-              : candidate,
-          ),
+          this.fs.join(root, candidate === "dist" ? dist : candidate),
         )
       ) {
         includes.push(candidate);
@@ -451,11 +456,7 @@ export class WorkspacePacker {
         "dist/ missing: run `alepha build` before `alepha pack`.",
       );
     }
-    const manifestPath = this.fs.join(
-      root,
-      this.build.output?.dist ?? "dist",
-      "manifest.json",
-    );
+    const manifestPath = this.fs.join(root, dist, "manifest.json");
     if (!(await this.fs.exists(manifestPath))) {
       throw new AlephaError(
         `dist/manifest.json missing: it is required for prebuilt deploys. Rebuild with the current alepha version (\`alepha build\`).`,

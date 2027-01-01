@@ -20,7 +20,7 @@ Without a project override, the framework runs these steps sequentially:
 8. Run the browser tests ([`alepha e2e`](/docs/guides-testing-e2e-tests)) on that build, when the app has some.
 9. Clean generated build artifacts again.
 
-The first failure stops the pipeline. This checks the app's default build, not every runtime, deployed environment or SSR response. There are no verify flags: the `verify` key of `alepha.config.ts` changes the pipeline. Project CLI extensions can replace the command.
+The first failure stops the pipeline. This checks the app's default build, not every runtime, deployed environment or SSR response. The `verify` key of `alepha.config.ts` changes the pipeline, and [`--report`](#measure-a-run) records it. Project CLI extensions can replace the command.
 
 ## At the root of a workspace
 
@@ -57,9 +57,64 @@ export default defineConfig({
 | `before`, `after`                                                           | Extra tasks run before the first step and after the last one.                       |
 | `steps`                                                                     | Replaces the whole sequence: `before`, `after` and the keys above are then ignored. |
 
-A task is a command string, or `{ name, run }` to show it under a name. A task that fails stops the pipeline like a built-in step. The final clean runs before the `after` tasks, so one that needs the built `dist/` builds it itself, or the config sets `clean: false`.
+A task is a command string, or `{ name, run }` to show it under a name, with an optional `phase` for [the report](#measure-a-run). A task that fails stops the pipeline like a built-in step. The final clean runs before the `after` tasks, so one that needs the built `dist/` builds it itself, or the config sets `clean: false`.
 
 `check: false` at the top level of the config still removes the conventions check too (see [Conventions](/docs/guides-testing-conventions)).
+
+## Measure a run
+
+```bash
+alepha verify --report
+```
+
+The run writes `node_modules/.alepha/verify-report.json`, under the folder the command was typed in: how long each step took, and how big each build is. The same figures end the output. The file is removed when the command starts and says `"complete": true` only when every step passed.
+
+`durationMs` is the whole run as the clock saw it, not the sum of the steps: some may run at the same time. The wait for the command's slot on the machine and the reading of the sizes count in neither.
+
+Each step has its name, its duration and its **phase**: `lint` (the format pass included), `check`, `typecheck`, `test`, `migrations`, `build` or `e2e`. The phase of a task of yours is its `phase`, else what it runs (`yarn test`, `alepha build`), else its name (`e2e mobile`). A step that fits none, such as a clean or an install, is reported without one.
+
+```typescript
+verify: {
+  after: [{ name: "Devices", run: "node scripts/devices.ts", phase: "e2e" }],
+}
+```
+
+The sizes are in bytes, one entry per app, read right after the step that built it:
+
+| Figure         | What is counted                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `clientJs`     | The `.js` files of the public folder, each gzipped at level 9, added up. No source map.                                               |
+| `clientCss`    | The `.css` files, the same way                                                                                                        |
+| `clientChunks` | How many `.js` files the public folder has                                                                                            |
+| `server`       | The `.js` files outside the public folder, uncompressed. Of the first runtime only when the build has several.                        |
+| `packed`       | The archive `alepha pack` makes                                                                                                       |
+| `dependencies` | The packages the build bundled, from `dist/sbom.cdx.json`. Needs [`build.sbom`](/docs/cli-commands-build#software-bill-of-materials). |
+
+A figure the build does not have is left out, never written as 0. When a run builds an app twice, for a second runtime say, the first build is the app's, and the later one is reported under the name of its step. An app built inside a `test` step, by a spec that tries it, is not reported.
+
+Two builds of one commit do not weigh the very same: the entry file holds the build's date, so its hash changes, and with it the name other files call it by. Measured on an app of 609 chunks built in two folders, the client JavaScript differed by 0.03%, the server by 18 bytes and the archive by 0.2%. A change smaller than that says nothing.
+
+A repository whose `verify` is a command of its own records it with the same service:
+
+```typescript
+import { $inject, z } from "alepha";
+import { VerifyReporter } from "alepha/cli";
+import { $command } from "alepha/command";
+
+export class RepositoryCommands {
+  reporter = $inject(VerifyReporter);
+
+  verify = $command({
+    flags: z.object({ report: z.boolean().optional() }),
+    handler: ({ run, flags, root }) =>
+      this.reporter.record({ root, enabled: flags.report }, async () => {
+        await run("yarn lint");
+        await run(["yarn typecheck", "yarn test"]);
+        await run("yarn build");
+      }),
+  });
+}
+```
 
 ## This repository's inner loop
 

@@ -125,6 +125,8 @@ A package that names a machine tells `MachineUsageRegistry`: what refers to it (
 
 Coverage and test totals CI pushes (`lore quality push`, `QualityController`), the `quality_runs` table, Reports' Quality tab and General > Reports (`QualityRouter`, `QualityShell`), the tiles (`QualityDashboardMetrics`, `QualityNumericCatalog`), the event `coverage.dropped` and the coverage threshold (`CoverageThreshold`). Ship's, then Build's (#E162), and core's since Build went: gated by Reports' `quality` option, off by default. **A push is never gated**: `pushQualityRun` answers whatever the switches say (`capability-gate.spec.ts`). A run may come without `branches` and `statements`, which Bun does not measure (#Q6715): they stay absent everywhere, never 0.
 
+**Build reports** (#Q6817) sit beside it: what `alepha verify --report` measured, pushed by `lore build push` into `build_reports` (`BuildReportController`, `BuildReportService`, `BuildReportJobs`), one row per branch and UTC day, under `quality:push` and never gated either. The machine of a push made with a job's run key is read from that job, whatever the body says: durations of two machines do not compare.
+
 ## Capabilities: what a project DOES
 
 Since epic #36 (2026-09-06) a project is not a quest tracker with extras. It is

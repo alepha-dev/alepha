@@ -1,6 +1,7 @@
 import { connect } from "node:net";
 
-import { AlephaError, z } from "alepha";
+import { $inject, AlephaError, z } from "alepha";
+import { VerifyReporter } from "alepha/cli";
 import { $command } from "alepha/command";
 import { $logger } from "alepha/logger";
 
@@ -17,6 +18,7 @@ import { $logger } from "alepha/logger";
  */
 export class AlephaCommands {
   protected readonly log = $logger();
+  protected readonly reporter = $inject(VerifyReporter);
 
   public readonly clean = $command({
     description: "Will remove all generated files.",
@@ -133,8 +135,12 @@ export class AlephaCommands {
         .boolean()
         .describe("Accepted and ignored: this lane is always the fast one.")
         .optional(),
+      report: z
+        .boolean()
+        .describe(`Write each step's duration to ${VerifyReporter.FILE}`)
+        .optional(),
     }),
-    handler: async ({ run, flags }) => {
+    handler: async ({ run, flags, root }) => {
       // We need to force CI environment
       // -> tsdown has different behavior when run in CI
       process.env.CI = "true";
@@ -149,56 +155,58 @@ export class AlephaCommands {
         );
       }
 
-      // Install, but never `yarn clean`.
-      //
-      // The old lane opened with `yarn clean`, which removes every `dist` and
-      // every `packages/*/node_modules`. In a gate run once before a commit
-      // that was defensible; in a loop run three to eleven times a session it
-      // is what made each run cold, and it broke the next command as well - a
-      // `yarn e2e` straight after a verify died on `Cannot find module dist`,
-      // which reads as a fixture bug rather than as the previous command
-      // having deleted the build. An inner loop must not delete what the next
-      // command needs.
-      await run("yarn");
+      await this.reporter.record({ root, enabled: flags.report }, async () => {
+        // Install, but never `yarn clean`.
+        //
+        // The old lane opened with `yarn clean`, which removes every `dist` and
+        // every `packages/*/node_modules`. In a gate run once before a commit
+        // that was defensible; in a loop run three to eleven times a session it
+        // is what made each run cold, and it broke the next command as well - a
+        // `yarn e2e` straight after a verify died on `Cannot find module dist`,
+        // which reads as a fixture bug rather than as the previous command
+        // having deleted the build. An inner loop must not delete what the next
+        // command needs.
+        await run("yarn");
 
-      // `gen`, then `lint`, before anything reads the tree: the order CI's
-      // `checks` job has always used. `gen` runs the docs generators
-      // (`gen:docs`, `gen:tree`) and nothing else (#Q3913).
-      //
-      // The first step was a bare `lint` until #Q2358, on the grounds that this
-      // lane had nothing generated to format. It did: the reference pages are
-      // tracked, and `check:docs` below scans them. Without a regeneration it
-      // scanned whatever the checkout generated last, while CI scanned pages
-      // generated from the commit, so a JSDoc that broke a docs rule was green
-      // here and red there (#Q2357, four commits on a red main). Now the pages
-      // are this commit's own, and `check:docs` refuses any that differ from
-      // what is staged.
-      //
-      // It rewrites only what the generators own, which is the point: the
-      // diff it leaves is the one to stage. It also materialises the
-      // untracked outputs a fresh worktree lacks (`../docs/.gen`), which
-      // `lint` and the suite both read.
-      await run(`yarn gen`);
-      await run(`yarn lint`);
-      await run([
-        `yarn typecheck`,
-        `yarn check:deps`,
-        `yarn check:conventions`,
-        `yarn check:docs`,
-        `yarn check:migrations`,
-      ]);
-      await this.assertServicesUp();
+        // `gen`, then `lint`, before anything reads the tree: the order CI's
+        // `checks` job has always used. `gen` runs the docs generators
+        // (`gen:docs`, `gen:tree`) and nothing else (#Q3913).
+        //
+        // The first step was a bare `lint` until #Q2358, on the grounds that this
+        // lane had nothing generated to format. It did: the reference pages are
+        // tracked, and `check:docs` below scans them. Without a regeneration it
+        // scanned whatever the checkout generated last, while CI scanned pages
+        // generated from the commit, so a JSDoc that broke a docs rule was green
+        // here and red there (#Q2357, four commits on a red main). Now the pages
+        // are this commit's own, and `check:docs` refuses any that differ from
+        // what is staged.
+        //
+        // It rewrites only what the generators own, which is the point: the
+        // diff it leaves is the one to stage. It also materialises the
+        // untracked outputs a fresh worktree lacks (`../docs/.gen`), which
+        // `lint` and the suite both read.
+        await run(`yarn gen`);
+        await run(`yarn lint`);
+        await run([
+          `yarn typecheck`,
+          `yarn check:deps`,
+          `yarn check:conventions`,
+          `yarn check:docs`,
+          `yarn check:migrations`,
+        ]);
+        await this.assertServicesUp();
 
-      // Sequential, not a parallel group: `test:bun` drives the same postgres
-      // on 15432 as `test` does, so running them together is one process
-      // interleaving with itself, and a good suspect for a flake that never
-      // reproduces the same way twice.
-      await run(`yarn test`);
-      await run(`yarn test:bun`);
-      // The MQTT contract suite on Mosquitto (#E88). Last and on its own: it
-      // is the one step that needs the broker, and a red one here reads as
-      // "the MQTT contract failed", not as a random unit test.
-      await run(`yarn test:broker`);
+        // Sequential, not a parallel group: `test:bun` drives the same postgres
+        // on 15432 as `test` does, so running them together is one process
+        // interleaving with itself, and a good suspect for a flake that never
+        // reproduces the same way twice.
+        await run(`yarn test`);
+        await run(`yarn test:bun`);
+        // The MQTT contract suite on Mosquitto (#E88). Last and on its own: it
+        // is the one step that needs the broker, and a red one here reads as
+        // "the MQTT contract failed", not as a random unit test.
+        await run(`yarn test:broker`);
+      });
     },
   });
 

@@ -1,5 +1,6 @@
 import { ProjectMergeController, ProjectMergeService } from "@lore/core/api";
 import {
+  buildReports,
   comments,
   machineProjects,
   machines,
@@ -37,6 +38,7 @@ class Probe {
   public readonly instances = $repository(appInstances);
   public readonly sigils = $repository(sigils);
   public readonly quality = $repository(qualityRuns);
+  public readonly reports = $repository(buildReports);
   public readonly members = $repository(organizationMembers);
   public readonly comments = $repository(comments);
   public readonly machines = $repository(machines);
@@ -258,6 +260,19 @@ describe("ProjectMergeService across every module", () => {
       });
     const kept = await run(target.id);
     const dropped = await run(source.id);
+    const report = (projectId: number, branch: string) =>
+      ctx.probe.reports.create({
+        projectId,
+        day: "2026-10-27",
+        commitSha: "abcdef1",
+        branch,
+        durationMs: 1,
+        steps: [],
+        apps: [],
+      });
+    await report(target.id, "main");
+    await report(source.id, "main");
+    await report(source.id, "mobile/main");
 
     const plan = await ctx.merge.merge(source.id, target.id);
 
@@ -266,6 +281,12 @@ describe("ProjectMergeService across every module", () => {
     expect(moved.tokenHash).toBe("hash");
     expect(await ctx.probe.quality.findById(kept.id)).toBeDefined();
     expect(await ctx.probe.quality.findById(dropped.id)).toBeUndefined();
+    const reports = await ctx.probe.reports.findMany({});
+    expect(reports.every((it) => it.projectId === target.id)).toBe(true);
+    expect(reports.map((it) => it.branch).sort()).toEqual([
+      "main",
+      "mobile/main",
+    ]);
     const capabilities = await ctx.repos.capabilities.findMany({
       where: { projectId: { eq: target.id } },
     });

@@ -1,4 +1,5 @@
-import { z } from "alepha";
+import { $inject, z } from "alepha";
+import { VerifyReporter } from "alepha/cli";
 import { $command } from "alepha/command";
 
 /**
@@ -8,6 +9,8 @@ import { $command } from "alepha/command";
  * built-ins.
  */
 export class LoreCommands {
+  protected readonly reporter = $inject(VerifyReporter);
+
   public readonly clean = $command({
     description: "Will remove all generated files.",
     handler: async ({ run }) => {
@@ -41,31 +44,39 @@ export class LoreCommands {
         .boolean()
         .describe("Skip the build and the e2e suites")
         .optional(),
+      report: z
+        .boolean()
+        .describe(
+          `Write each step's duration and the build's sizes to ${VerifyReporter.FILE}`,
+        )
+        .optional(),
     }),
     progress: true,
     exclusive: true,
-    handler: async ({ run, flags }) => {
+    handler: async ({ run, flags, root }) => {
       process.env.CI = "true";
       process.env.YARN_ENABLE_IMMUTABLE_INSTALLS = "false";
 
-      await run("yarn");
-      await run("yarn lint");
-      await run([
-        "yarn typecheck",
-        "yarn check:deps",
-        "yarn check:conventions",
-        "yarn check:i18n",
-        "yarn check:migrations",
-      ]);
-      await run("yarn test");
+      await this.reporter.record({ root, enabled: flags.report }, async () => {
+        await run("yarn");
+        await run("yarn lint");
+        await run([
+          "yarn typecheck",
+          "yarn check:deps",
+          "yarn check:conventions",
+          "yarn check:i18n",
+          "yarn check:migrations",
+        ]);
+        await run("yarn test");
 
-      if (flags.fast) {
-        return;
-      }
+        if (flags.fast) {
+          return;
+        }
 
-      await run("yarn build");
-      await run("yarn e2e");
-      await run("yarn e2e-cli");
+        await run("yarn build");
+        await run("yarn e2e");
+        await run("yarn e2e-cli");
+      });
     },
   });
 }
