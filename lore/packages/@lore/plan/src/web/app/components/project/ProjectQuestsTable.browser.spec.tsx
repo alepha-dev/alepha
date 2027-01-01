@@ -15,7 +15,7 @@ import {
   within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
-import { AlephaDateTime } from "alepha/datetime";
+import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
@@ -113,10 +113,14 @@ class FakeLinkProvider extends LinkProvider {
    */
   readied: number[] = [];
   /**
-   * The state `getJob` answers for an agent's job (#Q4410), set before a
+   * The state `listProjectJobs` answers for an agent's job (#Q4410), set before a
    * mount.
    */
   static jobStatus = "running";
+  /**
+   * The ids of each `listProjectJobs` call, one entry per call.
+   */
+  jobReads: string[][] = [];
   /**
    * The user's preferences as the server holds them (#Q4417), by key. Static
    * so a spec can seed what "another device" saved before the mount, and
@@ -193,10 +197,16 @@ class FakeLinkProvider extends LinkProvider {
           this.created.push(config.body.title);
           return quest;
         }),
-        getJob: action(async (config: { params: { jobId: string } }) => ({
-          id: config.params.jobId,
-          status: FakeLinkProvider.jobStatus,
-        })),
+        listProjectJobs: action(async (config: { query: { ids: string } }) => {
+          const ids = config.query.ids.split(",");
+          this.jobReads.push(ids);
+          return {
+            items: ids.map((id) => ({
+              id,
+              status: FakeLinkProvider.jobStatus,
+            })),
+          };
+        }),
         getProjectUsers: action(async () => [
           { id: "00000000-0000-4000-8000-0000000000aa", username: "ana" },
         ]),
@@ -1127,6 +1137,92 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       expect(
         within(card).getByTestId("quest-agent-card-ended").textContent,
       ).toContain("This job has ended");
+    });
+
+    const rest = (link: HTMLElement) => {
+      fireEvent.mouseEnter(link);
+      fireEvent.pointerEnter(link);
+      fireEvent.focus(link);
+    };
+    const leave = (link: HTMLElement) => {
+      fireEvent.pointerLeave(link);
+      fireEvent.mouseLeave(link);
+      fireEvent.blur(link);
+    };
+
+    it("reads the job once for a sweep over the column, and again once the answer is old (#Q6857)", async () => {
+      const { view, links } = await mount(
+        [1, 2, 3, 4, 5, 6, 7].map((id) => building("claude", id)),
+      );
+      const avatars = await view.findAllByTestId("quest-agent-job");
+      expect(avatars).toHaveLength(7);
+      await waitFor(() => expect(links.jobReads).toEqual([[jobId]]));
+      // The sweep takes seconds: the answer must not age on a loaded machine.
+      const time = alepha!.inject(DateTimeProvider);
+      time.pause();
+      for (const avatar of avatars) {
+        rest(avatar);
+        await screen.findByTestId("quest-agent-card");
+        leave(avatar);
+        await waitFor(() =>
+          expect(screen.queryByTestId("quest-agent-card")).toBeNull(),
+        );
+      }
+      expect(links.jobReads).toHaveLength(1);
+
+      // Older than a few seconds: the card that opens reads the job again.
+      await time.travel([10, "seconds"]);
+      rest(avatars[3] as HTMLElement);
+      await waitFor(() => expect(links.jobReads).toHaveLength(2));
+    });
+
+    it("reads the jobs of a page in one request, however many they are (#Q6857)", async () => {
+      const ids = [1, 2, 3, 4, 5, 6, 7].map(
+        (it) => `0b3c6a2e-1d4f-4a8b-9c7d-2e5f6a7b8c0${it}`,
+      );
+      const { view, links } = await mount(
+        ids.map((id, index) => ({
+          ...building("claude", index + 1),
+          agentJobId: id,
+        })),
+      );
+      await view.findAllByTestId("quest-agent-job");
+      await waitFor(() => expect(links.jobReads).toHaveLength(1));
+      expect([...(links.jobReads[0] ?? [])].sort()).toEqual(ids);
+    });
+
+    it("keeps an open card on a running job live, and turns the avatar grey once it ended (#Q4434, #Q6857)", async () => {
+      onTestFinished(() => {
+        FakeLinkProvider.jobStatus = "running";
+      });
+      const { view, links } = await mount([
+        building("claude"),
+        building("claude", 2),
+      ]);
+      const avatars = await view.findAllByTestId("quest-agent-job");
+      await waitFor(() => expect(links.jobReads).toHaveLength(1));
+      // The second row: the first one's read is the answer it opens on.
+      rest(avatars[1] as HTMLElement);
+      const card = await screen.findByTestId("quest-agent-card");
+      await waitFor(() =>
+        expect(
+          within(card).getByTestId("quest-agent-card-status").textContent,
+        ).toBe("Running"),
+      );
+      expect(links.jobReads).toHaveLength(1);
+
+      const time = alepha!.inject(DateTimeProvider);
+      time.pause();
+      FakeLinkProvider.jobStatus = "succeeded";
+      await time.travel([3, "seconds"]);
+      await waitFor(() =>
+        expect(avatars[1]?.getAttribute("data-ended")).toBe("true"),
+      );
+      expect(avatars[0]?.getAttribute("data-ended")).toBe("true");
+      // Ended: nothing left to follow.
+      const reads = links.jobReads.length;
+      await time.travel([10, "seconds"]);
+      expect(links.jobReads).toHaveLength(reads);
     });
 
     it("falls back to the robot for an agent with no known icon", async () => {
