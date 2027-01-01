@@ -9,9 +9,11 @@
     "./machine": "./src/machine/index.ts",
     "./mcp": "./src/mcp/index.ts",
     "./web": "./src/web/index.ts",
+    "./view": "./src/view/index.ts",
     "./schemas": "./src/schemas/index.ts",
     "./testing": "./src/testing/index.ts",
     "./testing/machines": "./src/testing/machines.ts",
+    "./testing/view": "./src/testing/view.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -22,7 +22,7 @@ import { dirname, join, normalize } from "node:path";
  * is {@link LorePackageGraph.GRAPH}; changing the direction is a one-line edit
  * there, and nowhere else.
  *
- * Beyond the graph, every import out of a package file obeys four rules:
+ * Beyond the graph, every import out of a package file obeys these rules:
  *
  * - **No deep import.** Another package is reached through a subpath its
  *   `exports` declares (`@lore/core/api`), never a file inside it.
@@ -32,6 +32,13 @@ import { dirname, join, normalize } from "node:path";
  * - **`./api` and `./mcp` never reach `./web`.** Neither a cross-package
  *   `@lore/<pkg>/web` import nor a relative path into `src/web/` is allowed:
  *   shared isomorphic helpers live under `src/schemas/` (`./schemas`).
+ * - **`src/view` is a closed list** (#E275). A view an MCP host shows is one
+ *   document sent whole on each read, in a frame with no router and no
+ *   container: at run time it imports {@link LorePackageGraph.VIEW_IMPORTS},
+ *   another package's `./view`, and files of its own package outside
+ *   `src/api`, `src/mcp` and the `src/schemas` barrel, which brings Zod.
+ *   Anything else is `import type`. `./api` and `./mcp` reach a view through
+ *   `import()` only, or React would be in the server.
  * - **No package imports an app.** Neither `lore` (the app's own package
  *   name) nor a relative path out of the package.
  * - **No `@/`.** Vite reads the alias from `apps/lore/tsconfig.json` only, so
@@ -70,6 +77,21 @@ export class LorePackageGraph {
    * another package.
    */
   public static readonly SERVER_SUBPATHS = ["api", "mcp"];
+
+  /**
+   * What a `src/view` file may import at run time, beside `@lore/<pkg>/view`
+   * and its own package's files. Each one is small, and reaches neither the
+   * router, the container nor Zod.
+   */
+  public static readonly VIEW_IMPORTS = [
+    "react",
+    "alepha/mcp/view",
+    "@alepha/ui/view",
+    "@alepha/ui/view.css",
+    "lucide-react",
+    "react-markdown",
+    "remark-gfm",
+  ];
 
   /**
    * Every static `import`/`export … from`, every side-effect `import "…"` and
@@ -112,6 +134,7 @@ export class LorePackageGraph {
     }
 
     const isWeb = file.startsWith(`packages/@lore/${from}/src/web/`);
+    const isView = file.startsWith(`packages/@lore/${from}/src/view/`);
     const isServer =
       file.startsWith(`packages/@lore/${from}/src/api/`) ||
       file.startsWith(`packages/@lore/${from}/src/mcp/`);
@@ -126,6 +149,7 @@ export class LorePackageGraph {
         continue;
       }
       const typeOnly = clause !== undefined && this.isTypeOnly(clause);
+      const dynamic = /\bimport\s*\(/.test(match[0]);
 
       if (specifier.startsWith("@/")) {
         refuse(
@@ -143,8 +167,25 @@ export class LorePackageGraph {
         continue;
       }
 
-      if (specifier.startsWith(".")) {
-        const target = normalize(join(dirname(file), specifier));
+      const target = specifier.startsWith(".")
+        ? normalize(join(dirname(file), specifier))
+        : undefined;
+      if (isView && !typeOnly && !this.isViewImport(from, specifier, target)) {
+        refuse(
+          specifier,
+          `a file of src/view imports at run time ${LorePackageGraph.VIEW_IMPORTS.join(", ")}, @lore/<pkg>/view, and its own package's files outside src/api, src/mcp and the src/schemas barrel; make it \`import type\`, or move what it needs`,
+        );
+        continue;
+      }
+      if (isServer && !dynamic && this.isViewTarget(from, specifier, target)) {
+        refuse(
+          specifier,
+          `@lore/${from} server code (src/api, src/mcp) reaches a view through import() only, inside a tool's \`ui.view\`; a static import puts React in the server`,
+        );
+        continue;
+      }
+
+      if (target !== undefined) {
         if (!target.startsWith(`packages/@lore/${from}/`)) {
           refuse(
             specifier,
@@ -230,6 +271,45 @@ export class LorePackageGraph {
     }
 
     return violations;
+  }
+
+  /**
+   * Whether a `src/view` file may import this at run time. A path out of the
+   * package and an edge the graph lacks pass here, and are refused by the
+   * rules that name them.
+   */
+  protected isViewImport(
+    from: string,
+    specifier: string,
+    target: string | undefined,
+  ): boolean {
+    if (target !== undefined) {
+      const src = `packages/@lore/${from}/src`;
+      return !(
+        [`${src}/api`, `${src}/mcp`].some(
+          (it) => target === it || target.startsWith(`${it}/`),
+        ) || [`${src}/schemas`, `${src}/schemas/index.ts`].includes(target)
+      );
+    }
+    return (
+      LorePackageGraph.VIEW_IMPORTS.includes(specifier) ||
+      /^@lore\/[^/]+\/view$/.test(specifier)
+    );
+  }
+
+  /**
+   * Whether an import names a view: a file of the package's `src/view`, or
+   * any package's `./view`.
+   */
+  protected isViewTarget(
+    from: string,
+    specifier: string,
+    target: string | undefined,
+  ): boolean {
+    const view = `packages/@lore/${from}/src/view`;
+    return target !== undefined
+      ? target === view || target.startsWith(`${view}/`)
+      : /^@lore\/[^/]+\/view$/.test(specifier);
   }
 
   /**

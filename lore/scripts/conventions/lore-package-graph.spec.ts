@@ -3,7 +3,7 @@ import { describe, it } from "vitest";
 import { LorePackageGraph } from "./lore-package-graph.ts";
 
 const exports = {
-  core: ["api", "mcp", "web", "schemas", "testing"],
+  core: ["api", "mcp", "web", "view", "schemas", "testing"],
   plan: ["api", "mcp", "web", "schemas"],
   remember: ["api", "mcp", "web", "schemas"],
   ship: ["api", "mcp", "web", "schemas"],
@@ -223,5 +223,108 @@ describe("LorePackageGraph", () => {
         'import { LorePlanApi } from "@lore/plan/api";',
       ),
     ).toEqual([]);
+  });
+
+  it("lets a view import its closed list, its own files and another package's view", ({
+    expect,
+  }) => {
+    const source = [
+      'import "@alepha/ui/view.css";',
+      'import "./JobCard.css";',
+      'import { Button, Card } from "@alepha/ui/view";',
+      'import { OpenInLore } from "@lore/core/view";',
+      'import type { HostJobResource } from "@lore/core/schemas";',
+      'import type { PromptRunController } from "../api/controllers/PromptRunController.ts";',
+      'import { type ReactNode, useState } from "react";',
+      'import { useMcpApp } from "alepha/mcp/view";',
+      'import { Square } from "lucide-react";',
+      'import Markdown from "react-markdown";',
+      'import remarkGfm from "remark-gfm";',
+      'import { durationText } from "../web/app/components/host-jobs/jobText.ts";',
+      'import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";',
+    ].join("\n");
+
+    expect(
+      graph.check("packages/@lore/prompts/src/view/JobCard.tsx", source),
+    ).toEqual([]);
+  });
+
+  it("refuses a view any other run-time import, naming each one", ({
+    expect,
+  }) => {
+    for (const specifier of [
+      "@lore/core/api",
+      "@lore/core/web",
+      "@lore/core/schemas",
+      "@lore/core/testing",
+      "@lore/prompts/schemas",
+      "@alepha/ui",
+      "@alepha/ui/markdown",
+      "alepha",
+      "alepha/datetime",
+      "alepha/react/router",
+      "recharts",
+      "../api/index.ts",
+      "../mcp/schemas/promptSchemas.ts",
+      "../schemas",
+      "../schemas/index.ts",
+    ]) {
+      for (const source of [
+        `import { thing } from "${specifier}";`,
+        `export * from "${specifier}";`,
+        `const lazy = () => import("${specifier}");`,
+      ]) {
+        const violations = graph.check(
+          "packages/@lore/prompts/src/view/JobCard.tsx",
+          source,
+        );
+        expect(violations, source).toHaveLength(1);
+        expect(violations[0]).toContain(`"${specifier}"`);
+        expect(violations[0]).toContain("src/view");
+      }
+    }
+  });
+
+  it("keeps the graph's edges for a view: another feature's view is refused", ({
+    expect,
+  }) => {
+    const violations = new LorePackageGraph({
+      ...exports,
+      plan: [...exports.plan, "view"],
+    }).check(
+      "packages/@lore/prompts/src/view/JobCard.tsx",
+      'import { QuestLine } from "@lore/plan/view";',
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("@lore/prompts -> @lore/plan");
+  });
+
+  it("lets server code reach a view through import() and nothing else", ({
+    expect,
+  }) => {
+    const file = "packages/@lore/prompts/src/mcp/tools/PromptTools.ts";
+    expect(
+      graph.check(
+        file,
+        'const ui = { view: () => import("../../view/JobCard.tsx") };',
+      ),
+    ).toEqual([]);
+
+    for (const source of [
+      'import JobCard from "../../view/JobCard.tsx";',
+      'import "../../view/JobCard.tsx";',
+      'export { default } from "../../view/JobCard.tsx";',
+      'import { OpenInLore } from "@lore/core/view";',
+    ]) {
+      const violations = graph.check(file, source);
+      expect(violations, source).toHaveLength(1);
+      expect(violations[0]).toContain("import()");
+    }
+    expect(
+      graph.check(
+        "packages/@lore/core/src/api/services/Thing.ts",
+        'import { viewNow } from "../../view/viewNow.ts";',
+      ),
+    ).toHaveLength(1);
   });
 });
