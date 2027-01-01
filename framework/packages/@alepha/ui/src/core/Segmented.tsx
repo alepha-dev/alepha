@@ -80,8 +80,9 @@ export interface SegmentedProps extends Omit<
    */
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   /**
-   * The box behind the segments. `subtle` (the default) is a translucent
-   * muted wash that lets the surface show through; `solid` is the page's
+   * The box behind the segments. `subtle` (the default) is the card's
+   * white in light, and in dark a translucent muted wash that lets the
+   * surface show through; `solid` is the page's
    * own background, the fill of an input or an outlined button, for a
    * control sitting in a toolbar beside them; `ghost` draws no border,
    * track colour or padding, letting an outer container act as the frame.
@@ -618,7 +619,7 @@ export const Segmented = (props: SegmentedProps) => {
           ? "border-0 bg-transparent p-0"
           : variant === "solid"
             ? "border-border bg-background border p-0.5"
-            : "border-border bg-muted/40 border p-0.5",
+            : "border-border bg-card dark:bg-muted/40 border p-0.5",
         // `w-fit` rather than nothing: a flex item with an `auto` width is
         // stretched by a column parent, so only an explicit width keeps the
         // control the size of its labels. No `max-w-full`: clamping the box to

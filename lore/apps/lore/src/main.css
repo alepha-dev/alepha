@@ -348,10 +348,17 @@ body::before {
 
 :root {
   --background: oklch(0.98 0 0);
+  /* The greys drawn on that page keep the kit's 3% step from it (#Q6835): a
+   * chat bubble, inline code, a tag. `--muted-foreground` (0.53) measures
+   * 4.53:1 on it, so a darker one needs a darker text too. */
+  --secondary: oklch(0.95 0 0);
+  --muted: oklch(0.95 0 0);
 }
 
 .dark {
   --background: oklch(0.145 0 0);
+  --secondary: oklch(0.269 0 0);
+  --muted: oklch(0.269 0 0);
 }
 
 /* ────────────────────────────────────────────────────────────────────────

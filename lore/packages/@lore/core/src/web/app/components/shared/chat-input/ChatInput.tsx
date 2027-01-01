@@ -671,7 +671,7 @@ const ChatInput = (props: ChatInputProps) => {
         props.onFiles([...event.dataTransfer.files]);
       }}
       className={cn(
-        "border-border bg-background dark:bg-input/20 focus-within:border-ring focus-within:ring-ring/30 relative flex flex-col rounded-2xl border shadow-xs transition-colors focus-within:ring-2",
+        "border-border bg-card dark:bg-input/20 focus-within:border-ring focus-within:ring-ring/30 relative flex flex-col rounded-2xl border shadow-xs transition-colors focus-within:ring-2",
         dragging && "ring-primary border-primary ring-2",
         props.disabled && "bg-muted/50",
         props.className,

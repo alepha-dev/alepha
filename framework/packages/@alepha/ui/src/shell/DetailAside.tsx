@@ -167,12 +167,14 @@ export const DetailAside = (props: DetailAsideProps) => {
           rows sit in the rounded corners and anything they gain later (a hover
           tint, a status band) would square them off.
 
-          The tint is `bg-muted/40`, not `bg-muted`. The card once wore the
+          In light the card is the card's white, which stands out from the
+          page's grey column behind it. In dark it is a tint, `bg-muted/40`,
+          not `bg-muted`. The card once wore the
           table header's fold (`bg-muted` under a `--bevel` line on every
           row), and badges and controls inside a row came out the same colour
           as the card they sat on. At 40% the card stays a step below them. Plain `bg-muted/40` is not in the state-layer
           redirect in `theme.css` (only its `hover:` form is). */}
-      <dl className="bg-muted/40 flex flex-col divide-y overflow-hidden rounded-lg border text-sm">
+      <dl className="bg-card dark:bg-muted/40 flex flex-col divide-y overflow-hidden rounded-lg border text-sm">
         {props.rows.map((row) => (
           <div
             key={row.label}
