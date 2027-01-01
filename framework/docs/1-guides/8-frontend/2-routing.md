@@ -520,8 +520,8 @@ rebuilding:
 `$pageAdmin` is `$pageNav` already parented to the admin shell, so one call
 adds a page to its sidebar with no separate registration - the shell reads
 each page's own `nav` metadata. Put your pages in your own `nav.group` at
-`order: 100` to `999`, where they sort between the shell's built-in groups
-(the built-ins are parked at 1 and at 1000 and up), and gate with
+`order: 100` to `999`, where they sort after the Dashboard (0) and before the
+built-in groups (1000 and up), and gate with
 `can: () => this.someApi.someAction.can()` rather than `permission` alone,
 because a permission is self-declaring and stays granted over an API that was
 never mounted.
