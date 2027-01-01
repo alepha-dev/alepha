@@ -397,10 +397,16 @@ actor module to register. See [the topology rule](/docs/guides-persistence-actor
 `captchaRequired` puts a captcha in front of the flows that create work for
 an anonymous caller: registration (`POST /users/register`), password reset
 (`POST /users/password-reset`) and the send step of a sign-in by email code
-(`POST /_auth/code`), all of which send mail in your name. The password form
-is not gated: `loginRateLimit` covers it. The token is checked before any lookup or side effect, so
-a bot cannot probe which addresses exist without solving it, and a missing or
-refused token answers **400**.
+(`POST /_auth/code`, and `POST /_auth/start` when it sends the code), all of
+which send mail in your name. The password form is not gated: `loginRateLimit`
+covers it. A missing or refused token answers **400**, before the answer says
+anything about the account, so a bot cannot probe which addresses exist without
+solving the captcha.
+
+`POST /_auth/start` is the exception: it looks the account up first, and asks
+for the token only when it is about to send a code. An account that has a
+password is answered without one, so this route can tell that an account
+exists: `loginRateLimit` bounds how many times one client address may ask.
 
 ```typescript check
 import { $realm } from "alepha/api/users";
@@ -971,7 +977,7 @@ Declared paths are shown; as `$action`s they serve under the `/api` prefix
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MyProfileController`    | `GET`/`PATCH /users/me`, `POST /users/me/email-verification`, `POST /users/me/email-verification/verify`                                                                                                                                    |
 | `MyAvatarController`     | `POST`/`DELETE /users/me/avatar`                                                                                                                                                                                                            |
-| `MyIdentityController`   | `GET /users/me/identities`, `POST /users/me/identities/password`, `DELETE /users/me/identities/:id`                                                                                                                                         |
+| `MyIdentityController`   | `GET /users/me/identities`, `POST /users/me/identities/link`, `POST /users/me/identities/password`, `DELETE /users/me/identities/:id`                                                                                                       |
 | `MyPasswordController`   | `POST /users/me/password`, `DELETE /users/me/password`                                                                                                                                                                                      |
 | `MySessionController`    | `GET /users/me/sessions`, `DELETE /users/me/sessions/:id`, `POST /users/me/sessions/revoke-others`                                                                                                                                          |
 | `MyConnectionController` | `GET /users/me/connections`, `DELETE /users/me/connections/:id`                                                                                                                                                                             |
