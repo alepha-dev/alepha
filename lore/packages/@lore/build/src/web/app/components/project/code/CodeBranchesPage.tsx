@@ -12,7 +12,13 @@ import {
   type I18n,
   LoreEmptyState,
 } from "@lore/core/web";
-import { useAction, useClient, useQuery, useStore } from "alepha/react";
+import {
+  useAction,
+  useAlepha,
+  useClient,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   GitBranch,
@@ -25,7 +31,7 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { CodeBrowserController } from "../../../../../api/controllers/CodeBrowserController.ts";
 import { currentCodeRepoAtom } from "../../../atoms/currentCodeRepoAtom.ts";
@@ -45,6 +51,7 @@ const CodeBranchesPage = () => {
   const dialog = useDialog();
   const toaster = useToast();
   const api = useClient<CodeBrowserController>();
+  const alepha = useAlepha();
   const [project] = useStore(currentProjectAtom);
   const [detail] = useStore(currentCodeRepoAtom);
   const [search, setSearch] = useState("");
@@ -107,6 +114,18 @@ const CodeBranchesPage = () => {
     [api, dialog, project?.id, refetch],
   );
   const branches = data?.branches;
+  // The tab counts the branches the repository was opened with: it follows
+  // each list read since (#Q6834).
+  useEffect(() => {
+    const held = alepha.store.get(currentCodeRepoAtom);
+    if (!branches || !held) return;
+    if (held.repository.projectId !== project?.id) return;
+    const listed = branches
+      .map((it) => ({ name: it.name, sha: it.sha }))
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+    if (JSON.stringify(held.branches) === JSON.stringify(listed)) return;
+    alepha.store.set(currentCodeRepoAtom, { ...held, branches: listed });
+  }, [alepha, branches, project?.id]);
   const groups = useMemo(
     () => codeBranchGroups(branches ?? [], search),
     [branches, search],

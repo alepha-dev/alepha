@@ -188,6 +188,11 @@ describe("code browser: branches and tags", () => {
     };
     await mount(<CodeBranchesPage />);
     const epic = await screen.findByTestId("code-branches-epics");
+    // What the Branches tab counts follows the list, in place of what the
+    // repository was opened with (#Q6834).
+    const held = () =>
+      alepha!.store.get(currentCodeRepoAtom)?.branches.map((it) => it.name);
+    expect(held()).toEqual(["e/3", "main", "q/1", "q/2"]);
     expect(epic.textContent).toContain("#E3 The logbook");
     expect(epic.textContent).toContain("4 of 7 quests");
     expect(
@@ -205,6 +210,7 @@ describe("code browser: branches and tags", () => {
     await waitFor(() => expect(deleted).toEqual([["q/1", "q/2"]]));
     await waitFor(() => expect(screen.queryByText("q/1")).toBeNull());
     expect(screen.queryByTestId("code-branches-clean")).toBeNull();
+    expect(held()).toEqual(["e/3", "main"]);
 
     fireEvent.change(screen.getByLabelText("Find a branch or a quest"), {
       target: { value: "#e3" },
