@@ -7,7 +7,7 @@ import type { PromptArg } from "@lore/core/schemas";
 import { createTestMember, createTestProject } from "@lore/core/testing";
 import { releases } from "@lore/plan/schemas";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
-import { PromptController } from "@lore/prompts/api";
+import { PromptController, ShadowedPrompts } from "@lore/prompts/api";
 import { prompts } from "@lore/prompts/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
@@ -920,6 +920,155 @@ describe("prompts", () => {
       "work-quest",
     ]);
     expect(merged.find((it) => it.name === "work-quest")!.source).toBe("read");
+  });
+
+  it("gives a custom prompt's name to a new built-in: one row with its trigger, the words kept under another name (#Q6878)", async ({
+    expect,
+  }) => {
+    const other = await createTestProject(alepha);
+    const mine = {
+      name: "tidy-up",
+      title: "Our tidy-up",
+      description: "What we tidy",
+      text: "Tidy {{area.value}}",
+      args: [
+        { name: "area", type: "choice" as const, accepts: ["docs", "code"] },
+      ],
+      source: "write" as const,
+      concurrency: "queue" as const,
+      branch: "batch" as const,
+      createdBy: owner.id,
+    };
+    const jobId = "00000000-0000-4000-8000-000000000001";
+    await rows.create({
+      ...mine,
+      projectId: project.id,
+      schedule: "daily",
+      dailyHour: 7,
+      nextRunAt: "2030-01-01T07:00:00.000Z",
+      argValues: { area: "code" },
+      model: "opus",
+      pins: ["quests"],
+      lastJobId: jobId,
+    });
+    await rows.create({
+      projectId: project.id,
+      name: "tidy-up-custom",
+      text: "Taken",
+    });
+    await rows.create({ ...mine, projectId: other.id });
+    registry.register({
+      name: "tidy-up",
+      title: "Tidy up",
+      description: "Lore's own",
+      args: [],
+      source: "read",
+      permission: "machine:update",
+      text: "Lore tidies",
+      oneShot: true,
+    });
+
+    const shadowed = alepha.inject(ShadowedPrompts);
+    // Two replicas starting together split each row once.
+    const counts = await Promise.all([shadowed.repair(), shadowed.repair()]);
+    expect(counts[0]! + counts[1]!).toBe(2);
+    expect(await shadowed.repair()).toBe(0);
+
+    const items = (await list()).filter((it) => it.name.startsWith("tidy-up"));
+    expect(items.map((it) => it.name)).toEqual([
+      "tidy-up",
+      "tidy-up-custom",
+      "tidy-up-custom-2",
+    ]);
+    expect(items[0]).toMatchObject({
+      builtin: true,
+      title: "Tidy up",
+      text: "Lore tidies",
+      concurrency: "unique",
+      source: "write",
+      model: "opus",
+      on: "daily@7",
+      nextRunAt: "2030-01-01T07:00:00.000Z",
+      pins: ["quests"],
+      lastJobId: jobId,
+    });
+    expect(items[0]!.branch).toBeUndefined();
+    // The built-in has no such arg: its trigger can still be written.
+    expect(items[0]!.argValues).toBeUndefined();
+    expect(items[2]).toMatchObject({
+      builtin: false,
+      title: "Our tidy-up",
+      description: "What we tidy",
+      text: "Tidy {{area.value}}",
+      args: mine.args,
+      concurrency: "queue",
+      branch: "batch",
+      source: "write",
+      model: "opus",
+      argValues: { area: "code" },
+      on: "manual",
+      pins: [],
+      createdBy: owner.id,
+    });
+    expect(items[2]!.nextRunAt).toBeUndefined();
+    expect(items[2]!.lastJobId).toBeUndefined();
+    await controller.updatePrompt.run(
+      {
+        params: { projectId: project.id, name: "tidy-up" },
+        body: { on: "daily@8" },
+      },
+      { user: owner },
+    );
+    await controller.deletePrompt.run(
+      { params: { projectId: project.id, name: "tidy-up-custom-2" } },
+      { user: owner },
+    );
+    expect((await list()).map((it) => it.name)).not.toContain(
+      "tidy-up-custom-2",
+    );
+    const theirs = await rows.findMany({
+      where: { projectId: { eq: other.id } },
+      orderBy: { column: "name", direction: "asc" },
+    });
+    expect(theirs.map((it) => [it.name, it.builtin])).toEqual([
+      ["tidy-up", true],
+      ["tidy-up-custom", false],
+    ]);
+  });
+
+  it("only renames a custom prompt, trigger included, when the new built-in cannot take its trigger or the project cannot use it (#Q6878)", async ({
+    expect,
+  }) => {
+    for (const name of ["needs-arg", "needs-option"]) {
+      await rows.create({
+        projectId: project.id,
+        name,
+        text: "Ours",
+        schedule: "daily",
+        dailyHour: 7,
+        nextRunAt: "2030-01-01T07:00:00.000Z",
+      });
+      registry.register({
+        name,
+        title: name,
+        description: "Lore's own",
+        args: name === "needs-arg" ? [{ name: "quest", type: "quest" }] : [],
+        ...(name === "needs-option"
+          ? { needs: { capability: "plan", option: "requirements" } }
+          : {}),
+        source: "read",
+        permission: "machine:update",
+        text: "Lore's",
+        oneShot: true,
+      });
+    }
+    expect(await alepha.inject(ShadowedPrompts).repair()).toBe(2);
+    const items = (await list()).filter((it) => it.name.startsWith("needs-"));
+    expect(items.map((it) => [it.name, it.builtin, it.on, it.text])).toEqual([
+      ["needs-arg", true, "manual", "Lore's"],
+      ["needs-arg-custom", false, "daily@7", "Ours"],
+      ["needs-option-custom", false, "daily@7", "Ours"],
+    ]);
   });
 
   it("tells built-in write prompts to stay in a Bay-prepared job worktree, a batch on one b/<job> branch (#Q5426, #Q5776, #Q5816)", async ({

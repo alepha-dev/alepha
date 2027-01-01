@@ -196,6 +196,13 @@ project that keeps its own copy would stop following. To change what it does
 in your project, give it [rules](#a-projects-own-rules): it keeps following
 Lore's. Duplicate it, and edit the copy, only for a job of another shape.
 
+When Lore gains a built-in whose name one of your own prompts already has, the
+built-in takes the name, with the trigger and the settings your prompt had.
+Your words are kept in a prompt named after it, `vendor-sync-custom` for
+example, with no trigger: run it, duplicate it or delete it like any other. When
+the built-in cannot take the trigger, because it needs an arg or an option your
+project has off, your prompt is only renamed, and its trigger goes on.
+
 The prompts are written in English on purpose: their words are the names of
 the tools an agent calls. The menus around them follow your language.
 

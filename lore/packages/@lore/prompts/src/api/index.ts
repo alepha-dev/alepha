@@ -24,6 +24,7 @@ import { PromptsDashboardMetrics } from "./services/PromptsDashboardMetrics.ts";
 import { PromptService } from "./services/PromptService.ts";
 import { PromptTriggers } from "./services/PromptTriggers.ts";
 import { RunningJobsMetric } from "./services/RunningJobsMetric.ts";
+import { ShadowedPrompts } from "./services/ShadowedPrompts.ts";
 
 /**
  * The server half of `@lore/prompts` (#E175): the prompt engine, its
@@ -73,6 +74,9 @@ export const LorePromptsApi = $module({
     PromptReplyChat,
     // Prompts move with a merged project (#Q4274); nothing injects it.
     PromptMerge,
+    // A built-in that takes a custom prompt's name (#Q6878); nothing injects
+    // it.
+    ShadowedPrompts,
     // A host the project lost unpins its prompts (#Q4652); nothing injects it.
     // The Running jobs dashboard card (#Q4342): its catalogue entry, its rows.
     PromptsDashboardMetrics,
@@ -115,4 +119,5 @@ export { PromptsDashboardMetrics } from "./services/PromptsDashboardMetrics.ts";
 export { PromptService } from "./services/PromptService.ts";
 export { PromptTriggers } from "./services/PromptTriggers.ts";
 export { RunningJobsMetric } from "./services/RunningJobsMetric.ts";
+export { ShadowedPrompts } from "./services/ShadowedPrompts.ts";
 export { PromptJobSessionBridge } from "./services/PromptJobSessionBridge.ts";

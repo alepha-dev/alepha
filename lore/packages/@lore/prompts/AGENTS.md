@@ -34,6 +34,10 @@ Any prompt, a built-in included, may link one folio holding the project's own ru
 - **`folio:read` beside the prompt's own permissions** to run, copy, link or clear. A reader without it gets the folio's number alone.
 - **The list never answers the text**, and `listPromptTitles` and the chat skills read no folio.
 
+## A new built-in may take a custom prompt's name
+
+A built-in's name is reserved in every project, and a project may have written a custom prompt of that name before Lore did. `ShadowedPrompts` splits such a row at each start (#Q6878): the row becomes the built-in's, with its trigger and settings, and the words move to `<name>-custom`, with no trigger. A built-in the project cannot use, or whose args the trigger leaves empty, takes nothing over: the prompt is only renamed, trigger included. So a new built-in needs no migration for it. A new column of `prompts` that holds the words is cleared there on the built-in's row, and one that starts a run or records one is left out of the copy.
+
 ## Bots run prompts
 
 A run belongs to a job-mode bot (#E240): `PromptRunService.run` takes the prompt's `bot` (a built-in's `BuiltinPrompt.bot` while the project can use that bot, #Q5704; `runner` for every other prompt), a continued job's own `host_jobs.bot` before it, and `AgentRunService.run` takes `job` unless its caller names one. The bot's project override (`BuiltinBotRegistry.settingsOf`, the `bots` row Chat keeps) fills the host, account or host agent, and model a run leaves out, after the prompt's own and before the project default (a model of another agent CLI is skipped); its playbook goes into the job's prompt after the preamble marker (`PromptRunService.withPlaybook`), its tools become the job key's `allowedTools`, and `bot` reaches `AgentJobs.start` and `JobSessions.ensureSession`. Agents mode's launcher lists a bot's prompts by `PromptResource.bot`.
