@@ -325,6 +325,112 @@ describe("ProjectReleases - the row menu and the deletes", () => {
       expect(fake.called("createRelease")).toBe(false);
     });
 
+    describe("what the new release depends on (#Q6851)", () => {
+      const open = async (row: string, label: string) => {
+        await createOffers(row);
+        fireEvent.click(
+          [...document.querySelectorAll('[role="menuitem"]')].find(
+            (item) => item.textContent === label,
+          )!,
+        );
+        return await screen.findByRole("dialog");
+      };
+      const dependsOn = () =>
+        within(screen.getByRole("dialog")).getByRole("combobox", {
+          name: /Depends on/,
+        });
+      const clear = async () => {
+        fireEvent.click(
+          within(screen.getByRole("dialog")).getByRole("button", {
+            name: "Clear selection",
+          }),
+        );
+        await waitFor(() =>
+          expect(dependsOn().textContent).toContain("No release"),
+        );
+      };
+      const create = async (fake: FakeLinkProvider) => {
+        fireEvent.click(
+          within(screen.getByRole("dialog")).getByRole("button", {
+            name: "Create",
+          }),
+        );
+        return await waitFor(() => {
+          const call = fake.calls.find((it) => it.name === "createRelease");
+          if (!call) throw new Error("not sent yet");
+          return call.args[0];
+        });
+      };
+
+      it("is the row's release, a published one included", async () => {
+        const fake = await mount();
+        await open("0.29.0", "Create 0.29.1");
+
+        expect(dependsOn().textContent).toContain("0.29.0");
+        expect(await create(fake)).toEqual({
+          params: { projectId: 1 },
+          body: { tag: "0.29.1", dependsOn: 3 },
+        });
+      });
+
+      it("offers the row's release and the ones not published", async () => {
+        await mount();
+        await open("0.29.0", "Create 0.29.1");
+
+        fireEvent.click(dependsOn());
+        await screen.findByRole("option", { name: "0.30.0" });
+        expect(
+          screen.getAllByRole("option").map((it) => it.textContent),
+        ).toEqual(["1.0.0", "0.29.0", "0.30.0"]);
+      });
+
+      it("is nothing once cleared", async () => {
+        const fake = await mount();
+        await open("0.30.0", "Create 0.31.0");
+        await clear();
+
+        expect(await create(fake)).toEqual({
+          params: { projectId: 1 },
+          body: { tag: "0.31.0" },
+        });
+      });
+
+      it("is set again on the next open, whatever the last one left", async () => {
+        await mount();
+        await open("0.30.0", "Create 0.31.0");
+        await clear();
+        fireEvent.click(
+          within(screen.getByRole("dialog")).getByRole("button", {
+            name: "Cancel",
+          }),
+        );
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        await open("0.30.0", "Create 0.31.0");
+        expect(dependsOn().textContent).toContain("0.30.0");
+      });
+
+      it("is not asked by the toolbar, after a row was used", async () => {
+        const fake = await mount();
+        await open("0.30.0", "Create 0.31.0");
+        fireEvent.click(
+          within(screen.getByRole("dialog")).getByRole("button", {
+            name: "Cancel",
+          }),
+        );
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        fireEvent.click(screen.getByRole("button", { name: "New Release" }));
+        const field = await screen.findByLabelText("Tag");
+        expect(screen.queryByText("Depends on")).toBeNull();
+        fireEvent.change(field, { target: { value: "3.0.0" } });
+        expect(await create(fake)).toEqual({
+          params: { projectId: 1 },
+          body: { tag: "3.0.0" },
+        });
+      });
+    });
+
     it("seeds the field again on every open: another row, then the toolbar", async () => {
       await mount();
 

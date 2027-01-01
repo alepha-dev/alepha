@@ -48,7 +48,9 @@ drop off the release. The title is safe to change at any time.
 
 A row's menu can offer to create the version that follows it, labelled with the
 tag it would create: **Create 0.31.0**. It opens the same dialog with that tag
-filled in, and nothing exists until you confirm.
+filled in and **Depends on** set to the release of that row, and nothing exists
+until you confirm. Choose another release there, or clear the field to create it
+on its own (see [Chaining releases](#chaining-releases)).
 
 A row offers a version only when it is the highest release of its line:
 
@@ -142,10 +144,11 @@ The release's activity records each opening and each way back.
 
 ## Chaining releases
 
-Releases do not wait for each other unless you say so. When the work of one
-must not start before another has shipped, open its page, click **Edit** and
-choose that release under **Depends on**. Choose **No release** to take the
-link away.
+Releases do not wait for each other unless you say so. A release created from
+[another one's row](#creating-the-next-version) depends on it unless you clear
+the field. For one that exists already, when its work must not start before
+another has shipped, open its page, click **Edit** and choose that release
+under **Depends on**. Clear the field to take the link away.
 
 **While the release it depends on is not published, no quest of the release can
 be accepted.** Finishing every quest of the first release is not enough: what
@@ -167,7 +170,7 @@ What to know before you chain two releases:
 - **Only the start is held back.** Work already in progress goes on, and you
   can still assign, edit, hold or shelve a quest that waits.
 - **Nothing is read from the version numbers.** `1.2.0` does not wait for
-  `1.1.0` until you say it does.
+  `1.1.0` until its **Depends on** says so.
 - **One release, in the same project.** Chain three by linking each to the one
   before it. A chain that would come back to itself is refused.
 - **Deleting a release frees the ones that depended on it.**

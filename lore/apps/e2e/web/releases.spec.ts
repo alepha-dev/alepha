@@ -70,6 +70,7 @@ interface Release {
   id: number;
   number: number;
   tag?: string;
+  dependsOn?: number;
   progress: {
     completed: number;
     inProgress: number;
@@ -863,6 +864,11 @@ test.describe("Releases", () => {
 
         const dialog = page.getByRole("dialog");
         await expect(dialog.getByRole("textbox")).toHaveValue("0.2.0");
+        // The row's release, published here, is what the new one depends on
+        // until the reader clears it (#Q6851).
+        await expect(
+          dialog.getByRole("combobox", { name: /Depends on/ }),
+        ).toContainText("0.1.0");
 
         await dialog.getByRole("button", { name: "Create" }).click();
 
@@ -874,9 +880,11 @@ test.describe("Releases", () => {
         // The reader is planning on a list, so the table's mount of the
         // dialog does not navigate. The header's mount does, on purpose.
         await expect(page).toHaveURL(new RegExp(`/${slug}/releases$`));
-        expect((await listReleases(page, projectId)).map((r) => r.tag)).toEqual(
+        const all = await listReleases(page, projectId);
+        expect(all.map((r) => r.tag)).toEqual(
           expect.arrayContaining(["0.1.0", "0.2.0"]),
         );
+        expect(all.find((r) => r.tag === "0.2.0")?.dependsOn).toBe(first.id);
       });
 
       await test.step("the older row keeps only its patch once 0.2.0 exists", async () => {

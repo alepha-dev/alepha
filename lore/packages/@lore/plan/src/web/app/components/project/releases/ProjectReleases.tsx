@@ -115,6 +115,9 @@ const ProjectReleases = () => {
   // itself from it on every open, so the two doors cannot leak into each
   // other.
   const [createTag, setCreateTag] = useState<string>();
+  // The release whose row opened the dialog, which the new one depends on
+  // until the reader says otherwise (#Q6851). Nothing for the other doors.
+  const [createdFrom, setCreatedFrom] = useState<ReleaseResource>();
   // The list, its rows and the empty state all stay; only the two doors into
   // `createRelease` close.
   const canCreate = releaseApi.createRelease.can();
@@ -166,8 +169,9 @@ const ProjectReleases = () => {
 
   if (!project) return null;
 
-  const openCreate = (tag?: string) => {
+  const openCreate = (tag?: string, from?: ReleaseResource) => {
     setCreateTag(tag);
+    setCreatedFrom(from);
     setCreating(true);
   };
 
@@ -184,11 +188,12 @@ const ProjectReleases = () => {
    * ⚠️ Read from `allReleases`, the unfiltered response, and never from the
    * rows on screen. See that ref for the two lists this must not use.
    *
-   * An entry opens the create dialog with the tag filled in, and does not
-   * write. One write path, the tag stays editable, and a tag taken since the
-   * list was read is the dialog's own inline error. After the create the
-   * reader stays on this list, planning: `created()` refreshes and does not
-   * navigate, unlike the header menu's mount of the same dialog.
+   * An entry opens the create dialog with the tag filled in and "Depends on"
+   * set to this row's release, and does not write. One write path, both stay
+   * editable, and a tag taken since the list was read is the dialog's own
+   * inline error. After the create the reader stays on this list, planning:
+   * `created()` refreshes and does not navigate, unlike the header menu's
+   * mount of the same dialog.
    */
   const createEntries = (
     release: ReleaseResource,
@@ -196,7 +201,7 @@ const ProjectReleases = () => {
     const entries = releaseBumps(release, allReleases.current).map((bump) => ({
       icon: Plus,
       label: tr("release.bump.create", { args: [bump.tag] }),
-      onClick: () => openCreate(bump.tag),
+      onClick: () => openCreate(bump.tag, release),
     }));
     if (entries.length < 2) return entries;
     return [{ icon: Plus, label: tr("release.bump.group"), children: entries }];
@@ -331,6 +336,8 @@ const ProjectReleases = () => {
         onCreated={() => void createdAction.run()}
         initialTag={createTag}
         suggestedTag={suggestedReleaseTag(allReleases.current)}
+        createdFrom={createdFrom}
+        releases={allReleases.current}
       />
       {pins.dialog}
 

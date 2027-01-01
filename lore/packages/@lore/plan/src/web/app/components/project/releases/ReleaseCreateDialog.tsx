@@ -10,11 +10,17 @@ import {
   Input,
   Label,
 } from "@alepha/ui";
+import { Control } from "@alepha/ui/form";
+import { z } from "alepha";
 import { useAction, useClient } from "alepha/react";
+import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
+import { Link2 } from "lucide-react";
 import { useState } from "react";
 
 import type { ReleaseController } from "../../../../../api/controllers/ReleaseController.ts";
+import type { ReleaseResource } from "../../../../../api/schemas/releaseResourceSchema.ts";
+import { useReleaseLabel } from "./useReleaseLabel.ts";
 
 export interface ReleaseCreateDialogProps {
   projectId: number;
@@ -51,6 +57,21 @@ export interface ReleaseCreateDialogProps {
    * caller with `suggestedReleaseTag`; the dialog holds no release list.
    */
   suggestedTag?: string;
+  /**
+   * The release the new one is created from: the row whose menu opened the
+   * dialog (#Q6851). It fills **Depends on**, which the reader can clear or
+   * change before creating.
+   *
+   * Left out by the doors that start from no release (the toolbar, the empty
+   * state, the header's create menu): the field is not drawn and the release
+   * is created linked to nothing. Nothing is ever read from the tag itself.
+   */
+  createdFrom?: ReleaseResource;
+  /**
+   * The project's releases, for the choices **Depends on** offers. Read only
+   * beside {@link createdFrom}.
+   */
+  releases?: ReleaseResource[];
 }
 
 /**
@@ -66,7 +87,9 @@ export interface ReleaseCreateDialogProps {
  * a release called `0.28.0` reads as `0.28.0` and the form never has to ask
  * twice. A title box that silently duplicates the tag for everyone who
  * leaves it alone is worse than no title box. The checkbox under it creates
- * the release as a draft (#Q6382), off on every open.
+ * the release as a draft (#Q6382), off on every open. Opened from a release's
+ * row, it also shows the release the new one depends on (#Q6851), because a
+ * link the reader did not type has to be seen before it is written.
  *
  * ## A dialog, not a sheet, and why this is not the inconsistency it looks
  *
@@ -107,10 +130,15 @@ export interface ReleaseCreateDialogProps {
 const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
   const { tr } = useI18n();
   const releaseApi = useClient<ReleaseController>();
+  const releaseLabel = useReleaseLabel();
 
   const [tag, setTag] = useState(props.open ? (props.initialTag ?? "") : "");
   const [draft, setDraft] = useState(false);
   const [error, setError] = useState<string>();
+
+  // Counts the opens, so the "Depends on" form is a new one on each: a value
+  // picked and then abandoned must not survive into the next open.
+  const [opens, setOpens] = useState(0);
 
   const [wasOpen, setWasOpen] = useState(props.open);
   if (props.open !== wasOpen) {
@@ -119,8 +147,25 @@ const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
       setTag(props.initialTag ?? "");
       setDraft(false);
       setError(undefined);
+      setOpens(opens + 1);
     }
   }
+
+  const link = useForm(
+    {
+      schema: z.object({ dependsOn: z.number().optional() }),
+      initialValues: { dependsOn: props.createdFrom?.id },
+      handler: () => {},
+    },
+    [opens],
+  );
+  const dependsOn: number | undefined = useFormValues(link).dependsOn;
+
+  // What the edit form offers (the releases not published yet), plus the row's
+  // own: a patch is created from a published release.
+  const predecessors = (props.releases ?? []).filter(
+    (it) => !it.releasedAt || it.id === props.createdFrom?.id,
+  );
 
   // No reset here any more: the next open seeds the field, so clearing it
   // on close would only blank it under the closing animation.
@@ -139,7 +184,11 @@ const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
         setError(undefined);
         const created = await releaseApi.createRelease({
           params: { projectId: props.projectId },
-          body: { tag: trimmed, ...(draft ? { draft: true } : {}) },
+          body: {
+            tag: trimmed,
+            ...(props.createdFrom && dependsOn != null ? { dependsOn } : {}),
+            ...(draft ? { draft: true } : {}),
+          },
         });
         props.onCreated(created);
         close();
@@ -150,6 +199,8 @@ const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
       releaseApi,
       tag,
       draft,
+      dependsOn,
+      props.createdFrom,
       props.projectId,
       props.onCreated,
       props.onOpenChange,
@@ -199,6 +250,21 @@ const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
             </DialogDescription>
           )}
         </div>
+
+        {props.createdFrom ? (
+          <Control
+            label={tr("release.edit.dependsOn")}
+            description={tr("release.edit.dependsOnHint")}
+            input={link.input.dependsOn}
+            icon={Link2}
+            clearable
+            clearLabel={tr("release.edit.dependsOn.none")}
+            items={predecessors.map((it) => ({
+              value: String(it.id),
+              label: releaseLabel(it),
+            }))}
+          />
+        ) : null}
 
         <label className="flex items-start gap-2.5 text-sm">
           <Checkbox
