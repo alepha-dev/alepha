@@ -39,12 +39,14 @@ Bun.plugin({
     });
     build.onLoad({ filter: /\\.css$/ }, () => js("export default {}"));
     // The URL the client bundle emits the same file under, or the same content.
-    build.onLoad({ filter: ${BunRuntimePlugin.FILTER} }, async (args) => {
+    build.onLoad({ filter: ${BunRuntimePlugin.FILTER} }, (args) => {
       const [path, query] = args.path.split("?");
-      const file = Bun.file(path);
       if (query === "inline") {
-        const content = (await file.bytes()).toBase64();
-        return js(\`export default \${JSON.stringify("data:" + file.type + ";base64," + content)}\`);
+        const bytes = readFileSync(path);
+        const url = extname(path) === ".svg"
+          ? "data:image/svg+xml," + bytes.toString().replace(/[%#<>"\\s]/g, encodeURIComponent)
+          : "data:" + Bun.file(path).type + ";base64," + bytes.toString("base64");
+        return js(\`export default \${JSON.stringify(url)}\`);
       }
       const hash = createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 8);
       return js(\`export default \${JSON.stringify(${JSON.stringify(base)} + "asset." + hash + extname(path))}\`);

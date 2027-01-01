@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { basename, dirname, extname, join, resolve } from "node:path";
 
 import { $inject, $store, AlephaError } from "alepha";
@@ -88,7 +89,7 @@ export class BunBundler {
         }),
         this.files({ ...opts, base, emitted }),
         this.sources({ ...opts, base, emitted, preloads }),
-        ...(server ? [this.drizzlePostgres()] : []),
+        server ? this.drizzlePostgres() : this.nodeBuiltins(),
       ],
     };
     if (!server && (opts.splitting ?? true)) {
@@ -195,6 +196,38 @@ export class BunBundler {
   // ---------------------------------------------------------------------------------------------------------------
   // Plugins
   // ---------------------------------------------------------------------------------------------------------------
+
+  /**
+   * A Node module is empty in the browser, as Vite has it. Bun ships a polyfill
+   * of it otherwise: 58 KB compressed for `node:crypto` and `node:buffer`, which
+   * an isomorphic module imports behind a check that is false there.
+   *
+   * A package of the same name (`buffer`, `events`) is that package.
+   */
+  protected nodeBuiltins(): Bun.BunPlugin {
+    return {
+      name: "alepha:node-builtins",
+      setup: (build) => {
+        build.onResolve({ filter: /^(node:)?[a-z_0-9/]+$/ }, (args) => {
+          if (!isBuiltin(args.path)) {
+            return undefined;
+          }
+          // The trailing slash names the package, never the Node module.
+          const installed = args.path.startsWith("node:")
+            ? undefined
+            : this.parser.resolve(`${args.path}/`, dirname(args.importer));
+          return installed
+            ? { path: installed }
+            : { path: args.path, namespace: "node-builtin" };
+        });
+        build.onLoad({ filter: /.*/, namespace: "node-builtin" }, () => ({
+          // CommonJS, so a named import is `undefined` and not an error.
+          contents: "module.exports = {};",
+          loader: "js",
+        }));
+      },
+    };
+  }
 
   /**
    * An absolute `url(/x.woff2)` names a file of the public folder, or one this
@@ -311,7 +344,7 @@ export class BunBundler {
             return undefined;
           }
           if (opts.inlineAssets || args.suffix === "?inline") {
-            return text(await BunAssets.inline(args.path));
+            return text(BunAssets.inline(args.path));
           }
           return text(
             `${opts.base}${this.assets.add(args.path, opts.emitted)}`,

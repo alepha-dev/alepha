@@ -34,10 +34,16 @@ export class BunAssets {
 
   /**
    * A file's content as a data URL. `BunRuntimePlugin` writes the same one.
+   *
+   * An SVG stays text: base64 hides its repetitions from gzip and brotli.
    */
-  public static async inline(path: string): Promise<string> {
-    const file = Bun.file(path);
-    return `data:${file.type};base64,${(await file.bytes()).toBase64()}`;
+  public static inline(path: string): string {
+    const bytes = readFileSync(path);
+    if (extname(path) === ".svg") {
+      const text = bytes.toString().replace(/[%#<>"\s]/g, encodeURIComponent);
+      return `data:image/svg+xml,${text}`;
+    }
+    return `data:${Bun.file(path).type};base64,${bytes.toString("base64")}`;
   }
 
   /**
@@ -81,8 +87,7 @@ export class BunAssets {
           return match;
         }
         if (opts.inline) {
-          const bytes = readFileSync(found);
-          return `url("data:${Bun.file(found).type};base64,${bytes.toString("base64")}")`;
+          return `url("${BunAssets.inline(found)}")`;
         }
         return `url("${opts.base}${this.add(found, opts.emitted)}${suffix}")`;
       },

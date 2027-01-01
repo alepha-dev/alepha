@@ -127,7 +127,9 @@ describe.skipIf(!process.versions.bun)("BunBundler", () => {
     expect(url).toMatch(/^\/asset\.[0-9a-f]{8}\.svg$/);
     expect(asked).toBe(url);
     expect(raw).toBe('<svg a="b">#x</svg>');
-    expect(inline).toMatch(/^data:image\/svg\+xml;base64,/);
+    // Text, which compresses, and exact once decoded.
+    expect(inline).toMatch(/^data:image\/svg\+xml,%3C/);
+    expect(decodeURIComponent(inline.split(",")[1])).toBe(raw);
     expect([...bundle.emitted.keys()]).toContain(url.slice(1));
   });
 
@@ -145,6 +147,26 @@ describe.skipIf(!process.versions.bun)("BunBundler", () => {
     expect(name).toMatch(/^asset\.[0-9a-f]{8}\.js$/);
     expect(new TextDecoder().decode(bytes)).toContain("from the worker");
     expect(await read("main.js")).toContain(name);
+  });
+
+  it("leaves Node modules empty in the browser, and keeps a package of the same name", async () => {
+    const root = await project({
+      "src/package.json": '{ "type": "module" }',
+      "src/node_modules/events/package.json":
+        '{ "name": "events", "type": "module", "main": "index.js" }',
+      "src/node_modules/events/index.js": 'export const from = "the package";',
+      "src/main.ts": `
+        import { createHash } from "node:crypto";
+        import { Buffer } from "node:buffer";
+        import { from } from "events";
+        console.log(typeof createHash, typeof Buffer, from);`,
+    });
+    const { read } = await build(root, ["src/main.ts"]);
+
+    expect(await run(root, [join(root, "out/main.js")])).toBe(
+      "undefined undefined the package\n",
+    );
+    expect((await read("main.js")).length).toBeLessThan(5_000);
   });
 
   it("names the file and the line of a syntax error", async () => {
