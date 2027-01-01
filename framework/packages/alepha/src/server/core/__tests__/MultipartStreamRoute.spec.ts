@@ -3,6 +3,8 @@ import { $route, AlephaServer, ServerProvider } from "alepha/server";
 import type { MultipartPart } from "alepha/server/multipart";
 import { describe, it } from "vitest";
 
+import { heldMemory } from "./heldMemory.ts";
+
 const BOUNDARY = "----AlephaBoundary";
 
 /**
@@ -53,13 +55,18 @@ describe("a z.stream() field reaches the handler as bytes in flight", () => {
         },
         handler: async ({ body }) => {
           const part = body.file as MultipartPart;
-          base = process.memoryUsage().heapUsed;
+          base = heldMemory();
           let size = 0;
+          let measured = 0;
           // Thrown away chunk by chunk, which is what a bucket upload does with
           // them. Keeping them would be the very thing under test.
           for await (const chunk of part.data) {
             size += chunk.length;
-            const used = process.memoryUsage().heapUsed;
+            if (size - measured < 1024 * 1024) {
+              continue;
+            }
+            measured = size;
+            const used = heldMemory();
             if (used > peak) {
               peak = used;
             }

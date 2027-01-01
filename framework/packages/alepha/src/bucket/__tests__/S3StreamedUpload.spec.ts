@@ -1,12 +1,15 @@
 import { Alepha, type FileLike } from "alepha";
 import { afterAll, beforeAll, describe, it } from "vitest";
 
+import { heldMemory } from "../../server/core/__tests__/heldMemory.ts";
 import { S3FileStorageProvider } from "../providers/S3FileStorageProvider.ts";
 import {
   emptyBuckets,
   ensureTestBucket,
   testKeepsTheStatusOfAStreamRefusal,
 } from "./shared.ts";
+
+const CHUNKS_PER_MEGABYTE = 16;
 
 /**
  * A file whose size is not known until it has been read.
@@ -17,7 +20,7 @@ import {
  */
 const streamedFile = (megabytes: number, onChunk?: () => void): FileLike => {
   const chunk = new Uint8Array(64 * 1024).fill(120);
-  const chunks = megabytes * 16;
+  const chunks = megabytes * CHUNKS_PER_MEGABYTE;
 
   return {
     name: "big.bin",
@@ -120,12 +123,16 @@ describe("S3 streamed upload", () => {
     const provider = await setup();
 
     const measure = async (megabytes: number) => {
-      const before = process.memoryUsage().heapUsed;
+      const before = heldMemory();
       let peak = before;
+      let chunks = 0;
       await provider.upload(
         bucket,
         streamedFile(megabytes, () => {
-          const used = process.memoryUsage().heapUsed;
+          if (chunks++ % CHUNKS_PER_MEGABYTE !== 0) {
+            return;
+          }
+          const used = heldMemory();
           if (used > peak) {
             peak = used;
           }
