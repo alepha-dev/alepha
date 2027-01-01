@@ -24,6 +24,10 @@ describe("datetime locale isolation", () => {
     expect(first.of(input).format("MMMM")).toBe(month);
     const third = Alepha.create().inject(DateTimeProvider);
     expect(third.of(input).format("MMMM")).toBe("January");
+    expect(localized.locale("es").format("MMMM")).toBe("enero");
+    expect(first.now().subtract(2, "day").locale("es").fromNow()).toBe(
+      "hace 2 días",
+    );
     first.setLocale("en");
     expect(first.now().format("MMMM")).toBe(third.now().format("MMMM"));
   });

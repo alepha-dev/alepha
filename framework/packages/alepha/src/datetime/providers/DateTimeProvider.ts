@@ -1,6 +1,7 @@
 import { $hook, $inject, Alepha, TimeoutError } from "alepha";
 import DayjsApi, { type Dayjs } from "dayjs";
 import dayjsAr from "dayjs/locale/ar.js";
+import dayjsEs from "dayjs/locale/es.js";
 import dayjsFr from "dayjs/locale/fr.js";
 import dayjsDuration from "dayjs/plugin/duration.js";
 import dayjsLocalizedFormat from "dayjs/plugin/localizedFormat.js";
@@ -82,7 +83,7 @@ class DateTimeEngine {
       DayjsApi.extend(plugin);
     // Registered, not made the default. Named rather than imported for their
     // side effect, which a published declaration would repeat.
-    for (const locale of [dayjsAr, dayjsFr])
+    for (const locale of [dayjsAr, dayjsEs, dayjsFr])
       DayjsApi.locale(locale, undefined, true);
     this.configured = true;
   }

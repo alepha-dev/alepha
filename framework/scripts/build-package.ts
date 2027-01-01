@@ -71,6 +71,7 @@ const VENDORED: Array<{
     specifiers: [
       "dayjs",
       "dayjs/locale/ar.js",
+      "dayjs/locale/es.js",
       "dayjs/locale/fr.js",
       "dayjs/plugin/duration.js",
       "dayjs/plugin/localizedFormat.js",
