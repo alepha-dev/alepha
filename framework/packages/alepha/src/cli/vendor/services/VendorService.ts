@@ -611,13 +611,25 @@ export class VendorService {
 
   /**
    * Whether a package's local directory holds source to compare. One left with
-   * only `node_modules` or `dist`, as a branch switch does since git ignores
-   * them, was not vendored here.
+   * only `node_modules`, `dist` or a native build's output, as a branch switch
+   * does since git ignores them, was not vendored here.
    */
   protected async isVendored(localPkgDir: string): Promise<boolean> {
     if (!(await this.fs.exists(localPkgDir))) return false;
-    const files = await this.fs.ls(localPkgDir, { recursive: true });
-    return files.some((file) => !this.isIgnored(file));
+    // A folder is judged by what it holds: `ios` alone is no source when all
+    // it has left is `ios/.build`. Hidden files count for that, and no more:
+    // the diff does not compare them.
+    const files = await this.fs.ls(localPkgDir, {
+      recursive: true,
+      hidden: true,
+    });
+    const folders = new Set(
+      files.map((file) => file.slice(0, Math.max(0, file.lastIndexOf("/")))),
+    );
+    return files.some(
+      (file) =>
+        !folders.has(file) && !/(^|\/)\./.test(file) && !this.isIgnored(file),
+    );
   }
 
   /**
@@ -1000,6 +1012,20 @@ export class VendorService {
   protected readonly ignoredPaths = ["__tests__", "node_modules", "dist"];
 
   /**
+   * What a native build writes inside a vendored package: Gradle's output and
+   * cache beside `android/build.gradle`, Swift's beside `Package.swift` or
+   * under `ios/`. Git ignores them all. Whole paths from the package's root,
+   * unlike {@link ignoredPaths}: a source folder named `build` elsewhere is
+   * still compared.
+   */
+  protected readonly nativeBuildPaths = [
+    "android/build",
+    "android/.gradle",
+    "ios/.build",
+    ".build",
+  ];
+
+  /**
    * Check if a file path should be ignored during diff.
    */
   protected isIgnored(filePath: string): boolean {
@@ -1008,6 +1034,13 @@ export class VendorService {
       filePath.endsWith(".spec.tsx") ||
       filePath === "LICENSE" ||
       filePath === "tsdown.config.ts"
+    ) {
+      return true;
+    }
+    if (
+      this.nativeBuildPaths.some(
+        (p) => filePath === p || filePath.startsWith(`${p}/`),
+      )
     ) {
       return true;
     }

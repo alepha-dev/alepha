@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { Alepha } from "alepha";
@@ -70,6 +70,10 @@ describe("alepha vendor, against a local git repository", () => {
       )}\n`,
     );
     writeFileSync(join(pkg, "src", "index.ts"), "export const plain = 1;\n");
+    mkdirSync(join(pkg, "android"));
+    writeFileSync(join(pkg, "android", "build.gradle"), "plugins {}\n");
+    mkdirSync(join(pkg, "ios"));
+    writeFileSync(join(pkg, "ios", "Plain.swift"), "import Foundation\n");
     git("init", "--quiet", "--initial-branch", "main");
     git("add", ".");
     git("commit", "--quiet", "--message", "plain");
@@ -118,6 +122,53 @@ describe("alepha vendor, against a local git repository", () => {
     expect(edited.packages[0].modified.map((it) => it.file)).toEqual([
       "src/index.ts",
     ]);
+  });
+
+  it("does not take a native build's output for a local change", async ({
+    expect,
+  }) => {
+    const service = create().inject(VendorService);
+    const options = {
+      root: project,
+      remote,
+      branch: "main",
+      dir: ".vendor",
+      packages: ["plain"],
+    };
+    const local = join(project, ".vendor", "plain");
+    const write = (...path: string[]) => {
+      const file = join(local, ...path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "x\n");
+    };
+    await service.sync(options);
+
+    write("android", "build", "outputs", "aar", "plain-debug.aar");
+    write("android", ".gradle", "config.properties");
+    write("ios", ".build", "debug.yaml");
+    write(".build", "debug.yaml");
+    expect((await service.diff(options)).totalChanges).toBe(0);
+    expect((await service.sync(options)).aborted).toBeUndefined();
+
+    // All a branch switch leaves of the package: nothing is vendored here.
+    rmSync(local, { recursive: true });
+    write("android", "build", "outputs", "aar", "plain-debug.aar");
+    write("android", ".gradle", "config.properties");
+    write("ios", ".build", "debug.yaml");
+    expect(await service.diff(options)).toEqual({
+      packages: [],
+      totalChanges: 0,
+      notVendored: ["plain"],
+    });
+    expect((await service.sync(options)).synced).toEqual(["plain"]);
+
+    // A source added by hand still shows, in a folder named `build` too.
+    write("android", "src", "Added.kt");
+    write("src", "build", "added.ts");
+    const { aborted } = await service.sync(options);
+    expect(aborted?.packages[0].added).toEqual(
+      expect.arrayContaining(["android/src/Added.kt", "src/build/added.ts"]),
+    );
   });
 
   it("fails the sync when a configured package is not on the remote", async ({
