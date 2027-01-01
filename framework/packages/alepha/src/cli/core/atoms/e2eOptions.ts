@@ -48,6 +48,27 @@ export interface E2eServer {
 }
 
 /**
+ * An account the tests sign in with, by its key in `e2e.users`. What is left
+ * out is made from that key.
+ */
+export interface E2eUser {
+  name?: string;
+  email?: string;
+  /**
+   * Its one role. Without it, the realm's default roles.
+   */
+  role?: string;
+  /**
+   * The realm it signs into, for an app with several.
+   */
+  realm?: string;
+  /**
+   * What the app's `testAccount:signIn:before` hook reads.
+   */
+  attributes?: Record<string, string>;
+}
+
+/**
  * Options of `alepha e2e`, set from the `e2e` key of `alepha.config.ts`.
  */
 export interface E2eOptions {
@@ -81,9 +102,22 @@ export interface E2eOptions {
   servers?: Record<string, E2eServer>;
 
   /**
+   * Accounts the tests sign in with, by name, and with no password. Needs
+   * `features: { testAccounts: true }` on the realm.
+   *
+   * A test importing `test` from `alepha/testing/e2e` starts
+   * signed in as the first one. `test.use({ user: "bob" })` picks another,
+   * `test.use({ user: null })` none.
+   */
+  users?: Record<string, E2eUser>;
+
+  /**
    * Playwright options merged over Alepha's. Paths are relative to the app.
    */
-  playwright?: Omit<PlaywrightTestConfig, "testDir" | "webServer">;
+  playwright?: Omit<
+    PlaywrightTestConfig<{ user: string | null }>,
+    "testDir" | "webServer"
+  >;
 }
 
 const envSchema = z.custom<E2eEnv>(
@@ -108,6 +142,18 @@ export const e2eOptions = $atom({
           command: z.string().optional(),
           env: envSchema.optional(),
           path: z.string().optional(),
+        }),
+      )
+      .optional(),
+    users: z
+      .record(
+        z.string().min(1),
+        z.object({
+          name: z.string().optional(),
+          email: z.string().optional(),
+          role: z.string().optional(),
+          realm: z.string().optional(),
+          attributes: z.record(z.string(), z.string()).optional(),
         }),
       )
       .optional(),

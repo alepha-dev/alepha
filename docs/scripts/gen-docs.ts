@@ -913,6 +913,7 @@ export class DocsCommand {
     moduleName: string,
     packageName: string,
     data: ModuleData,
+    exportKey = ".",
   ): string {
     const formatted = this.formatPackageName(moduleName);
     const prefix =
@@ -932,13 +933,8 @@ export class DocsCommand {
 
     md += `## Installation\n\n`;
     if (packageName === "alepha") {
-      const idx = moduleName.indexOf("-");
-      const importPath =
-        moduleName === "core"
-          ? "alepha"
-          : idx === -1
-            ? `alepha/${moduleName}`
-            : `alepha/${moduleName.substring(0, idx)}/${moduleName.substring(idx + 1)}`;
+      // From the export, not the page's name: a "-" there is a "/" or a "-".
+      const importPath = exportKey.replace(/^\./, "alepha");
       md += `Part of the \`alepha\` package. Import from \`${importPath}\`.\n\n\`\`\`bash\nnpm install alepha\n\`\`\`\n\n`;
     } else if (this.isToolPackage(pkgJson)) {
       md += `\`\`\`bash\nnpx ${pkgJson.name}\n\`\`\`\n\n`;
@@ -1157,6 +1153,7 @@ export class DocsCommand {
                 mod.name,
                 realPkgName,
                 data,
+                mod.exportKey,
               );
 
               const { subdir, filename } =

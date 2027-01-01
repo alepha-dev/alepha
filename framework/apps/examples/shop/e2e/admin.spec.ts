@@ -1,6 +1,13 @@
 import type { Page } from "./fixtures.ts";
 import { expect, test } from "./fixtures.ts";
-import { buy, signInAsAdmin } from "./helpers.ts";
+import { buy } from "./helpers.ts";
+
+test.use({ user: "admin" });
+
+/**
+ * Signed out, whatever the test is.
+ */
+const ANONYMOUS = { storageState: { cookies: [], origins: [] } };
 
 /**
  * The back office.
@@ -10,6 +17,8 @@ import { buy, signInAsAdmin } from "./helpers.ts";
  * that unpublishes a piece publishes it again.
  */
 test.describe("access", () => {
+  test.use({ user: null });
+
   test("the admin endpoints refuse an anonymous caller", async ({
     request,
   }) => {
@@ -27,10 +36,6 @@ test.describe("access", () => {
 });
 
 test.describe("catalogue management", () => {
-  test.beforeEach(async ({ page }) => {
-    await signInAsAdmin(page);
-  });
-
   test("lists every piece, drafts included, with real stock figures", async ({
     page,
   }) => {
@@ -305,9 +310,14 @@ test.describe("catalogue management", () => {
 });
 
 test.describe("order management", () => {
-  test("an order reaches the admin, ships, and refunds", async ({ page }) => {
-    await buy(page, "collier-aurore", { shippingCode: "colissimo" });
-    await signInAsAdmin(page);
+  test("an order reaches the admin, ships, and refunds", async ({
+    page,
+    browser,
+  }) => {
+    // A visitor's order: the administrator's own cart outlives a test.
+    const visitor = await browser.newPage(ANONYMOUS);
+    await buy(visitor, "collier-aurore", { shippingCode: "colissimo" });
+    await visitor.close();
 
     await page.goto("/admin/commandes");
     await expect(page.getByText("95,90 €").first()).toBeVisible();
@@ -375,7 +385,6 @@ test.describe("order management", () => {
   test("the returns page opens, and lines cancel before shipping", async ({
     page,
   }) => {
-    await signInAsAdmin(page);
     await page.goto("/admin/retours");
     await expect(page.getByText("Aucun retour.")).toBeVisible();
 
@@ -397,7 +406,6 @@ test.describe("order management", () => {
   });
 
   test("filters by status", async ({ page }) => {
-    await signInAsAdmin(page);
     await page.goto("/admin/commandes");
 
     // Added from the Filter menu, which opens its list: a filter is on the
@@ -417,7 +425,6 @@ test.describe("delivery management", () => {
   test("lists the zones as a segmented choice and their rates", async ({
     page,
   }) => {
-    await signInAsAdmin(page);
     await page.goto("/admin/livraison");
 
     await expect(page.getByRole("radio", { name: /France/ })).toBeVisible();
@@ -431,7 +438,6 @@ test.describe("delivery management", () => {
   });
 
   test("switching zone swaps the rate list", async ({ page }) => {
-    await signInAsAdmin(page);
     await page.goto("/admin/livraison");
 
     await page.getByRole("radio", { name: /Union européenne/ }).click();
@@ -495,7 +501,6 @@ const togglePublication = async (
  */
 test.describe("the header's way in", () => {
   test("the Admin Panel menu item lands on the catalogue", async ({ page }) => {
-    await signInAsAdmin(page);
     await page.goto("/");
 
     await page.getByRole("button", { name: "Mon compte" }).click();
@@ -515,12 +520,11 @@ test.describe("the header's way in", () => {
     page,
     browser,
   }) => {
-    const anonymous = await browser.newPage();
+    const anonymous = await browser.newPage(ANONYMOUS);
     await anonymous.goto("/atelier");
     // Filled at stream end, after the last byte left.
     await anonymous.waitForTimeout(200);
 
-    await signInAsAdmin(page);
     const response = await page.goto("/atelier");
     expect(response?.headers()["x-alepha-cache"]).toBe("hit; verdict=variant");
     await expect(
@@ -561,16 +565,15 @@ test.describe("the admin sidebar", () => {
   test("leads with the dashboard, then the shop's own group", async ({
     page,
   }) => {
-    await signInAsAdmin(page);
     await page.goto("/admin/produits");
 
-    const entries = await page
-      .locator('[data-slot="sidebar-menu-item"] a')
-      .evaluateAll((links) =>
-        links.map(
-          (a) => `${a.getAttribute("href")} ${(a.textContent ?? "").trim()}`,
-        ),
-      );
+    const links = page.locator('[data-slot="sidebar-menu-item"] a');
+    await expect(links.first()).toBeVisible();
+    const entries = await links.evaluateAll((links) =>
+      links.map(
+        (a) => `${a.getAttribute("href")} ${(a.textContent ?? "").trim()}`,
+      ),
+    );
 
     /*
      * French throughout, the shop's own entries and the framework's alike.
@@ -603,7 +606,6 @@ test.describe("the admin sidebar", () => {
   test("a bare /admin IS the dashboard, showing the shop's tiles first", async ({
     page,
   }) => {
-    await signInAsAdmin(page);
     await page.goto("/admin");
 
     // Stays put. The dashboard is the shell's index child, so there is no
@@ -667,15 +669,19 @@ test.describe("the dashboard's tiles", () => {
 
   test("each tile's click lands on a list whose total equals the tile, even with a stored filter", async ({
     page,
+    browser,
   }) => {
     // One failed sign-in, so the failed audits tile has something to count.
-    await page.goto("/auth/login");
-    await page.locator('input[name="identifier"]').fill("nobody@example.test");
-    await page.locator('input[name="password"]').fill("not-the-password");
-    await page.getByRole("button", { name: /Sign in|Se connecter/ }).click();
-    await expect(page.locator('input[name="password"]')).toBeVisible();
+    const visitor = await browser.newPage(ANONYMOUS);
+    await visitor.goto("/auth/login");
+    await visitor
+      .locator('input[name="identifier"]')
+      .fill("nobody@example.test");
+    await visitor.locator('input[name="password"]').fill("not-the-password");
+    await visitor.getByRole("button", { name: /Sign in|Se connecter/ }).click();
+    await expect(visitor.locator('input[name="password"]')).toBeVisible();
+    await visitor.close();
 
-    await signInAsAdmin(page);
     await page.goto("/admin");
     // Stored filters that would each narrow the list under its tile.
     await page.evaluate(() => {
@@ -710,7 +716,6 @@ test.describe("the dashboard's tiles", () => {
   test("shows the code's tiles in order under a greeting, with nothing to customize", async ({
     page,
   }) => {
-    await signInAsAdmin(page);
     await page.goto("/admin");
     await expect(page.getByTestId("admin-dashboard-hello")).toHaveText(
       /^Bonjour \S/,

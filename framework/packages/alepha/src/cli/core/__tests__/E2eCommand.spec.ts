@@ -369,6 +369,37 @@ describe("E2eCommand", () => {
     expect(commands()).toContain("node playwright install chromium webkit");
   });
 
+  it("declares the test accounts to the app, and signs in as the first", async () => {
+    const { run, config } = create({
+      users: {
+        ada: { role: "admin", attributes: { team: "north" } },
+        bob: {},
+      },
+      servers: { directory: { app: "../directory" } },
+    });
+    await run();
+
+    const { use, webServer } = await config();
+    expect(use.user).toBe("ada");
+    const [directory, app] = webServer;
+    // Passwordless accounts are refused on a server the network reaches.
+    expect(app.env.SERVER_HOST).toBe("127.0.0.1");
+    expect(JSON.parse(app.env.TEST_ACCOUNTS)).toEqual([
+      { id: "ada", role: "admin", attributes: { team: "north" } },
+      { id: "bob" },
+    ]);
+    expect(directory.env.TEST_ACCOUNTS).toBeUndefined();
+  });
+
+  it("starts signed out when asked to, or with no account", async () => {
+    const signedOut = create({
+      users: { ada: {} },
+      playwright: { use: { user: null } },
+    });
+    await signedOut.run();
+    expect((await signedOut.config()).use.user).toBeNull();
+  });
+
   it("merges Playwright options, whose paths are the app's", async () => {
     const { run, config } = create({
       playwright: {

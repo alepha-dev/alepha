@@ -501,6 +501,11 @@
       "import": "./src/system/index.ts",
       "default": "./src/system/index.ts"
     },
+    "./testing/e2e": {
+      "types": "./src/testing/e2e/index.ts",
+      "import": "./src/testing/e2e/index.ts",
+      "default": "./src/testing/e2e/index.ts"
+    },
     "./testing/faker": {
       "types": "./src/testing/faker/index.ts",
       "import": "./src/testing/faker/index.ts",
@@ -1026,6 +1031,11 @@
         "browser": "./dist/system/index.browser.js",
         "import": "./dist/system/index.js",
         "default": "./dist/system/index.js"
+      },
+      "./testing/e2e": {
+        "types": "./dist/testing/e2e/index.d.ts",
+        "import": "./dist/testing/e2e/index.js",
+        "default": "./dist/testing/e2e/index.js"
       },
       "./testing/faker": {
         "types": "./dist/testing/faker/index.d.ts",

@@ -2,7 +2,7 @@
 
 ## Installation
 
-Part of the `alepha` package. Import from `alepha/rate/limit`.
+Part of the `alepha` package. Import from `alepha/rate-limit`.
 
 ```bash
 npm install alepha

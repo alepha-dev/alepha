@@ -18,11 +18,12 @@ export default defineConfig({
       // is an unauthenticated "mark as paid", which it refuses to be there.
       NODE_ENV: "development",
     },
+    users: { admin: { role: "admin" } },
     playwright: {
       globalTimeout: 900_000,
       // The interface follows the browser's language, and the specs assert
-      // French text.
-      use: { locale: "fr-FR" },
+      // French text. A visitor is anonymous unless a spec says otherwise.
+      use: { locale: "fr-FR", user: null },
     },
   },
   plugins: [

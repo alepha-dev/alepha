@@ -63,6 +63,7 @@ Every key is optional.
 | `env`        | `{}`                 | Variables of the app, or a function of the run's addresses                                                                  |
 | `devices`    | `["Desktop Chrome"]` | [Playwright devices](https://playwright.dev/docs/emulation#devices) every spec runs on                                      |
 | `servers`    | `{}`                 | [Other servers](#other-servers) the app needs                                                                               |
+| `users`      | `{}`                 | [Accounts](#signing-in) the tests sign in with                                                                              |
 | `playwright` | `{}`                 | Any other [Playwright option](https://playwright.dev/docs/test-configuration), merged over the defaults. No function values |
 
 By default, tests run one after the other because they share one server and its database. On CI (`CI` set), a failed test is retried twice and `test.only` fails the run. A failed test leaves its trace and screenshot in `node_modules/.alepha/e2e/results`.
@@ -130,35 +131,62 @@ test("registers with a code", async ({ page }) => {
 
 It answers the newest email to that address, with its `subject`, `body`, `text`, `links` and verification `code`, and fails after 10 seconds (`timeout`). `subject`, `since` and `match` choose which email to wait for. `listEmails` takes the same filters and answers at once, to check that nothing was sent.
 
-## Signing in once
+## Signing in
 
-Files named `*.setup.ts` run before the others. Save the session there, and every test starts signed in:
+Turn [test accounts](/docs/guides-security-test-accounts) on in the realm, and name the ones your tests need:
 
-```typescript check
-// e2e/auth.setup.ts
-import { expect, test } from "@playwright/test";
-import { waitForHydration } from "alepha/testing/playwright";
-
-test("sign in", async ({ page }) => {
-  await page.goto("/auth/login");
-  await waitForHydration(page);
-  await page.getByLabel("Email").fill("admin@example.com");
-  await page.getByLabel("Password").fill("a-test-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL("/");
-  await page.context().storageState({ path: "e2e/.auth.json" });
-});
+```typescript
+// src/api/Realm.ts
+realm = $realm({ features: { testAccounts: true } });
 ```
 
 ```typescript
+// alepha.config.ts
 export default defineConfig({
   e2e: {
-    playwright: { use: { storageState: "e2e/.auth.json" } },
+    users: {
+      ada: { role: "admin" },
+      bob: {},
+    },
   },
 });
 ```
 
-Add `e2e/.auth.json` to `.gitignore`.
+Then import `test` from `alepha/testing/e2e`. Every test starts signed in as the first user, with no form to fill and no password:
+
+```typescript check
+// e2e/orders.spec.ts
+import { expect, test } from "alepha/testing/e2e";
+
+test("lists my orders", async ({ page }) => {
+  await page.goto("/orders");
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+});
+
+test.describe("as Bob", () => {
+  test.use({ user: "bob" });
+
+  test("has no admin page", async ({ page }) => {
+    await page.goto("/admin");
+    await expect(page).toHaveURL("/");
+  });
+});
+
+test.describe("signed out", () => {
+  test.use({ user: null });
+
+  test("asks to sign in", async ({ page }) => {
+    await page.goto("/orders");
+    await expect(page).toHaveURL(/auth\/login/);
+  });
+});
+```
+
+`page`, `request` and `browser.newContext()` share the session. A suite that is mostly signed out sets `playwright: { use: { user: null } }`.
+
+A user takes a `name`, `email`, `role`, `realm` and `attributes`, as a [test account](/docs/guides-security-test-accounts) does. The app creates it at its first sign-in.
+
+Files named `*.setup.ts` run before the others, for data every test needs.
 
 ## Other servers
 

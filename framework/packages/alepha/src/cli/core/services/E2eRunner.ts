@@ -521,8 +521,26 @@ export class E2eRunner {
         ...(env.DATABASE_URL
           ? {}
           : await this.database(name, cwd, build.manifest, options.dialect)),
+        ...(name === E2eRunner.APP ? this.testAccounts() : {}),
         ...env,
       },
+    };
+  }
+
+  /**
+   * `e2e.users` as the app reads them. Accounts with no password are refused
+   * on a server the network reaches.
+   */
+  protected testAccounts(): Record<string, string> {
+    const users = Object.entries((this.options as E2eOptions).users ?? {});
+    if (users.length === 0) {
+      return {};
+    }
+    return {
+      SERVER_HOST: "127.0.0.1",
+      TEST_ACCOUNTS: JSON.stringify(
+        users.map(([id, user]) => ({ id, ...user })),
+      ),
     };
   }
 
@@ -627,6 +645,7 @@ export class E2eRunner {
     const declared = this.options as E2eOptions;
     const { use, expect, projects, ...rest } = declared.playwright ?? {};
     const ci = Boolean(process.env.CI);
+    const [user] = Object.keys(declared.users ?? {});
 
     const { devices } = await this.tools.load<{
       devices: Record<string, PlaywrightDevice>;
@@ -686,6 +705,8 @@ export class E2eRunner {
       use: {
         trace: "retain-on-failure",
         screenshot: "only-on-failure",
+        // Read by the `test` of `alepha/testing/e2e`.
+        ...(user ? { user } : {}),
         ...use,
         baseURL: resolved.baseURL,
       },

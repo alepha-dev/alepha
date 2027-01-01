@@ -87,6 +87,9 @@ export class ShopRealm {
   }
 
   realm = $realm({
+    // How the browser tests sign in. Nothing of it opens on the deployed shop,
+    // which sets neither of its variables.
+    features: { testAccounts: true },
     settings: {
       displayName: "Atelier Aurore",
       description: "Bijoux façonnés à Paris.",
@@ -98,8 +101,7 @@ export class ShopRealm {
       phoneNumber: "none",
       /*
        * All three need `features: { notifications: true }` to send their
-       * codes, and this realm declares no features at all, so all three are
-       * off.
+       * codes, which this realm does not turn on, so all three are off.
        *
        * `resetPasswordAllowed` read `true` here until the framework started
        * refusing that combination. It was never true in practice: `$realm`
