@@ -24,22 +24,28 @@ import {
   CODE_DEPENDENCY_KINDS,
   type CodeDependencyKind,
   codeDependencyInRange,
-  codeDependencyKey,
-  codeDependencyKinds,
   codeDependencyLatest,
   codeDependencyManifests,
   codeDependencyNpmUrl,
   codeDependencyPrefix,
   codeDependencyRank,
-  isDependencyBehind,
 } from "./codeDependencyList.ts";
+import {
+  codeDependencyPicked,
+  type CodeDependencyRow,
+  codeDependencyRowKinds,
+  codeDependencyRows,
+  isRowBehind,
+} from "./codeDependencyRow.ts";
 import CodeDependencyVersion from "./CodeDependencyVersion.tsx";
+import { codeVendoredPoint, isVendoredBehind } from "./codeVendoredSource.ts";
+import CodeVendoredVersion from "./CodeVendoredVersion.tsx";
 import { useCodeDependencyQuest } from "./useCodeDependencyQuest.ts";
 
 export interface CodeDependencyTableProps {
   dependencies: CodeDependencies;
   /**
-   * The key of the package the details pane shows.
+   * The key of the line the details pane shows.
    */
   selected: string | undefined;
   onSelect: (key: string) => void;
@@ -49,12 +55,15 @@ export interface CodeDependencyTableProps {
 /**
  * Every direct dependency on one flat list, read like
  * `yarn upgrade-interactive` (#Q6657): what is asked for, the newest version
- * its range accepts, and the newest one when the range leaves it out.
+ * its range accepts, and the newest one when the range leaves it out. The
+ * source the repository vendors is a line of it (#Q6829), first while it is
+ * behind.
  */
 const CodeDependencyTable = (props: CodeDependencyTableProps) => {
   const { tr } = useI18n<I18n, "en">();
   const { packages, manager, lockfile, commitSha, checkedAt, checking } =
     props.dependencies;
+  const rows = codeDependencyRows(props.dependencies);
   const createQuest = useCodeDependencyQuest();
   const clipboard = useClipboard({
     copiedMessage: tr("code.dependencies.command.copied"),
@@ -62,8 +71,12 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
   });
   const kindLabel = (kind: CodeDependencyKind) =>
     tr(`code.dependencies.kind.${kind}`);
+  const shownName = (it: CodeDependencyRow) =>
+    it.vendored
+      ? tr("code.dependencies.vendored", { args: [it.name] })
+      : it.name;
   const count = (kind: CodeDependencyKind) =>
-    packages.filter((it) => codeDependencyKinds(it).includes(kind)).length;
+    rows.filter((it) => codeDependencyRowKinds(it).includes(kind)).length;
 
   const fields = {
     search: {
@@ -106,7 +119,10 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
           {
             label: tr("code.dependencies.createQuest"),
             icon: Plus,
-            run: createQuest,
+            run: (chosen: CodeDependencyRow[]) => {
+              const picked = codeDependencyPicked(chosen);
+              createQuest(picked.packages, picked.vendored);
+            },
           },
         ]
       : []),
@@ -115,15 +131,22 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
           {
             label: tr("code.dependencies.command"),
             icon: Copy,
-            run: (chosen: CodeDependencyResource[]) =>
-              void clipboard.copy(codeDependencyCommand(manager, chosen)),
+            run: (chosen: CodeDependencyRow[]) => {
+              const picked = codeDependencyPicked(chosen);
+              void clipboard.copy(
+                codeDependencyCommand(manager, picked.packages, {
+                  vendors: props.dependencies.vendored !== undefined,
+                  sync: picked.vendored !== undefined,
+                }),
+              );
+            },
           },
         ]
       : []),
   ];
 
   return (
-    <DataTable<CodeDependencyResource, typeof fields>
+    <DataTable<CodeDependencyRow, typeof fields>
       flat
       thin
       pagination={false}
@@ -133,21 +156,25 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
       persistenceKey="code.dependencies"
       // Another repository has other manifests.
       persist={{ filters: false }}
-      data={packages}
-      rowKey={codeDependencyKey}
+      data={rows}
+      rowKey={(it) => it.key}
       filter={(it, filters) => {
         const search = filters?.search?.trim().toLowerCase();
         return (
-          (!search || it.name.toLowerCase().includes(search)) &&
+          (!search || shownName(it).toLowerCase().includes(search)) &&
           (!filters?.update?.length ||
-            codeDependencyKinds(it).some((kind) =>
+            codeDependencyRowKinds(it).some((kind) =>
               filters.update!.includes(kind),
             )) &&
           (!filters?.manifest?.length ||
-            it.usedIn.some((use) =>
-              filters.manifest!.includes(use.manifest),
+            Boolean(
+              it.dependency?.usedIn.some((use) =>
+                filters.manifest!.includes(use.manifest),
+              ),
             )) &&
-          (!filters?.type || (filters.type === "dev") === isDev(it))
+          (!filters?.type ||
+            (it.dependency !== undefined &&
+              (filters.type === "dev") === isDev(it.dependency)))
         );
       }}
       defaultSort={{ field: "name", direction: "asc" }}
@@ -159,7 +186,7 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
               key: "behind",
               label: tr("code.dependencies.behind"),
               icon: Package,
-              count: packages.filter(isDependencyBehind).length,
+              count: rows.filter(isRowBehind).length,
               values: { update: ["range", "latest"] },
             },
             {
@@ -199,7 +226,7 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
           ],
         },
       }}
-      isRowSelectable={isDependencyBehind}
+      isRowSelectable={isRowBehind}
       bulkActions={actions.map(({ label, icon, run }) => ({
         label,
         icon,
@@ -209,9 +236,9 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
         },
       }))}
       rowActions={(it) => {
-        const npm = codeDependencyNpmUrl(it);
+        const npm = it.dependency && codeDependencyNpmUrl(it.dependency);
         return [
-          ...(isDependencyBehind(it)
+          ...(isRowBehind(it)
             ? actions.map(({ label, icon, run }) => ({
                 label,
                 icon,
@@ -231,8 +258,8 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
             : []),
         ];
       }}
-      onRowClick={(it) => props.onSelect(codeDependencyKey(it))}
-      isRowActive={(it) => codeDependencyKey(it) === props.selected}
+      onRowClick={(it) => props.onSelect(it.key)}
+      isRowActive={(it) => it.key === props.selected}
       noMatchState={{ title: tr("code.dependencies.none"), description: "" }}
       toolbar={<PinnedPromptsButton page="dependencies" size="icon-lg" />}
       actions={[
@@ -269,9 +296,12 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
           label: tr("code.dependencies.package"),
           sortable: true,
           mobile: "title",
+          // A space comes before every name.
+          sortValue: (it) =>
+            it.vendored && isRowBehind(it) ? ` ${it.name}` : it.name,
           cell: (it, context) => (
             <span className="font-medium">
-              <Highlight text={it.name} query={context?.search} />
+              <Highlight text={shownName(it)} query={context?.search} />
             </span>
           ),
         },
@@ -280,8 +310,14 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
           className: "w-32",
           cell: (it) => (
             <span className="text-muted-foreground font-mono">
-              {codeDependencyPrefix(it)}
-              {it.installed}
+              {it.vendored ? (
+                it.vendored.current && codeVendoredPoint(it.vendored.current)
+              ) : (
+                <>
+                  {codeDependencyPrefix(it.dependency)}
+                  {it.dependency.installed}
+                </>
+              )}
             </span>
           ),
         },
@@ -290,10 +326,11 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
           hint: tr("code.dependencies.range.hint"),
           className: "w-32",
           sortable: true,
-          sortValue: (it) =>
-            codeDependencyRank(codeDependencyInRange(it)?.version),
-          cell: (it) => {
-            const target = codeDependencyInRange(it);
+          sortValue: ({ dependency }) =>
+            dependency &&
+            codeDependencyRank(codeDependencyInRange(dependency)?.version),
+          cell: ({ dependency: it }) => {
+            const target = it && codeDependencyInRange(it);
             return (
               target && (
                 <CodeDependencyVersion
@@ -310,9 +347,19 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
           hint: tr("code.dependencies.latest.hint"),
           className: "w-32",
           sortable: true,
-          sortValue: (it) =>
-            codeDependencyRank(codeDependencyLatest(it)?.version),
-          cell: (it) => {
+          sortValue: ({ dependency }) =>
+            dependency &&
+            codeDependencyRank(codeDependencyLatest(dependency)?.version),
+          cell: ({ dependency: it, vendored }) => {
+            if (vendored) {
+              return vendored.unknown ? (
+                <span className="text-muted-foreground">
+                  {tr(`code.dependencies.vendored.unknown.${vendored.unknown}`)}
+                </span>
+              ) : (
+                <CodeVendoredVersion vendored={vendored} />
+              );
+            }
             const target = codeDependencyLatest(it);
             if (target) {
               return (
@@ -337,23 +384,36 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
           className: "w-28",
           sortable: true,
           // The longest behind has the oldest date.
-          sortValue: (it) =>
-            it.behindSince ? -Date.parse(it.behindSince) : undefined,
+          sortValue: ({ dependency, vendored }) => {
+            const since = (vendored ?? dependency)?.behindSince;
+            return since ? -Date.parse(since) : undefined;
+          },
           priority: 4,
-          cell: (it) =>
-            it.behindSince && (
-              <TimeAgo
-                compact
-                value={it.behindSince}
-                className="text-muted-foreground tabular-nums"
-              />
-            ),
+          cell: ({ dependency: it, vendored }) =>
+            vendored
+              ? isVendoredBehind(vendored) && (
+                  <span className="text-muted-foreground tabular-nums">
+                    {vendored.commits === 1
+                      ? tr("code.compare.ahead.one")
+                      : tr("code.compare.ahead", {
+                          args: [String(vendored.commits)],
+                        })}
+                  </span>
+                )
+              : it.behindSince && (
+                  <TimeAgo
+                    compact
+                    value={it.behindSince}
+                    className="text-muted-foreground tabular-nums"
+                  />
+                ),
         },
         type: {
           label: tr("code.dependencies.type"),
           className: "w-20",
           priority: 5,
-          cell: (it) =>
+          cell: ({ dependency: it }) =>
+            it &&
             isDev(it) && (
               <span className="text-muted-foreground">
                 {tr("code.dependencies.dev")}
@@ -364,7 +424,8 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
           label: tr("code.dependencies.usedIn"),
           className: "w-64",
           priority: 3,
-          cell: (it) => {
+          cell: ({ dependency: it }) => {
+            if (!it) return undefined;
             const [first] = codeDependencyManifests([it]);
             const more = codeDependencyManifests([it]).length - 1;
             return (
@@ -378,8 +439,12 @@ const CodeDependencyTable = (props: CodeDependencyTableProps) => {
         repository: {
           label: tr("code.dependencies.repository"),
           defaultHidden: true,
-          cell: (it) => (
-            <span className="text-muted-foreground">{it.repository}</span>
+          cell: ({ dependency, vendored }) => (
+            <span className="text-muted-foreground">
+              {vendored
+                ? vendored.remote?.replace("https://github.com/", "")
+                : dependency.repository}
+            </span>
           ),
         },
       }}

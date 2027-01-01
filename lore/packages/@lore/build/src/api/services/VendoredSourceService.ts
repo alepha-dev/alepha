@@ -107,7 +107,8 @@ export class VendoredSourceService {
     clone: VendorClone,
     source: VendorLockSource,
   ): Promise<Comparison> {
-    if (!(await this.remote.hasCommit(clone, source.commit))) return this.nothing;
+    if (!(await this.remote.hasCommit(clone, source.commit)))
+      return this.nothing;
     const releases = await this.remote.releases(clone);
     const current = this.point(source.commit, releases, source.tag);
 

@@ -29,6 +29,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { CodeDependencies } from "../../../../../api/schemas/codeDependenciesSchema.ts";
 import type { CodeDependencyResource } from "../../../../../api/schemas/codeDependencySchema.ts";
+import type { CodeVendoredSource } from "../../../../../api/schemas/codeVendoredSourceSchema.ts";
 import { currentCodeRepoAtom } from "../../../atoms/currentCodeRepoAtom.ts";
 import { BuildShell } from "../../../shell/BuildShell.ts";
 import CodeDependenciesPage from "./CodeDependenciesPage.tsx";
@@ -89,6 +90,32 @@ const PACKAGES = [
   }),
   dependency("zod"),
 ];
+
+const CURRENT = `f13d153${"0".repeat(33)}`;
+const TIP = `805f248${"0".repeat(33)}`;
+
+/**
+ * Alepha, 105 commits behind the `main` it follows.
+ */
+const vendored = (
+  more: Partial<CodeVendoredSource> = {},
+): CodeVendoredSource => ({
+  remote: "https://github.com/alepha-dev/alepha",
+  tag: "latest",
+  branch: "main",
+  packages: ["@alepha/ui", "alepha"],
+  current: { commit: CURRENT },
+  target: { commit: TIP },
+  update: "range",
+  commits: 105,
+  behindSince: "2026-02-01T00:00:00.000Z",
+  missed: [
+    { commit: TIP, at: "2026-03-01T00:00:00.000Z", subject: "feat: a thing" },
+  ],
+  missedTotal: 105,
+  checkedAt: "2026-03-01T00:00:00.000Z",
+  ...more,
+});
 
 describe("code browser: dependencies (#Q6634)", () => {
   let alepha: Alepha | undefined;
@@ -216,6 +243,202 @@ describe("code browser: dependencies (#Q6634)", () => {
       state: "ok",
       behind: 4,
     });
+  });
+
+  it("shows the vendored source first while it is behind (#Q6829)", async ({
+    expect,
+  }) => {
+    await mount({ vendored: vendored() });
+    await listed();
+    expect(rows()[0]).toEqual([
+      "Alepha (vendored)",
+      "f13d153",
+      "",
+      "805f248",
+      "105 commits",
+      "",
+      "",
+    ]);
+    // The count of the tab is the one the server gives: it stays.
+    expect(alepha!.store.get(currentCodeRepoAtom)?.dependencies).toEqual({
+      state: "ok",
+      behind: 5,
+    });
+    for (const [kind, shown] of [
+      ["behind", true],
+      ["range", true],
+      ["latest", false],
+      ["same", false],
+      ["unknown", false],
+    ] as const) {
+      preset(kind);
+      await waitFor(() =>
+        expect(names().includes("Alepha (vendored)"), kind).toBe(shown),
+      );
+    }
+  });
+
+  it("files the vendored source by what it follows (#Q6829)", async ({
+    expect,
+  }) => {
+    const cases: Array<[Partial<CodeVendoredSource>, string, string[]]> = [
+      [
+        {
+          tag: "1.8.0",
+          current: { commit: CURRENT, version: "1.8.0" },
+          target: { commit: TIP, version: "1.9.0" },
+          update: "latest",
+          commits: 1,
+        },
+        "latest",
+        ["Alepha (vendored)", "1.8.0", "", "1.9.0", "1 commit"],
+      ],
+      [
+        {
+          tag: "release",
+          target: { commit: TIP, version: "1.8.0" },
+          update: "same",
+          commits: 0,
+        },
+        "same",
+        ["Alepha (vendored)", "f13d153", "", "1.8.0", ""],
+      ],
+      [
+        {
+          remote: undefined,
+          tag: undefined,
+          branch: undefined,
+          current: undefined,
+          target: undefined,
+          update: "unknown",
+          unknown: "source",
+          commits: 0,
+        },
+        "unknown",
+        [".vendor (vendored)", "", "", "Other source", ""],
+      ],
+      [
+        { remote: "https://github.com/acme/kit" },
+        "range",
+        ["acme/kit (vendored)", "f13d153", "", "805f248", "105 commits"],
+      ],
+    ];
+    for (const [more, kind, cells] of cases) {
+      delete answers.getCodeDependencies;
+      await mount({ vendored: vendored(more), packages: [] });
+      await screen.findByText(cells[0]!);
+      preset(kind);
+      await waitFor(() =>
+        expect(rows().map((it) => it.slice(0, 5))).toEqual([cells]),
+      );
+      cleanup();
+      await alepha!.stop();
+    }
+  });
+
+  it("shows it with no package to list, and says why there is none (#Q6829)", async ({
+    expect,
+  }) => {
+    await mount({ state: "no-lockfile", packages: [], vendored: vendored() });
+    expect(await screen.findByText("Alepha (vendored)")).toBeTruthy();
+    expect(screen.getByTestId("code-dependencies-state").textContent).toBe(
+      "No lockfile",
+    );
+    expect(alepha!.store.get(currentCodeRepoAtom)?.dependencies).toEqual({
+      state: "no-lockfile",
+      behind: 1,
+    });
+  });
+
+  it("details what the vendored source follows, covers and missed (#Q6829)", async ({
+    expect,
+  }) => {
+    await mount({ vendored: vendored() });
+    await listed();
+    fireEvent.click(screen.getByText("Alepha (vendored)"));
+    const panel = within(screen.getByTestId("code-dependency-panel"));
+    expect(panel.getByText("Follows").nextSibling?.textContent).toBe(
+      "latest (main)",
+    );
+    expect(panel.getByText("Current").nextSibling?.textContent).toBe("f13d153");
+    expect(panel.getByText("Latest").nextSibling?.textContent).toBe("805f248");
+    expect(panel.getByText("@alepha/ui")).toBeTruthy();
+    expect(
+      panel.getByRole("link", { name: "feat: a thing" }).getAttribute("href"),
+    ).toBe(`https://github.com/alepha-dev/alepha/commit/${TIP}`);
+    expect(
+      panel
+        .getByRole("link", { name: "alepha-dev/alepha" })
+        .getAttribute("href"),
+    ).toBe("https://github.com/alepha-dev/alepha");
+    expect(panel.getByText("and 104 older")).toBeTruthy();
+    fireEvent.click(panel.getByRole("button", { name: "Close the panel" }));
+    cleanup();
+    await alepha!.stop();
+
+    delete answers.getCodeDependencies;
+    await mount({
+      vendored: vendored({
+        tag: "release",
+        target: { commit: TIP, version: "1.9.0" },
+        missed: [
+          { commit: TIP, version: "1.9.0", at: "2026-03-01T00:00:00.000Z" },
+        ],
+        missedTotal: 1,
+      }),
+    });
+    await listed();
+    fireEvent.click(screen.getByText("Alepha (vendored)"));
+    const release = within(screen.getByTestId("code-dependency-panel"));
+    expect(
+      release.getByRole("link", { name: "1.9.0" }).getAttribute("href"),
+    ).toBe("https://github.com/alepha-dev/alepha/releases/tag/1.9.0");
+  });
+
+  it("starts a quest about the vendored source, never an edit of .vendor (#Q6829)", async ({
+    expect,
+  }) => {
+    await mount({ vendored: vendored() });
+    offerQuests(true);
+    await listed();
+    fireEvent.click(screen.getByText("Alepha (vendored)"));
+    fireEvent.click(screen.getByTestId("code-dependency-quest"));
+    expect(alepha!.store.get(projectCreateOpenAtom)).toEqual({
+      key: "quest",
+      draft: {
+        title: "Update the vendored Alepha from f13d153 to 805f248",
+        description: [
+          "It follows `latest`, the last commit of `main`, and is 105 commits behind.",
+          "",
+          "Run `alepha vendor sync`, then adapt the project's own code to what changed. Never edit a file in `.vendor`: the next sync would stop on it.",
+        ].join("\n"),
+      },
+    });
+  });
+
+  it("copies both commands for a package and the vendored source (#Q6829)", async ({
+    expect,
+  }) => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void copied.push(text) },
+    });
+    await mount({ manager: "yarn", vendored: vendored() });
+    await listed();
+    for (const name of ["Alepha (vendored)", "react"]) {
+      fireEvent.click(
+        within(screen.getByText(name).closest("tr")!).getByRole("checkbox"),
+      );
+    }
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Copy command/ }),
+    );
+    await waitFor(() =>
+      expect(copied).toEqual([
+        "yarn up react@19.1.0 && git checkout -- ':(glob).vendor/**/package.json' && yarn install && yarn alepha vendor sync",
+      ]),
+    );
   });
 
   it("narrows the list by its presets and its search", async ({ expect }) => {

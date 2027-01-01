@@ -188,6 +188,7 @@ export default defineConfig({
         "code.dependencies.state.",
         "code.dependencies.type.",
         "code.dependencies.unknown.",
+        "code.dependencies.vendored.unknown.",
         "code.verify.",
         "code.commit.verify.",
         "code.objective.",

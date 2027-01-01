@@ -189,7 +189,8 @@ A `.git` URL opened in a browser lands on its repository's page.
 ### Dependencies
 
 The tab is there when the default branch has a `package.json` at its root. The
-number beside it counts the packages that are behind npm.
+number beside it counts the packages that are behind npm, and the source you
+vendor when it is behind too.
 
 Every package is on one list, whichever `package.json` asks for it:
 
@@ -215,15 +216,44 @@ Under `0.x`, a new minor counts as a major, since it may break.
 - **Prompts**, in the toolbar, runs a prompt pinned to this page.
   **Dependency update** is there from the start.
 
+**A source you vendor.** When the repository holds a `.vendor/vendor.json`,
+which `alepha vendor sync` writes, the list has one more line for it, first
+while it is behind:
+
+| Package           | Current | Latest  | Behind for  |
+| ----------------- | ------- | ------- | ----------- |
+| Alepha (vendored) | f13d153 | 805f248 | 105 commits |
+
+- **Latest** is what the project follows: the last commit of its branch
+  (`latest`), the newest release (`release`), or, for a project on an exact
+  version, the newest release out.
+- It counts as **In range** when the next `alepha vendor sync` moves it, and as
+  **Latest** when the project is on an exact version and a newer release is out.
+  A project that follows the releases and is already ahead of the newest one is
+  up to date.
+- Select it to see the packages it covers, and the commits or the releases it
+  missed.
+- **Copy command** gives the `alepha vendor sync` command.
+- Only a public repository on github.com is checked, and only in the folder
+  `.vendor`.
+
+What only a `package.json` under `.vendor` asks for is not listed: those
+packages move with the source, and editing one of these files stops the next
+sync. Yarn, pnpm and Bun edit them when they update a package, so **Copy
+command** then also puts them back.
+
 The installed versions come from the lockfile: `yarn.lock`, `bun.lock`,
 `pnpm-lock.yaml` or `package-lock.json`. Bun's older binary `bun.lockb` is not
 read. Only direct dependencies are listed, not the ones they bring.
 
 Lore checks every repository each night, and after a push to its default
-branch. **Check now** asks npm again, at most once every five minutes.
+branch. **Check now** asks npm again, at most once every five minutes, and the
+vendored source's repository when it was last read over ten minutes ago.
 
 **What leaves your server**: the names of the packages, sent to
-`registry.npmjs.org`, and nothing else. A package from another registry is
+`registry.npmjs.org`, and, when the repository vendors a source, a request to
+`github.com` for that source's own public address. Nothing of your project goes
+with either. A package from another registry is
 never sent: it is listed under **Not checked**. Lore knows about that registry
 from the repository's own files (`.npmrc`, `.yarnrc.yml`, `.yarnrc`,
 `pnpm-workspace.yaml`, `bunfig.toml`) or from the lockfile. A registry set only on a developer's

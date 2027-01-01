@@ -6,14 +6,18 @@ import {
 import { useAlepha, useInject, useStore } from "alepha/react";
 
 import type { CodeDependencyResource } from "../../../../../../api/schemas/codeDependencySchema.ts";
+import type { CodeVendoredSource } from "../../../../../../api/schemas/codeVendoredSourceSchema.ts";
 import { codeDependencyDraft } from "./codeDependencyDraft.ts";
 
 /**
- * Opens the quest form filled in with some packages, or undefined where the
- * project offers the reader no quest.
+ * Opens the quest form filled in with some packages and the vendored source,
+ * or undefined where the project offers the reader no quest.
  */
 export const useCodeDependencyQuest = ():
-  | ((packages: CodeDependencyResource[]) => void)
+  | ((
+      packages: CodeDependencyResource[],
+      vendored?: CodeVendoredSource,
+    ) => void)
   | undefined => {
   const alepha = useAlepha();
   const shell = useInject(ProjectShellRegistry);
@@ -24,9 +28,9 @@ export const useCodeDependencyQuest = ():
       .offeredCreates(project, { get: (atom) => alepha.store.get(atom) })
       .some((it) => it.key === "quest");
   if (!offered) return undefined;
-  return (packages) =>
+  return (packages, vendored) =>
     alepha.store.set(projectCreateOpenAtom, {
       key: "quest",
-      draft: codeDependencyDraft(packages),
+      draft: codeDependencyDraft(packages, vendored),
     });
 };

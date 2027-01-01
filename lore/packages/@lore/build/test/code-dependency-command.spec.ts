@@ -42,6 +42,46 @@ describe("codeDependencyCommand (#Q6657)", () => {
     );
   });
 
+  it("puts back the vendored manifests the update rewrites, npm aside (#Q6829)", ({
+    expect,
+  }) => {
+    const [, b] = PACKAGES;
+    const restore = "git checkout -- ':(glob).vendor/**/package.json'";
+    const command = (
+      manager: "yarn" | "pnpm" | "bun" | "npm",
+      options = { vendors: true },
+    ) => codeDependencyCommand(manager, [b!], options);
+    expect(command("yarn")).toBe(
+      `yarn up 'b@~2.1.0' && ${restore} && yarn install`,
+    );
+    expect(command("pnpm")).toBe(
+      `pnpm update -r 'b@~2.1.0' && ${restore} && pnpm install`,
+    );
+    expect(command("bun")).toBe(
+      `bun update --latest -r b && ${restore} && bun install`,
+    );
+    expect(command("npm")).toBe(
+      "npm install -w apps/web --save-prefix '~' b@2.1.0",
+    );
+  });
+
+  it("syncs the vendored source, after the packages (#Q6829)", ({ expect }) => {
+    const sync = (manager: "yarn" | "pnpm" | "bun" | "npm") =>
+      codeDependencyCommand(manager, [], { vendors: true, sync: true });
+    expect(sync("yarn")).toBe("yarn alepha vendor sync");
+    expect(sync("pnpm")).toBe("pnpm exec alepha vendor sync");
+    expect(sync("bun")).toBe("bunx alepha vendor sync");
+    expect(sync("npm")).toBe("npx alepha vendor sync");
+    expect(
+      codeDependencyCommand("yarn", [PACKAGES[2]!], {
+        vendors: true,
+        sync: true,
+      }),
+    ).toBe(
+      "yarn up c@2.1.0 && git checkout -- ':(glob).vendor/**/package.json' && yarn install && yarn alepha vendor sync",
+    );
+  });
+
   it("quotes what a repository could slip into a shell", ({ expect }) => {
     const command = codeDependencyCommand("npm", [
       dependency("x;$(id)", "^1.0.0", ["a'b $(id)/package.json"]),

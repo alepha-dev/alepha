@@ -12,12 +12,13 @@ import { useEffect, useState } from "react";
 
 import type { CodeDependencyController } from "../../../../../api/controllers/CodeDependencyController.ts";
 import { currentCodeRepoAtom } from "../../../atoms/currentCodeRepoAtom.ts";
-import {
-  codeDependencyKey,
-  isDependencyBehind,
-} from "./dependencies/codeDependencyList.ts";
 import CodeDependencyPanel from "./dependencies/CodeDependencyPanel.tsx";
+import {
+  codeDependencyRows,
+  isRowBehind,
+} from "./dependencies/codeDependencyRow.ts";
 import CodeDependencyTable from "./dependencies/CodeDependencyTable.tsx";
+import CodeVendoredPanel from "./dependencies/CodeVendoredPanel.tsx";
 import CodePane from "./files/CodePane.tsx";
 import { useCodePane } from "./files/useCodePane.ts";
 import CodeIconButton from "./parts/CodeIconButton.tsx";
@@ -62,8 +63,8 @@ const CodeDependenciesPage = () => {
     },
     [api, project?.id, refetch],
   );
-  const packages = data?.packages ?? NONE;
-  const behind = packages.filter(isDependencyBehind).length;
+  const rows = data ? codeDependencyRows(data) : [];
+  const behind = rows.filter(isRowBehind).length;
   const checking = data?.checking ?? false;
   const state = data?.state;
 
@@ -77,11 +78,14 @@ const CodeDependenciesPage = () => {
   }, [detail, state, behind, checking, setDetail]);
 
   if (!project || !detail) return null;
-  const dependency = packages.find((it) => codeDependencyKey(it) === selected);
+  const row = rows.find((it) => it.key === selected);
+  const close = () => {
+    setSelected(undefined);
+    pane.close();
+  };
   const select = (next: string) => {
     if (next === selected && (pane.drawer || pane.column)) {
-      setSelected(undefined);
-      pane.close();
+      close();
       return;
     }
     setSelected(next);
@@ -97,13 +101,24 @@ const CodeDependenciesPage = () => {
       data-testid="code-dependencies"
     >
       <div className="flex min-w-0 flex-1 flex-col">
-        {data && state === "ok" && packages.length > 0 ? (
-          <CodeDependencyTable
-            dependencies={data}
-            selected={selected}
-            onSelect={select}
-            onCheck={runCheck}
-          />
+        {data && rows.length > 0 ? (
+          <>
+            {/* The vendored source is read whatever became of the lockfile. */}
+            {state && state !== "ok" && (
+              <p
+                data-testid="code-dependencies-state"
+                className="text-muted-foreground shrink-0 border-b px-4 py-2 text-[13px]"
+              >
+                {tr(`code.dependencies.state.${state}`)}
+              </p>
+            )}
+            <CodeDependencyTable
+              dependencies={data}
+              selected={selected}
+              onSelect={select}
+              onCheck={runCheck}
+            />
+          </>
         ) : (
           <>
             <div className="flex h-11 shrink-0 items-center justify-end gap-1 border-b px-3">
@@ -124,23 +139,24 @@ const CodeDependenciesPage = () => {
           </>
         )}
       </div>
-      {dependency && (
+      {row && (
         <CodePane
           pane="details"
-          label={dependency.name}
+          label={row.name}
           width={300}
           data-testid="code-dependency-panel"
         >
-          <CodeDependencyPanel
-            projectId={project.id}
-            projectSlug={project.slug}
-            branch={detail.repository.defaultBranch}
-            dependency={dependency}
-            onClose={() => {
-              setSelected(undefined);
-              pane.close();
-            }}
-          />
+          {row.vendored ? (
+            <CodeVendoredPanel vendored={row.vendored} onClose={close} />
+          ) : (
+            <CodeDependencyPanel
+              projectId={project.id}
+              projectSlug={project.slug}
+              branch={detail.repository.defaultBranch}
+              dependency={row.dependency}
+              onClose={close}
+            />
+          )}
         </CodePane>
       )}
     </div>
@@ -148,8 +164,6 @@ const CodeDependenciesPage = () => {
 };
 
 export default CodeDependenciesPage;
-
-const NONE: never[] = [];
 
 /**
  * How the companion takes each state without a list.
