@@ -87,6 +87,10 @@ export class ControlServer {
 
     this.server = Bun.serve({
       unix: socket,
+      // Bun's default, 10 seconds, cuts a pending request that has no body
+      // (oven-sh/bun#51770), while its handler still works: an image pull, a
+      // backup bucket's check (#Q6879). Only local commands reach the socket.
+      idleTimeout: 0,
       fetch: (request) => this.handle(request),
     });
 

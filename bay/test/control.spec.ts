@@ -78,6 +78,34 @@ describe("control socket", () => {
     }
   });
 
+  // 14 seconds for real: Bun checks its 10 second default every 4 seconds.
+  it("answers a request that takes longer than 10 seconds, with or without a body (#Q6879)", async () => {
+    const alepha = Alepha.create();
+    const server = alepha.inject(ControlServer);
+    const client = alepha.inject(ControlClient);
+    const where = await paths();
+    serveStatus(server);
+    const slow = async () => {
+      await Bun.sleep(14_000);
+      return { done: true };
+    };
+    server.route("GET", "/v1/slow", slow);
+    server.route("POST", "/v1/slow", slow);
+    await server.start(where);
+    try {
+      expect(
+        await Promise.all([
+          client.request(where.socket, "GET", "/v1/slow"),
+          client.request(where.socket, "POST", "/v1/slow"),
+          client.request(where.socket, "POST", "/v1/slow", { a: 1 }),
+        ]),
+      ).toEqual([{ done: true }, { done: true }, { done: true }]);
+    } finally {
+      await server.stop();
+      await rm(where.dataDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("refuses to start over a live Bay, and replaces a stale socket", async () => {
     const where = await paths();
     const first = Alepha.create().inject(ControlServer);
