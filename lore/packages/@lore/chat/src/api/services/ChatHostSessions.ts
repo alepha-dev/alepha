@@ -1069,13 +1069,9 @@ export class ChatHostSessions {
     }
 
     // Case 2: live job ended -> resume the same sessionId with `--resume` so
-    // the one-shot grant keyed on `(sessionId, userId, tool, argumentsHash)` still matches.
-    const resolved = await this.engine.of(
-      session.projectId,
-      agentRow,
-      session.hostOverride,
-      session.hostId,
-    );
+    // the one-shot grant keyed on `(sessionId, userId, tool, argumentsHash)` still
+    // matches, on the machine that holds it even if the bot moved since (#Q6800).
+    const resolved = await this.engine.ofOpened(session, agentRow);
     if (!resolved.ok) {
       await this.failAnswer(
         room,
@@ -2067,12 +2063,7 @@ export class ChatHostSessions {
 
     const agentRow = await this.agentRowOf(session);
     const agentName = agentRow?.name ?? "Lore";
-    const resolved = await this.engine.of(
-      session.projectId,
-      agentRow,
-      session.hostOverride,
-      session.hostId,
-    );
+    const resolved = await this.engine.ofOpened(session, agentRow);
     if (!resolved.ok) {
       await this.failAnswer(
         room,
@@ -2092,43 +2083,18 @@ export class ChatHostSessions {
       return;
     }
 
-    let nextSession: ChatSession = session;
-    let resume = session.started;
-    if (
-      session.hostId !== resolved.host.id ||
-      session.agentCli !== resolved.agent
-    ) {
-      const sessionId = randomUUID();
-      nextSession = await this.sessions.updateById(session.id, {
-        sessionId,
-        started: false,
-        hostId: resolved.host.id,
-        agentCli: resolved.agent,
-        workspace: ChatHostSessions.workspaceOf(sessionId),
-        model: null as never,
-        modelOverride: null as never,
-        contextTokens: null as never,
-        contextWindow: null as never,
-        turns: null as never,
-        lastTurnMs: null as never,
-        commit: null as never,
-        ref: null as never,
-      });
-      resume = false;
-    }
-
     try {
-      const effective = this.resolveEffectiveLaunch(nextSession, resolved);
+      const effective = this.resolveEffectiveLaunch(session, resolved);
       const job = await this.launchJob(
-        nextSession,
+        session,
         { ...resolved, model: effective.model, source: effective.source },
         prompt,
         session.userId,
-        resume,
+        session.started,
         agentRow,
       );
-      this.rememberLaunchedSource(nextSession.sessionId, effective.source);
-      await this.sessions.updateById(nextSession.id, {
+      this.rememberLaunchedSource(session.sessionId, effective.source);
+      await this.sessions.updateById(session.id, {
         started: true,
         jobId: job.id,
         logOffset: 0,
@@ -2160,7 +2126,7 @@ export class ChatHostSessions {
         reason,
         session.jobId,
       );
-      await this.sessions.updateById(nextSession.id, {
+      await this.sessions.updateById(session.id, {
         jobId: null as never,
         activeAnswerId: null as never,
         logOffset: 0,

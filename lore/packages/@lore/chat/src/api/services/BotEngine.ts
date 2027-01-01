@@ -27,7 +27,7 @@ import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
 import { type Bot, bots } from "../entities/bots.ts";
-import { chatSessions } from "../entities/chatSessions.ts";
+import { type ChatSession, chatSessions } from "../entities/chatSessions.ts";
 import type { AssistantMachine } from "../schemas/assistantSessionResourceSchema.ts";
 import type { BotSource } from "../schemas/botResourceSchema.ts";
 import type { BotUnavailable } from "../schemas/botUnavailableSchema.ts";
@@ -213,16 +213,76 @@ export class BotEngine {
     sessionHostId?: string,
   ): Promise<BotEngineResult> {
     if (bot) return this.resolve(projectId, bot, hostId, sessionHostId);
-    const handle = BuiltinBotRegistry.LORE;
-    const override = await this.builtinOverride(projectId, handle);
-    const result = await this.resolve(
+    const override = await this.builtinOverride(
       projectId,
-      override,
-      hostId,
-      sessionHostId,
+      BuiltinBotRegistry.LORE,
     );
+    return this.asLore(
+      await this.resolve(projectId, override, hostId, sessionHostId),
+      override,
+    );
+  }
+
+  /**
+   * The engine that runs a conversation where it is open (#Q6800): its
+   * machine and its CLI, whatever the bot is set to since. What is sent to it
+   * only means something there: a decision on a card is a grant keyed on the
+   * session's id. A bot whose new settings name another CLI, or do not fit
+   * the machine, runs with the account and the model of the session's last
+   * job. The member's next message moves the session.
+   */
+  public async ofOpened(
+    session: Pick<
+      ChatSession,
+      "projectId" | "sessionId" | "hostId" | "hostOverride" | "agentCli"
+    >,
+    bot?: Bot,
+  ): Promise<BotEngineResult> {
+    const { projectId, hostId } = session;
+    const row =
+      bot ?? (await this.builtinOverride(projectId, BuiltinBotRegistry.LORE));
+    let result = await this.resolve(projectId, row, hostId);
+    if (!result.ok && result.code === "host_not_found") {
+      // Asked again, a machine picked for the session or set on the bot is
+      // refused too: it keeps its own reason.
+      if (session.hostOverride) return result;
+      if (row?.hostId === hostId) return this.resolve(projectId, row);
+      return {
+        ...result,
+        reason:
+          "The machine this session runs on is no longer one this project may use: send your request again.",
+      };
+    }
+    if (!result.ok || result.agent !== session.agentCli) {
+      const [last] = await this.hostJobs.ofSubject(
+        projectId,
+        "chat_session",
+        session.sessionId,
+        1,
+      );
+      const account = last?.input.agentAccount?.id;
+      result = await this.resolve(
+        projectId,
+        {
+          ...(account
+            ? { agentAccountId: account }
+            : { agent: session.agentCli }),
+          ...(last?.input.model ? { model: last.input.model } : {}),
+          ...(row?.source ? { source: row.source } : {}),
+        },
+        hostId,
+      );
+    }
+    return bot ? result : this.asLore(result, row);
+  }
+
+  /**
+   * `@lore`'s engine with its playbook and its tools, the project's over the
+   * registry's.
+   */
+  protected asLore(result: BotEngineResult, override?: Bot): BotEngineResult {
     if (!result.ok) return result;
-    const defaults = this.builtinBots.get(handle);
+    const defaults = this.builtinBots.get(BuiltinBotRegistry.LORE);
     const playbook =
       override?.prePrompt?.trim() || defaults?.defaultPlaybook?.trim();
     const tools = override?.tools?.length

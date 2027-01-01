@@ -1,5 +1,7 @@
 import {
+  BotController,
   BotRunner,
+  ChatHostSessions,
   ChatMessageController,
   ChatRoomController,
 } from "@lore/chat/api";
@@ -20,8 +22,9 @@ import {
 import { QuestController } from "@lore/plan/api";
 import { PromptController } from "@lore/prompts/api";
 import { RankService } from "alepha/api/organizations";
+import { DateTimeProvider } from "alepha/datetime";
 import type { UserAccountToken } from "alepha/security";
-import { afterEach, beforeEach, describe, it } from "vitest";
+import { afterEach, beforeEach, describe, type ExpectStatic, it } from "vitest";
 
 import {
   type AutomationWorld,
@@ -490,6 +493,250 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     expect(
       await w.repos.quests.findOne({ where: { id: { eq: q2.id } } }),
     ).toBeDefined();
+  });
+
+  /**
+   * The bot's settings change while its card waits (#Q6800): the grant and the
+   * conversation are both the session's, so the decision runs where the
+   * session is, and the next message moves it.
+   */
+  describe("a card answered after the bot's machine or agent changed (#Q6800)", () => {
+    const tool = (name: string) => ({
+      name,
+      kind: "agent" as const,
+      found: true,
+      version: "2",
+      messages: true,
+    });
+
+    /**
+     * A second machine, which alone has Copilot.
+     */
+    const second = () =>
+      createTestMachine(w.alepha, {
+        slug: "agent-2",
+        projectId: w.projectId,
+        createdBy: w.owner.id,
+        runners: {
+          lanes: { write: 1, read: 1, chat: 4 },
+          tools: [tool("claude"), tool("copilot")],
+        },
+      });
+
+    const updateBot = (
+      botId: string,
+      body: { host?: string; agentAccount?: string; tools?: string[] },
+    ) =>
+      w.alepha
+        .inject(BotController)
+        .updateBot.run(
+          { params: { projectId: w.projectId, botId }, body },
+          { user: w.owner },
+        );
+
+    /**
+     * A bot on `agent-1` whose turn waits on a card.
+     */
+    const waitingCard = async (handle = "keeper") => {
+      const bot = await w.alepha.inject(BotController).createBot.run(
+        {
+          params: { projectId: w.projectId },
+          body: {
+            name: "Keeper",
+            host: "agent-1",
+            agentAccount: "claude-main",
+          },
+        },
+        { user: w.owner },
+      );
+      const quest = await createQuest("Delete me");
+      const live = await startLiveChatJob(
+        `@${handle} delete #Q${quest.shortId}`,
+      );
+      const args = { project: w.projectId, shortId: quest.shortId };
+      await w.mcp(live.token, "quest_delete", args);
+      await emitClaudeTurnEnd(live.job.id, "Please approve.");
+      const [pending] = await w.repos.chatPendingCalls.findMany({
+        where: { sessionId: { eq: live.session.sessionId } },
+      });
+      return { ...live, bot, quest, args, pending: pending! };
+    };
+
+    const approve = async (messageId: string) => {
+      await w.alepha.inject(ChatMessageController).decideBotCall.run(
+        {
+          params: { projectId: w.projectId, roomId: generalRoomId, messageId },
+          body: { decision: "approve" },
+        },
+        { user: w.owner },
+      );
+      await w.alepha.inject(ChatHostSessions).settled();
+    };
+
+    /**
+     * The decision reached the session's own conversation on `agent-1`, and
+     * the approved call runs there.
+     */
+    const expectDecidedOnItsMachine = async (
+      expect: ExpectStatic,
+      card: Awaited<ReturnType<typeof waitingCard>>,
+    ) => {
+      const session = await w.repos.chatSessions.getById(card.session.id);
+      expect(session).toMatchObject({
+        sessionId: card.session.sessionId,
+        hostId: w.machineId,
+        agentCli: "claude",
+      });
+      const job = await w.repos.jobs.getById(session.jobId!);
+      expect(job.id).not.toBe(card.job.id);
+      expect(job.machineId).toBe(session.hostId);
+      expect(job.input).toMatchObject({
+        agent: "claude",
+        agentAccount: { name: "claude-main" },
+        session: { id: card.session.sessionId, resume: true },
+      });
+      expect(job.input.prompt).toContain("Approved by");
+      await w.alepha.inject(HostJobService).pump(w.hostId);
+      await ackMachineCommand(w.alepha, w.machineId, {
+        id: (await w.repos.jobs.getById(job.id)).commandId!,
+        status: "running",
+      });
+      await w.mcp(await w.keyOf(job.id), "quest_delete", card.args);
+      expect(
+        await w.repos.quests.findOne({ where: { id: { eq: card.quest.id } } }),
+      ).toBeUndefined();
+      return job;
+    };
+
+    it("resumes on the session's machine, then the next message moves it", async ({
+      expect,
+    }) => {
+      const other = await second();
+      const card = await waitingCard();
+      await w.finish(card.job.id, "done");
+      await w.alepha.inject(ChatHostSessions).settled();
+      await updateBot(card.bot.id, { host: "agent-2" });
+
+      await approve(card.pending.messageId);
+      const job = await expectDecidedOnItsMachine(expect, card);
+
+      await emitClaudeTurnEnd(job.id, "Deleted.");
+      await w.alepha.inject(ChatMessageController).sendChatMessage.run(
+        {
+          params: { projectId: w.projectId, roomId: generalRoomId },
+          body: { body: "@keeper and now?" },
+        },
+        { user: w.owner },
+      );
+      await w.alepha.inject(BotRunner).settled();
+      const moved = await w.repos.chatSessions.getById(card.session.id);
+      expect(moved.hostId).toBe(other.id);
+      expect(moved.sessionId).not.toBe(card.session.sessionId);
+      expect((await w.repos.jobs.getById(moved.jobId!)).machineId).toBe(
+        other.id,
+      );
+    });
+
+    it("resumes with the agent the session belongs to when the bot got another one", async ({
+      expect,
+    }) => {
+      await second();
+      await w.alepha.inject(AgentAccountService).create(
+        w.projectId,
+        {
+          name: "copilot-main",
+          kind: "github_token",
+          secret: "secret-token-value-1234",
+        },
+        w.owner,
+      );
+      const card = await waitingCard();
+      await w.finish(card.job.id, "done");
+      await w.alepha.inject(ChatHostSessions).settled();
+      await updateBot(card.bot.id, {
+        host: "agent-2",
+        agentAccount: "copilot-main",
+      });
+
+      await approve(card.pending.messageId);
+      await expectDecidedOnItsMachine(expect, card);
+    });
+
+    it("keeps @lore's tools when its own machine changed", async ({
+      expect,
+    }) => {
+      await second();
+      const card = await waitingCard("lore");
+      await w.finish(card.job.id, "done");
+      await w.alepha.inject(ChatHostSessions).settled();
+      await updateBot("lore", { host: "agent-2", tools: ["quest_delete"] });
+
+      await approve(card.pending.messageId);
+      const job = await expectDecidedOnItsMachine(expect, card);
+      expect(job.input.key?.allowedTools).toEqual(["quest_delete"]);
+    });
+
+    it("resumes there too when the live job ends before it reads the decision", async ({
+      expect,
+    }) => {
+      await second();
+      const card = await waitingCard();
+      await updateBot(card.bot.id, { host: "agent-2" });
+
+      // Sent to the job still running, which ends without reading it.
+      await approve(card.pending.messageId);
+      expect((await w.repos.chatSessions.getById(card.session.id)).jobId).toBe(
+        card.job.id,
+      );
+      await w.finish(card.job.id, "done");
+      await w.alepha.inject(ChatHostSessions).settled();
+      await expectDecidedOnItsMachine(expect, card);
+    });
+
+    it.for([
+      ["is offline", "offline"],
+      ["is gone", "send your request again"],
+      ["was picked and is gone", "start a new session on another machine"],
+      ["is the bot's and is gone", "configured Agent host is no longer"],
+    ])(
+      "says why, and starts no job elsewhere, when the session's machine %s",
+      async ([state, reason], { expect }) => {
+        const other = await second();
+        const card = await waitingCard();
+        await w.finish(card.job.id, "done");
+        await w.alepha.inject(ChatHostSessions).settled();
+        if (state !== "is the bot's and is gone") {
+          await updateBot(card.bot.id, { host: "agent-2" });
+        }
+        if (state === "was picked and is gone") {
+          await w.repos.chatSessions.updateById(card.session.id, {
+            hostOverride: w.machineId,
+          });
+        }
+        if (state !== "is offline") {
+          await w.repos.machines.deleteById(w.machineId);
+        } else {
+          await w.repos.machines.updateById(w.machineId, {
+            offlineSince: w.alepha.inject(DateTimeProvider).nowISOString(),
+          });
+        }
+
+        await approve(card.pending.messageId);
+        const answer = await w.repos.chatMessages.getById(
+          card.pending.messageId,
+        );
+        expect(answer.agentRun?.status).toBe("failed");
+        expect(answer.body).toContain(reason);
+        const session = await w.repos.chatSessions.getById(card.session.id);
+        expect(session.hostId).toBe(w.machineId);
+        expect(session.activeAnswerId ?? undefined).toBeUndefined();
+        expect(
+          await w.repos.jobs.findMany({
+            where: { machineId: { eq: other.id } },
+          }),
+        ).toEqual([]);
+      },
+    );
   });
 
   it("keeps an approval another replica stored while this one finds the card expired (#Q6424)", async ({
