@@ -252,6 +252,140 @@ jobs:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
 
+  # How long a whole `yarn v` takes, step by step, and what Lore's build
+  # weighs: the points of Reports > Build (#Q6823). One job per product and no
+  # shard, since a duration is worth something only when nothing ran beside it
+  # and every night runs the same thing. Beside the coverage jobs, never with
+  # them: coverage slows the suite down, and a red one says nothing of the
+  # other.
+  #
+  # The image is named by its version, not `ubuntu-latest`: a new one moves
+  # every duration, and the charts are then read against a commit.
+  #
+  # The time limits detect a hang. They are not a budget.
+  framework-measure:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      LORE_PROJECT: alepha
+    defaults:
+      run:
+        working-directory: framework
+    services:
+      redis:
+        image: redis
+        ports:
+          - 16379:6379
+
+      postgres:
+        image: postgres
+        ports:
+          - 15432:5432
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+
+      s3:
+        image: versity/versitygw:v1.8.0
+        ports:
+          - 19090:7070
+        env:
+          VGW_BACKEND: posix
+          VGW_BACKEND_ARG: /data
+          VGW_REGION: eu-west-1
+          VGW_QUIET: "true"
+          ROOT_ACCESS_KEY: mock
+          ROOT_SECRET_KEY: mock
+        options: --tmpfs /data:size=4g
+
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # As the coverage job's, which says why.
+      - name: Tune Postgres For Tests
+        run: |
+          pg() { docker exec -e PGPASSWORD=postgres ${{ job.services.postgres.id }} psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -tAq "$@"; }
+          for _ in $(seq 1 60); do pg -c 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+          pg -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET autovacuum = off" \
+            -c "SELECT pg_reload_conf()" >/dev/null
+          pg -c "SHOW fsync" -c "SHOW autovacuum"
+
+      # `yarn v` refuses to start without the broker. Started as Verify's
+      # `framework-mqtt-broker` starts it, which says why not as a service.
+      - name: Start Mosquitto
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/docker-pull.sh" eclipse-mosquitto:2.0.22
+          docker run -d --name mosquitto -p 11883:1883 \
+            -v "$PWD/scripts/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+            --health-cmd "mosquitto_pub -h 127.0.0.1 -t health -m ok" \
+            --health-interval 1s --health-timeout 5s --health-retries 30 \
+            eclipse-mosquitto:2.0.22
+          for i in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' mosquitto)" = healthy ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs mosquitto
+          exit 1
+
+      - name: Verify And Measure
+        run: yarn v --report
+
+      - name: Print The Report
+        run: cat node_modules/.alepha/verify-report.json
+
+      # Not `continue-on-error`, for the coverage push's reason.
+      - name: Push The Report To Lore
+        run: yarn lore build push
+        env:
+          LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
+
+  # Lore's `yarn v`, its build and both e2e suites included: everything Verify
+  # splits in shards, on one machine.
+  lore-measure:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    env:
+      LORE_PROJECT: alepha
+    defaults:
+      run:
+        working-directory: lore
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Setup Playwright
+        uses: ./.github/actions/playwright
+        with:
+          working-directory: lore
+
+      - name: Verify And Measure
+        run: yarn v --report
+
+      - name: Print The Report
+        run: cat node_modules/.alepha/verify-report.json
+
+      # Under its own branch label, as its coverage: a build report is one row
+      # per branch and day too.
+      - name: Push The Report To Lore
+        run: yarn lore build push --branch "lore/${GITHUB_REF_NAME}"
+        env:
+          LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
+
   # Lore's whole suite on Postgres (#Q3473). Verify runs only the specs
   # reaching Lore's raw SQL there, since the whole suite takes 18 to 27 min on
   # one runner; this catches what that subset misses, once a day with nothing

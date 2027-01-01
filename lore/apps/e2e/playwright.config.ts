@@ -14,24 +14,16 @@ export default defineConfig({
   fullyParallel: true,
   timeout: 60_000,
   /**
-   * ⚠️ Sized from a measurement, and 600_000 was no longer one.
+   * A hang detector for the WHOLE suite, never a budget: a limit the healthy
+   * suite reaches turns a run red with nothing broken in it.
    *
-   * On 2026-09-07 CI ran 162 tests on 2 workers, reported `147 passed (10.0m)`
-   * and `13 did not run`: the suite had grown past the ceiling, so the job
-   * went red with nothing broken in it. A global timeout that the healthy
-   * suite reaches is not a hang detector, it is a flake.
-   *
-   * 15 minutes is ~35% over the clean run, and the CI job's own
-   * `timeout-minutes: 30` is the real ceiling - the whole job (build plus
-   * every app's suite) took 14 minutes that day, of which lore was 10. Raise
-   * this and check that budget, not just this line.
-   *
-   * ⚠️ That arithmetic is from when one `e2e` job ran every app's suite. Since
-   * 2026-09-09 this suite has a runner to itself (`e2e-lore`), so the margin
-   * is wider than the paragraph above describes, not narrower. It gets wider
-   * again the day the job is sharded, because `globalTimeout` bounds a shard.
+   * Two runs take the suite whole: `yarn v` on a machine, and Nightly's
+   * `lore-measure` (#Q6823). The 340 tests are about 20 minutes of work on a
+   * CI runner (seven shards of 170 s in Verify), and a loaded machine had 260
+   * of them done at the 15 minutes this used to be. A shard of Verify is
+   * bounded by its own step's `timeout-minutes`, far below this.
    */
-  globalTimeout: 900_000,
+  globalTimeout: 2_700_000,
   // Email verification is delivered by a fire-and-forget background job
   // (DirectJobDispatcher defers the send), so `registerAndVerify` races the
   // deferred file write. Under CI load that write occasionally slips past the
