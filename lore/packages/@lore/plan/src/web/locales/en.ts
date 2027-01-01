@@ -1129,6 +1129,7 @@ export default {
   "epic.aside.upNext": "Up next",
   "epic.aside.upNext.value": "$1 roots, $2 downstream",
   "epic.aside.areas": "Areas",
+  "epic.aside.timeline": "Timeline",
   "epic.aside.lastActivity": "Last activity",
   "epic.aside.created": "Created",
   "epic.flow.empty": "Attach quests to see how they depend on each other.",

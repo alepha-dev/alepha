@@ -2,6 +2,7 @@ import {
   Badge,
   CopyButton,
   Progress,
+  TimeAgo,
   cn,
   textLinkUnderlineClassName,
 } from "@alepha/ui";
@@ -19,11 +20,10 @@ import {
   MemberFeedHub,
   useMemberFeed,
 } from "@lore/core/web";
-import { DateTimeProvider } from "alepha/datetime";
 import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { GitBranch } from "lucide-react";
+import { CalendarPlus, GitBranch, History } from "lucide-react";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
@@ -56,9 +56,7 @@ export interface ProjectEpicAsideProps {
  * shows its few rows and no blanks.
  */
 const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
-  const i18n = useI18n();
-  const { tr } = i18n;
-  const dt = useInject(DateTimeProvider);
+  const { tr } = useI18n();
   const router = useRouter();
   const { completed, total } = props.epic.progress;
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -299,17 +297,25 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
   }
 
   rows.push({
-    label: tr("epic.aside.lastActivity"),
+    label: tr("epic.aside.timeline"),
     value: (
-      <span className="text-sm">{dt.of(props.epic.updatedAt).fromNow()}</span>
-    ),
-  });
-  rows.push({
-    label: tr("epic.aside.created"),
-    value: (
-      <span className="text-sm">
-        {i18n.l(props.epic.createdAt, { date: "ll" })}
-      </span>
+      <ul className="flex flex-col gap-1 text-sm" data-testid="epic-timeline">
+        {(
+          [
+            [tr("epic.aside.created"), CalendarPlus, props.epic.createdAt],
+            [tr("epic.aside.lastActivity"), History, props.epic.updatedAt],
+          ] as const
+        ).map(([label, Icon, at]) => (
+          <li key={label} className="flex items-center gap-1.5">
+            <Icon
+              role="img"
+              aria-label={label}
+              className="text-muted-foreground size-3.5 shrink-0"
+            />
+            <TimeAgo value={at} />
+          </li>
+        ))}
+      </ul>
     ),
   });
 

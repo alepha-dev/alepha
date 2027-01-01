@@ -109,6 +109,32 @@ describe("ProjectEpicAside", () => {
     await alepha.stop();
   });
 
+  it("says when the epic was created, then last updated, in one cell (#Q6813)", async ({
+    expect,
+  }) => {
+    const { alepha, view } = await mount("en");
+    const labels = [...view.container.querySelectorAll("dt")].map(
+      (dt) => dt.textContent,
+    );
+    expect(labels).toContain("Timeline");
+    expect(labels).not.toContain("Created");
+    expect(labels).not.toContain("Last activity");
+
+    const lines = [...view.getByTestId("epic-timeline").children];
+    expect(
+      lines.map((line) => [
+        line.querySelector('[role="img"]')?.getAttribute("aria-label"),
+        line.querySelector("[title]")?.getAttribute("title")?.split(" 2026")[0],
+      ]),
+    ).toEqual([
+      ["Created", "Sep 10,"],
+      ["Last activity", "Sep 14,"],
+    ]);
+    for (const line of lines) expect(line.textContent).toMatch(/ago$/);
+
+    await alepha.stop();
+  });
+
   it("copies the epic's reference from the header", async ({ expect }) => {
     const written: string[] = [];
     const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
