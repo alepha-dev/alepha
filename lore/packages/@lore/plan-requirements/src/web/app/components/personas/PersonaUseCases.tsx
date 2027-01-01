@@ -53,6 +53,7 @@ const PersonaUseCases = (props: PersonaUseCasesProps) => {
           the last. Its own scroller then keeps the header in view. */}
       <DataTable<UseCaseResource>
         className="min-h-0 flex-1"
+        flat
         data={props.useCases}
         loading={props.loading}
         defaultSize={50}

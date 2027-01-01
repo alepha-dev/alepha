@@ -1,8 +1,6 @@
 import {
   TimeAgo,
   Badge,
-  Card,
-  CardContent,
   Sheet,
   SheetContent,
   SheetHeader,
@@ -123,7 +121,7 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
      * So nothing above `DetailLayout` is at fault and neither is
      * `DetailLayout`: it already hands its children a bounded height (670
      * inside a 726 column, once its own 56px header is taken). The chain
-     * stopped one level LOWER, at the `Card` and `CardContent`, which had
+     * stopped one level LOWER, at the card that then held the table and had
      * no `min-h-0 flex-1`, so `DataTable`'s body container - which is
      * already `overflow-auto` - measured 1020 tall in a 1020 box and had
      * nothing to scroll. This tab scrolled instead, taking the table's
@@ -136,189 +134,186 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
      * for them. A scroll region added to `DetailLayout` would give those
      * three a second scrollbar.
      */
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-2">
-      <Card className="flex min-h-0 flex-1 flex-col py-0 shadow">
-        {/* No header row. It held the word "Quests" and the attach button
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* No card: the table is the whole tab, edge to edge (#Q6848).
+            No header row. It held the word "Quests" and the attach button
             directly above the table's own toolbar, which is two stacked bars
             saying one thing (feedback #2006). The tab is already named
             "Quests"; the button belongs in the toolbar's slot, beside the
             column picker and refresh. */}
-        <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-          {quests === null ? (
-            <div className="text-muted-foreground p-6 text-center text-sm">
-              {tr("epic.quests.loading")}
-            </div>
-          ) : (
-            <DataTable<QuestResource>
-              // The last link of the chain, and the same one every
-              // standalone list page uses.
-              className="min-h-0 flex-1"
-              data={quests}
-              emptyMessage={tr("epic.quests.empty")}
-              // Attach, for a quest that already exists. `toolbar` rather
-              // than `actions` because it opens a popover of its own:
-              // `actions` is for icon buttons that do something on click.
-              toolbar={
-                planEditable ? (
-                  <EpicQuestPicker
-                    projectId={props.projectId}
-                    attachedIds={attachedIds}
-                    disabled={props.busy}
-                    onAttach={props.onAttach}
-                  />
-                ) : undefined
-              }
-              // A new quest filed straight under this epic, the "+" of every
-              // list (#Q6231). Neither New nor Attach once the plan is
-              // frozen: the route for new work is an objective on a quest
-              // already here, or a new epic.
-              actions={
-                planEditable
-                  ? [
-                      {
-                        icon: Plus,
-                        label: tr("epic.quests.create"),
-                        disabled: !project || props.busy,
-                        onClick: () => setCreating(true),
-                      },
-                    ]
-                  : []
-              }
-              // Per project, not per epic: how the reader likes this table
-              // sorted is a preference about quests, not about one epic.
-              persistenceKey={`lor.epicQuests.${props.projectId}`}
-              onRowClick={(quest) =>
-                router.push("projectQuest", {
-                  params: {
-                    projectSlug: router.state.params.projectSlug,
-                    shortId: String(quest.shortId),
+      {quests === null ? (
+        <div className="text-muted-foreground p-6 text-center text-sm">
+          {tr("epic.quests.loading")}
+        </div>
+      ) : (
+        <DataTable<QuestResource>
+          // The last link of the chain, and the same one every
+          // standalone list page uses.
+          className="min-h-0 flex-1"
+          flat
+          data={quests}
+          emptyMessage={tr("epic.quests.empty")}
+          // Attach, for a quest that already exists. `toolbar` rather
+          // than `actions` because it opens a popover of its own:
+          // `actions` is for icon buttons that do something on click.
+          toolbar={
+            planEditable ? (
+              <EpicQuestPicker
+                projectId={props.projectId}
+                attachedIds={attachedIds}
+                disabled={props.busy}
+                onAttach={props.onAttach}
+              />
+            ) : undefined
+          }
+          // A new quest filed straight under this epic, the "+" of every
+          // list (#Q6231). Neither New nor Attach once the plan is
+          // frozen: the route for new work is an objective on a quest
+          // already here, or a new epic.
+          actions={
+            planEditable
+              ? [
+                  {
+                    icon: Plus,
+                    label: tr("epic.quests.create"),
+                    disabled: !project || props.busy,
+                    onClick: () => setCreating(true),
                   },
-                })
-              }
-              // Status first, then the anchor, then the two most consulted
-              // fields: the Quests list's order, so the two tables read as
-              // one (feedback #2062).
-              columns={{
-                status: {
-                  label: tr("epic.quests.column.status"),
-                  sortable: true,
-                  mobile: "badge",
-                  className: "w-32",
-                  // The status is derived, not a column of the row, so the
-                  // sort needs telling what to compare.
-                  sortValue: (quest) => quest.metadata.status,
-                  // The same chip the quest view shows, from the same tone
-                  // table and the same catalog keys. This page used to carry
-                  // its own copy of both, which is how the epic page came to
-                  // say "Accepted" where every other surface says "In
-                  // progress".
-                  // Awaiting merge reads apart from completed (#Q4691).
-                  cell: (quest) => {
-                    const chip = questStatusChip(quest);
-                    const Icon = chip.icon;
-                    return (
-                      <Badge
-                        variant="tint"
-                        tone={chip.tone}
-                        data-testid={`epic-quest-status-${quest.shortId}`}
-                      >
-                        <Icon className="size-3 shrink-0" aria-hidden="true" />
-                        {tr(chip.labelKey)}
-                      </Badge>
-                    );
+                ]
+              : []
+          }
+          // Per project, not per epic: how the reader likes this table
+          // sorted is a preference about quests, not about one epic.
+          persistenceKey={`lor.epicQuests.${props.projectId}`}
+          onRowClick={(quest) =>
+            router.push("projectQuest", {
+              params: {
+                projectSlug: router.state.params.projectSlug,
+                shortId: String(quest.shortId),
+              },
+            })
+          }
+          // Status first, then the anchor, then the two most consulted
+          // fields: the Quests list's order, so the two tables read as
+          // one (feedback #2062).
+          columns={{
+            status: {
+              label: tr("epic.quests.column.status"),
+              sortable: true,
+              mobile: "badge",
+              className: "w-32",
+              // The status is derived, not a column of the row, so the
+              // sort needs telling what to compare.
+              sortValue: (quest) => quest.metadata.status,
+              // The same chip the quest view shows, from the same tone
+              // table and the same catalog keys. This page used to carry
+              // its own copy of both, which is how the epic page came to
+              // say "Accepted" where every other surface says "In
+              // progress".
+              // Awaiting merge reads apart from completed (#Q4691).
+              cell: (quest) => {
+                const chip = questStatusChip(quest);
+                const Icon = chip.icon;
+                return (
+                  <Badge
+                    variant="tint"
+                    tone={chip.tone}
+                    data-testid={`epic-quest-status-${quest.shortId}`}
+                  >
+                    <Icon className="size-3 shrink-0" aria-hidden="true" />
+                    {tr(chip.labelKey)}
+                  </Badge>
+                );
+              },
+            },
+            title: {
+              label: tr("epic.quests.column.title"),
+              sortable: true,
+              mobile: "title",
+              className: "w-full max-w-0 min-w-48",
+              cell: (quest) => (
+                // A real anchor rather than a span inside the clickable
+                // row, so the browser owns shift / cmd / middle click and
+                // can offer "copy link address". `stopPropagation`
+                // because the row carries `onRowClick` too, and without
+                // it a plain click navigates twice.
+                //
+                // The Quests list's cell: number and title in one name,
+                // the whole of it the link, only the dash muted.
+                <Link
+                  href={router.path("projectQuest", {
+                    params: {
+                      projectSlug: router.state.params.projectSlug,
+                      shortId: String(quest.shortId),
+                    },
+                  })}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`block truncate text-sm font-medium ${quest.completedAt ? "text-muted-foreground line-through" : ""}`}
+                  title={`${formatReference("quest", quest.shortId)} - ${quest.title}`}
+                >
+                  {formatReference("quest", quest.shortId)}{" "}
+                  <span className="text-muted-foreground">-</span> {quest.title}
+                </Link>
+              ),
+            },
+            priority: {
+              label: tr("epic.quests.column.priority"),
+              sortable: true,
+              mobile: "badge",
+              className: "w-32",
+              // By weight, not by the word: see `QUEST_PRIORITY_RANK`.
+              sortValue: (quest) => QUEST_PRIORITY_RANK[quest.priority],
+              cell: (quest) => {
+                const Icon = QUEST_PRIORITY_ICONS[quest.priority];
+                return (
+                  <Badge
+                    variant="tint"
+                    tone={QUEST_PRIORITY_TONE[quest.priority]}
+                    className="capitalize"
+                  >
+                    <Icon className="size-3" />
+                    {quest.priority}
+                  </Badge>
+                );
+              },
+            },
+            updatedAt: {
+              label: tr("epic.quests.column.updated"),
+              sortable: true,
+              mobile: "meta",
+              className: "w-32",
+              cell: (quest) => (
+                <TimeAgo
+                  value={quest.updatedAt}
+                  className="text-muted-foreground text-xs"
+                />
+              ),
+            },
+          }}
+          rowActions={(quest) => [
+            ...(planEditable
+              ? [
+                  {
+                    icon: X,
+                    label: tr("epic.quests.detach"),
+                    destructive: true,
+                    // No `ctx.refresh()`: these rows are `ProjectEpic`'s
+                    // query. `onDetach` invalidates it, and the table
+                    // re-renders from the new array on its own.
+                    disabled: () => props.busy,
+                    onClick: () => props.onDetach(quest),
                   },
-                },
-                title: {
-                  label: tr("epic.quests.column.title"),
-                  sortable: true,
-                  mobile: "title",
-                  className: "w-full max-w-0 min-w-48",
-                  cell: (quest) => (
-                    // A real anchor rather than a span inside the clickable
-                    // row, so the browser owns shift / cmd / middle click and
-                    // can offer "copy link address". `stopPropagation`
-                    // because the row carries `onRowClick` too, and without
-                    // it a plain click navigates twice.
-                    //
-                    // The Quests list's cell: number and title in one name,
-                    // the whole of it the link, only the dash muted.
-                    <Link
-                      href={router.path("projectQuest", {
-                        params: {
-                          projectSlug: router.state.params.projectSlug,
-                          shortId: String(quest.shortId),
-                        },
-                      })}
-                      onClick={(e) => e.stopPropagation()}
-                      className={`block truncate text-sm font-medium ${quest.completedAt ? "text-muted-foreground line-through" : ""}`}
-                      title={`${formatReference("quest", quest.shortId)} - ${quest.title}`}
-                    >
-                      {formatReference("quest", quest.shortId)}{" "}
-                      <span className="text-muted-foreground">-</span>{" "}
-                      {quest.title}
-                    </Link>
-                  ),
-                },
-                priority: {
-                  label: tr("epic.quests.column.priority"),
-                  sortable: true,
-                  mobile: "badge",
-                  className: "w-32",
-                  // By weight, not by the word: see `QUEST_PRIORITY_RANK`.
-                  sortValue: (quest) => QUEST_PRIORITY_RANK[quest.priority],
-                  cell: (quest) => {
-                    const Icon = QUEST_PRIORITY_ICONS[quest.priority];
-                    return (
-                      <Badge
-                        variant="tint"
-                        tone={QUEST_PRIORITY_TONE[quest.priority]}
-                        className="capitalize"
-                      >
-                        <Icon className="size-3" />
-                        {quest.priority}
-                      </Badge>
-                    );
-                  },
-                },
-                updatedAt: {
-                  label: tr("epic.quests.column.updated"),
-                  sortable: true,
-                  mobile: "meta",
-                  className: "w-32",
-                  cell: (quest) => (
-                    <TimeAgo
-                      value={quest.updatedAt}
-                      className="text-muted-foreground text-xs"
-                    />
-                  ),
-                },
-              }}
-              rowActions={(quest) => [
-                ...(planEditable
-                  ? [
-                      {
-                        icon: X,
-                        label: tr("epic.quests.detach"),
-                        destructive: true,
-                        // No `ctx.refresh()`: these rows are `ProjectEpic`'s
-                        // query. `onDetach` invalidates it, and the table
-                        // re-renders from the new array on its own.
-                        disabled: () => props.busy,
-                        onClick: () => props.onDetach(quest),
-                      },
-                    ]
-                  : []),
-                // What is pinned on the Quest view (#Q4284), this row's
-                // quest filled in.
-                ...pins.rowGroup<QuestResource>(
-                  "quest",
-                  questPromptItem(quest, tr),
-                ),
-              ]}
-            />
-          )}
-        </CardContent>
-      </Card>
+                ]
+              : []),
+            // What is pinned on the Quest view (#Q4284), this row's
+            // quest filled in.
+            ...pins.rowGroup<QuestResource>(
+              "quest",
+              questPromptItem(quest, tr),
+            ),
+          ]}
+        />
+      )}
 
       {/* The same `QuestCreate` the header and the Quests list open. The
           epic is context, not a field: the sheet knows nothing of it, and

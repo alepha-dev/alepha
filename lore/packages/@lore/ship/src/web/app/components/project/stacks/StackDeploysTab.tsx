@@ -111,10 +111,11 @@ const StackDeploysTab = (props: StackDeploysTabProps) => {
 
   return (
     <div className="flex min-h-0 flex-1" data-testid="stack-deploys">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {(loading && items.length === 0) || loadingRevisions ? null : (
           <DataTable<StackDeployRow, typeof filterFields>
             className="min-h-0 flex-1"
+            flat
             data={rows}
             rowKey={(row) => row.id}
             persistenceKey="lor.stack-deploys"

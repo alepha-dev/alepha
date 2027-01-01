@@ -99,10 +99,11 @@ const StackServicesTab = (props: StackServicesTabProps) => {
 
   return (
     <div className="flex min-h-0 flex-1" data-testid="stack-services">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-2">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {loading && !data ? null : (
           <DataTable<StackServiceRow, typeof filterFields>
             className="min-h-0 flex-1"
+            flat
             // The services of one compose file: never a second page.
             pagination={false}
             data={rows}

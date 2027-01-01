@@ -165,10 +165,11 @@ const AppDeployRuns = (props: AppDeployRunsProps) => {
   return (
     <div
       data-testid="app-deploy-runs"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden p-2"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <DataTable<Run>
         className="min-h-0 flex-1"
+        flat
         data={items}
         rowKey={(run) => String(run.id)}
         rowActionsDisplay="inline"

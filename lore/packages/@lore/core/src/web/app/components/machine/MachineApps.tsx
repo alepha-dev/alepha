@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import { AccountPage } from "@alepha/ui/account";
 import { DataTable, type RowActionEntry } from "@alepha/ui/table";
 import { useI18n } from "alepha/react/i18n";
 import { Layers } from "lucide-react";
@@ -85,9 +84,10 @@ const MachineApps = () => {
       }))
     : [];
   return (
-    <AccountPage variant="table">
+    <div className="flex min-h-0 flex-1 flex-col">
       <DataTable<MachineAppRow>
         className="min-h-0 flex-1"
+        flat
         data={items}
         query={{ data: machine, loading }}
         rowActions={rowActions}
@@ -147,7 +147,7 @@ const MachineApps = () => {
           },
         }}
       />
-    </AccountPage>
+    </div>
   );
 };
 

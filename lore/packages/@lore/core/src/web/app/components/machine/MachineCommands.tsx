@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import { AccountPage } from "@alepha/ui/account";
 import {
   DataTable,
   type DataTableFilterFields,
@@ -86,11 +85,12 @@ const MachineCommands = () => {
   }
 
   return (
-    <AccountPage variant="table">
+    <div className="flex min-h-0 flex-1 flex-col">
       <DataTable<MachineCommandResource, typeof filterFields>
         // A machine renamed is another list: its key follows the slug.
         key={slug}
         className="min-h-0 flex-1"
+        flat
         fetch={fetchCommands}
         filters={{
           fields: filterFields,
@@ -155,7 +155,7 @@ const MachineCommands = () => {
           },
         }}
       />
-    </AccountPage>
+    </div>
   );
 };
 

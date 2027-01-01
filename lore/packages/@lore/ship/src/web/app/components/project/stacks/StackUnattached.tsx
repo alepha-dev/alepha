@@ -40,7 +40,7 @@ const StackUnattached = (props: StackUnattachedProps) => {
 
   return (
     <section
-      className="bg-card max-h-48 flex-none overflow-y-auto rounded-md border text-sm"
+      className="bg-card max-h-48 flex-none overflow-y-auto border-t text-sm"
       data-testid="stack-unattached"
     >
       <h2 className="text-muted-foreground px-3 pt-2 text-xs">
