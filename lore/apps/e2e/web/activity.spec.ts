@@ -12,7 +12,7 @@ import {
  * dashboard does. What that first half of this spec is for is unchanged
  * though: which component a route renders is a unit concern, but "the page at
  * this path is the feed, and the URL does not move under the reader" is a
- * claim about the real router, the real sidebar and the real project layout.
+ * claim about the real router and the real project layout.
  * `web/dashboard.spec.ts` pins the root's own destination from the other
  * side.
  *
@@ -86,11 +86,12 @@ test.describe("Activity", () => {
       ).toHaveCount(1, { timeout: 15_000 });
     });
 
-    await test.step("the sidebar entry goes back to Activity", async () => {
-      // ⚠️ `/activity`, not the bare slug: that href is the DASHBOARD's since
-      // #Q2104, and clicking it would leave this spec asserting Activity's
-      // breadcrumb on the board.
-      await page.locator(`a[href="/${slug}/activity"]`).first().click();
+    await test.step("the dashboard's history icon goes back to Activity (#Q6830)", async () => {
+      // Not a sidebar row: the Dashboard's is the one lit on the page.
+      await page.goto(`/${slug}`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.locator(`a[href="/${slug}/activity"]`)).toHaveCount(1);
+      await page.getByTestId("dashboard-activity").click();
       await page.waitForURL(`**/${slug}/activity`, { timeout: 15_000 });
       // The breadcrumb leaf again, for the reason given on the first step.
       await expect(
@@ -98,6 +99,45 @@ test.describe("Activity", () => {
           .getByRole("navigation", { name: "breadcrumb" })
           .getByText("Activity"),
       ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        page
+          .locator('[data-slot="sidebar"]')
+          .getByRole("link", { name: "Dashboard" }),
+      ).toHaveAttribute("data-active");
+    });
+
+    await test.step("the bar stays on one line on a phone, the dashboard's name readable (#Q6830)", async () => {
+      const before = page.viewportSize()!;
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`/${slug}`);
+      await expect(page.getByTestId("dashboard-activity")).toBeVisible();
+      const bar = (await page.getByTestId("dashboard-header").boundingBox())!;
+      expect(bar.height).toBeLessThan(56);
+      const name = page.getByTestId("dashboard-selector-current");
+      expect((await name.boundingBox())!.width).toBeGreaterThan(30);
+      await page.setViewportSize(before);
+      await page.goto(`/${slug}/activity`);
+      await page.waitForLoadState("networkidle");
+    });
+
+    await test.step("Back to project returns to Activity, and the palette lists it (#Q6830)", async () => {
+      await page.goto(`/${slug}/settings`);
+      await page.waitForLoadState("networkidle");
+      await page.getByTestId("settings-back-to-project").click();
+      await page.waitForURL(`**/${slug}/activity`, { timeout: 15_000 });
+
+      await page.goto(`/${slug}`);
+      await page.waitForLoadState("networkidle");
+      await page.keyboard.press("ControlOrMeta+k");
+      const input = page.getByPlaceholder(/search/i).last();
+      await expect(input).toBeVisible({ timeout: 10_000 });
+      await input.fill("Activity");
+      await page
+        .getByRole("dialog")
+        .getByRole("option", { name: /^Activity/ })
+        .first()
+        .click();
+      await page.waitForURL(`**/${slug}/activity`, { timeout: 15_000 });
     });
 
     await test.step("a resource filter re-queries the server and narrows the table", async () => {

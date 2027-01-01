@@ -270,7 +270,6 @@ describe("ProjectMergeService across every module", () => {
       where: { projectId: { eq: target.id } },
     });
     expect(capabilities.map((row) => row.key).sort()).toEqual([
-      "activity",
       "plan",
       "prompts",
       "remember",

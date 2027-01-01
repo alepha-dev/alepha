@@ -381,12 +381,13 @@ test.describe("Settings > Prompts", () => {
 
       page.on("request", onRequest);
       try {
-        // Walk SPA pages via sidebar navigation: Quests -> Folios -> Reports -> Apps -> Activity -> Dashboard -> Quests.
+        // Walk SPA pages via sidebar navigation: Quests -> Folios -> Reports -> Apps -> Dashboard -> Activity -> Dashboard -> Quests.
         for (const navLabel of [
           "Quests",
           "Folios",
           "Reports",
           "Apps",
+          "Dashboard",
           "Activity",
           "Dashboard",
           "Quests",

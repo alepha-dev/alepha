@@ -608,9 +608,10 @@ export class CoreRouter {
    * longer a reason for it to own the root, because the board is true of
    * every project too and answers a question rather than listing events.
    *
-   * Its loader only checks the `activity` switch (#Q4007): `ProjectActivityPage`
-   * fetches its own window and re-fetches on demand, because the window is a
-   * control on the page rather than a property of the URL.
+   * No loader: `ProjectActivityPage` fetches its own window and re-fetches on
+   * demand, because the window is a control on the page rather than a property
+   * of the URL. It had a switch of its own (#Q4007) until #Q6830: the page
+   * always exists, and opens from the dashboard's bar.
    */
   projectActivity = $pageProject({
     path: "/activity",
@@ -618,8 +619,6 @@ export class CoreRouter {
       title: `${previous?.title ?? ""} › Activity`,
     }),
     lazy: () => import("./components/project/activity/ProjectActivityPage.tsx"),
-    // A page under a switch that is off does not exist (#Q4007).
-    loader: async () => this.requireCapability("activity", "Activity"),
   });
 
   projectReports = $pageProject({
@@ -642,7 +641,7 @@ export class CoreRouter {
    * rule every capability's pages follow, Chat's included.
    */
   protected requireCapability(
-    key: "activity" | "reports",
+    key: "reports",
     name: string,
   ): Record<string, never> {
     const project = this.alepha.store.get(currentProjectAtom);

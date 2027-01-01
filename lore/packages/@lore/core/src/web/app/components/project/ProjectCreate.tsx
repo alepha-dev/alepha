@@ -13,7 +13,6 @@ import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import {
-  Activity,
   AppWindow,
   ArrowLeft,
   ArrowRight,
@@ -67,7 +66,6 @@ export const CAPABILITY_ICONS: Record<
   ship: AppWindow,
   chat: MessagesSquare,
   prompts: SquareTerminal,
-  activity: Activity,
   reports: BarChart3,
 };
 

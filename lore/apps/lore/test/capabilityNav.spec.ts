@@ -89,17 +89,16 @@ describe("the sidebar, derived from capabilities", () => {
     expect(routes).toContain("projectFeedback");
   });
 
-  it("gives a Remember-only project one entry beside the core three", ({
+  it("gives a Remember-only project one entry beside the core two", ({
     expect,
   }) => {
     const routes = offered(
-      projectFixture({ capabilities: ["remember", "activity", "reports"] }),
+      projectFixture({ capabilities: ["remember", "reports"] }),
     );
 
     // The shape that was impossible before this epic: quests had no flag at
     // all, so every project had them whether or not it wanted them.
     expect(routes.sort((a, b) => a.localeCompare(b))).toEqual([
-      "projectActivity",
       "projectDashboard",
       "projectFolios",
       "projectReports",
@@ -114,43 +113,37 @@ describe("the sidebar, derived from capabilities", () => {
     // ⚠️ The dashboard is FIRST and Core: it is the page a bare project URL
     // lands on (#Q2104), so a capability set that could hide it would lock
     // somebody out of their own project. On a project with nothing turned on
-    // it renders its empty state, which is a true thing to read. Activity
-    // and Reports have their own switch since #Q4007.
+    // it renders its empty state, which is a true thing to read. Reports has
+    // its own switch since #Q4007.
     expect(routes).toEqual(["projectDashboard"]);
   });
 
-  it("hides Activity and Reports each with its own switch (#Q4007)", ({
+  it("hides Reports with its own switch (#Q4007), and never offers Activity (#Q6830)", ({
     expect,
   }) => {
     const all = offered(projectFixture());
-    expect(all).toContain("projectActivity");
     expect(all).toContain("projectReports");
-
-    const keys = CAPABILITY_KEYS.filter(
-      (key) => key !== "activity" && key !== "reports",
-    );
-    const withoutActivity = offered(
-      projectFixture({ capabilities: [...keys, "reports"] }),
-    );
-    expect(withoutActivity).not.toContain("projectActivity");
-    expect(withoutActivity).toContain("projectReports");
+    expect(all).not.toContain("projectActivity");
 
     const withoutReports = offered(
-      projectFixture({ capabilities: [...keys, "activity"] }),
+      projectFixture({
+        capabilities: CAPABILITY_KEYS.filter((key) => key !== "reports"),
+      }),
     );
-    expect(withoutReports).toContain("projectActivity");
     expect(withoutReports).not.toContain("projectReports");
   });
 
-  it("lights the Dashboard entry on every dashboard of the project", ({
+  it("lights the Dashboard entry on every dashboard of the project, and on Activity", ({
     expect,
   }) => {
-    // A named dashboard is the same page (#Q3300): the entry stays lit
-    // there, and nowhere else.
+    // A named dashboard is the same page (#Q3300), and Activity opens from
+    // the dashboard's bar (#Q6830): the entry stays lit there, and nowhere
+    // else.
     const entry = CORE_NAV.find((it) => it.route === "projectDashboard")!;
     expect(entry.activeOn?.("projectDashboard")).toBe(true);
     expect(entry.activeOn?.("projectDashboardNamed")).toBe(true);
-    expect(entry.activeOn?.("projectActivity")).toBe(false);
+    expect(entry.activeOn?.("projectActivity")).toBe(true);
+    expect(entry.activeOn?.("projectReports")).toBe(false);
   });
 
   it("gives Build its own band between Record and Ops, while Quality stays in Reports (#Q4133, #Q5379)", ({

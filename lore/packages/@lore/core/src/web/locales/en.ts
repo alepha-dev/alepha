@@ -706,9 +706,6 @@ export default {
   "project.capability.reports.option.quality.label": "Quality",
   "project.capability.reports.option.quality.description":
     "Coverage and test totals pushed by CI, in Reports.",
-  "project.capability.activity.label": "Activity",
-  "project.capability.activity.description":
-    "Every change made in the project, newest first.",
   "project.capability.reports.label": "Reports",
   "project.capability.reports.description":
     "Flow, delivery and team figures over a period.",

@@ -73,18 +73,17 @@ describe("the Capabilities settings page", () => {
     return { fake: alepha.inject(FakeLinkProvider), view };
   };
 
-  it("opens with General: Activity, Chat, Prompts and Reports, above the pillars (#Q4007)", async ({
+  it("opens with General: Chat, Prompts and Reports, above the pillars (#Q4007)", async ({
     expect,
   }) => {
-    const { view } = await mount(["plan", "activity", "reports"]);
+    const { view } = await mount(["plan", "reports"]);
 
-    await view.findByRole("switch", { name: "Activity" });
+    await view.findByRole("switch", { name: "Chat" });
     const names = view
       .getAllByRole("switch")
       .map((it) => it.getAttribute("aria-label"));
     // Reports' Quality option sits under its switch (#Q4217).
-    expect(names.slice(0, 6)).toEqual([
-      "Activity",
+    expect(names.slice(0, 5)).toEqual([
       "Chat",
       "Prompts",
       "Reports",
@@ -109,13 +108,13 @@ describe("the Capabilities settings page", () => {
     expect(view.container.textContent).not.toContain("General");
   });
 
-  it("turns Activity off with its own switch", async ({ expect }) => {
-    const { fake, view } = await mount(["plan", "activity", "reports"]);
+  it("turns Reports off with its own switch", async ({ expect }) => {
+    const { fake, view } = await mount(["plan", "reports"]);
 
-    fireEvent.click(await view.findByRole("switch", { name: "Activity" }));
+    fireEvent.click(await view.findByRole("switch", { name: "Reports" }));
 
     await waitFor(() => expect(fake.calls).toHaveLength(1));
-    expect(fake.calls[0]?.params).toEqual({ projectId: 1, key: "activity" });
+    expect(fake.calls[0]?.params).toEqual({ projectId: 1, key: "reports" });
     expect(fake.calls[0]?.body.enabled).toBe(false);
   });
 

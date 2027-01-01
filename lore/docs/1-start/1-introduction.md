@@ -14,9 +14,9 @@ work the same for a Rust service, a mobile app or a hardware product.
 ## What a project holds
 
 A project is made of **capabilities**: four pillars, **Plan**, **Remember**,
-**Build** and **Ship**, and four general ones, **Activity**, **Chat**,
-**Prompts** and **Reports**. You pick the pillars when you create the project.
-Activity, Prompts and Reports start on, Chat starts off, and you can switch any
+**Build** and **Ship**, and three general ones, **Chat**, **Prompts** and
+**Reports**. You pick the pillars when you create the project.
+Prompts and Reports start on, Chat starts off, and you can switch any
 of them later, without losing anything.
 
 With Build, your code lives in Lore. Without it, which is the default, it stays

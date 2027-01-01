@@ -3,6 +3,7 @@ import { useAlepha, useInject, useStore } from "alepha/react";
 import { useHead } from "alepha/react/head";
 import { useI18n } from "alepha/react/i18n";
 import { NestedView, useRouter, useRouterState } from "alepha/react/router";
+import { History } from "lucide-react";
 import {
   type CSSProperties,
   useEffect,
@@ -159,7 +160,7 @@ const ProjectView = () => {
   // Four bands, unlabelled (`NavGroup.label` omitted on purpose, the great
   // rename Task 9):
   //
-  //   Activity  Activity
+  //   Dashboard Dashboard
   //   Work      Quests, Kanban, Epics, Feedback, Errors
   //   Record    Folios, Releases, Reports
   //   Ops       Apps, Artifacts, Uptime
@@ -184,8 +185,8 @@ const ProjectView = () => {
   // folio is.
   //
   // Groups with no items are dropped by the `.filter` below, so a project with
-  // every capability off still renders a clean sidebar: Dashboard, Activity
-  // and Reports (Settings lives in its own sidebar mode, #Q5603).
+  // every capability off still renders a clean sidebar: the Dashboard
+  // (Settings lives in its own sidebar mode, #Q5603).
   // The hover "+" of a sidebar entry: the create item that names its route,
   // opening exactly what that row of the header's "+" menu opens. The dialog
   // itself stays mounted once, in `ProjectActionsCreateButton`, which reads
@@ -254,7 +255,7 @@ const ProjectView = () => {
       ];
     });
 
-  // Activity is a group of one, above Work, so the separator the groups
+  // Dashboard is a group of one, above Work, so the separator the groups
   // already draw falls between it and Quests. Settings moved out of the footer
   // into its own sidebar mode entered by the project block's cog (#Q5603),
   // while `publishedNav` keeps every visible settings section listed in the
@@ -262,8 +263,22 @@ const ProjectView = () => {
   const nav: NavGroup[] = NAV_BANDS.map((band) => ({
     items: itemsOf(band),
   })).filter((group) => group.items.length > 0);
+  // A page like the others for ⌘K and for "Back to project", reached from the
+  // dashboard's bar rather than from a row of its own (#Q6830).
+  const activityHref = router.path("projectActivity", {
+    params: { projectSlug },
+  });
   const publishedNav: NavGroup[] = [
     ...nav,
+    {
+      items: [
+        {
+          label: tr("project.menu.activity"),
+          icon: History,
+          href: activityHref,
+        },
+      ],
+    },
     ...(settingsSections.length > 0 ? [{ items: settingsSections }] : []),
   ];
   const sidebarStyle = glow
@@ -284,6 +299,7 @@ const ProjectView = () => {
       ),
     ),
     `${dashboardHref}/dashboards`,
+    activityHref,
   ];
   const resolveProjectHref = (): string => {
     const remembered = lastModePath(projectSlug, PROJECT_MODE_KEY);

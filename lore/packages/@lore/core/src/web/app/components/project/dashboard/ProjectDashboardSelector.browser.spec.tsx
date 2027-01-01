@@ -90,6 +90,11 @@ class Routes {
     path: "/:projectSlug/dashboards/:dashboardSlug",
     component: () => null,
   });
+  projectActivity = $page({
+    name: "projectActivity",
+    path: "/:projectSlug/activity",
+    component: () => null,
+  });
 }
 
 const card = (id: number): DashboardCardResource =>
@@ -211,6 +216,26 @@ describe("ProjectDashboardSelector", () => {
     expect(screen.queryByTestId("dashboard-create")).toBeNull();
     expect(screen.queryByTestId("dashboard-rename")).toBeNull();
     expect(screen.queryByTestId("dashboard-delete")).toBeNull();
+  });
+
+  it("links a reader to Activity from the bar, and from an empty board without one (#Q6830)", async () => {
+    await mount({ permissions: ["project:read"] });
+    const link = await screen.findByRole("link", { name: "Activity" });
+    expect(link.getAttribute("href")).toBe("/acme/activity");
+    expect(screen.getByTestId("dashboard-header").contains(link)).toBe(true);
+    cleanup();
+    await alepha?.stop();
+
+    await mount({
+      dashboards: [FIRST],
+      cards: [],
+      permissions: ["project:read"],
+    });
+    expect(await screen.findByTestId("dashboard-empty")).toBeTruthy();
+    expect(screen.queryByTestId("dashboard-header")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Activity" }).getAttribute("href"),
+    ).toBe("/acme/activity");
   });
 
   it("creates a dashboard and lands on it", async () => {

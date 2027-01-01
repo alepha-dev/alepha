@@ -4,6 +4,7 @@ import { Check, Pencil, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { DashboardPreset } from "../../../../../api/schemas/DashboardPresetCatalog.ts";
+import ProjectDashboardActivity from "./ProjectDashboardActivity.tsx";
 import ProjectDashboardMenu from "./ProjectDashboardMenu.tsx";
 import ProjectDashboardWindow from "./ProjectDashboardWindow.tsx";
 
@@ -64,8 +65,8 @@ export interface ProjectDashboardHeaderProps {
 /**
  * The project board's own header, drawn as a chrome bar: the same muted band,
  * border and bevel as a `DataTable`'s toolbar, so the board opens like every
- * list in the app. The dashboard selector on the left; the window, Add card,
- * Edit / Save and the menu on the right.
+ * list in the app. The dashboard selector on the left; the window, Activity,
+ * Add card, Edit / Save and the menu on the right.
  *
  * ⚠️ **Not `DashboardHeader`.** That one greets the account by name, which is
  * exactly wrong on a board that belongs to the project and is read by
@@ -86,13 +87,14 @@ const ProjectDashboardHeader = (props: ProjectDashboardHeaderProps) => {
     <div
       data-testid="dashboard-header"
       data-computed={props.computed ? "true" : undefined}
-      className="[&_:is(input,[role=combobox])]:bg-background dark:[&_:is(input,[role=combobox])]:bg-background chrome flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 max-md:flex-nowrap"
+      className="[&_:is(input,[role=combobox])]:bg-background dark:[&_:is(input,[role=combobox])]:bg-background chrome flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 max-md:flex-nowrap max-md:gap-1"
     >
       {props.lead && <div className="flex min-w-0 px-1">{props.lead}</div>}
       <span className="flex-1" />
       <div className="w-36 shrink-0">
         <ProjectDashboardWindow onChange={props.onWindowChange} />
       </div>
+      <ProjectDashboardActivity />
       {/* No Customize step (#Q3675): Add card and Edit are offered on the
           computed board too, and the page stores it on the first. */}
       {/* Add card and Edit / Save are minimal icon buttons (#Q4442), sized

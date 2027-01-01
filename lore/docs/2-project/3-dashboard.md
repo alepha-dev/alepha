@@ -42,7 +42,8 @@ into the project. Three things are worth knowing:
   reload the page for fresh numbers. A [Bot card](#bot-cards) shows what a
   bot last wrote, and says when.
 - **Activity is a card.** It shows the project's last recorded writes. The full
-  feed, with its filters, is the **Activity** page in the sidebar.
+  feed, with its filters, is the **Activity** page: every member opens it with
+  the history icon in the dashboard's bar, after the time window.
 
 An archived project has no dashboard: the page says so and links to what the
 project kept.

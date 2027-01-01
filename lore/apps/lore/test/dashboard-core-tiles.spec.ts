@@ -299,24 +299,20 @@ describe("dashboard core tiles", () => {
     });
   });
 
-  describe("the Activity link (#Q4413)", () => {
+  describe("the Activity link (#Q4413, #Q6830)", () => {
     for (const metric of ["activityFeed", "momentum"]) {
-      it(`links ${metric} to the Activity page only while the project's Activity switch is on`, async ({
+      it(`links ${metric} to the Activity page, whatever the project has on`, async ({
         expect,
       }) => {
         await boot();
-        const on = await projectOf({
-          capabilities: [{ key: "plan" }, { key: "activity" }],
+        const { project, user } = await projectOf({
+          capabilities: [{ key: "plan" }],
         });
-        const off = await projectOf({ capabilities: [{ key: "plan" }] });
 
-        expect((await resolve(on.project, on.user, metric)).link).toEqual({
+        expect((await resolve(project, user, metric)).link).toEqual({
           route: "projectActivity",
-          params: { projectSlug: on.project.slug },
+          params: { projectSlug: project.slug },
         });
-        expect(
-          (await resolve(off.project, off.user, metric)).link,
-        ).toBeUndefined();
       });
     }
   });

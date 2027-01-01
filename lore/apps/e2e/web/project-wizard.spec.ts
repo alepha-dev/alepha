@@ -137,10 +137,9 @@ test.describe("Project wizard", () => {
     // end by the capability e2e specs.
     const created = await capabilitiesOf(page, projectSlug!);
 
-    // Activity, Reports (#Q4007) and Prompts (#Q6651) are on by default,
-    // without being asked for; Chat is off.
+    // Reports (#Q4007) and Prompts (#Q6651) are on by default, without being
+    // asked for; Chat is off.
     expect(created.map((it) => it.key).sort()).toEqual([
-      "activity",
       "plan",
       "prompts",
       "remember",
@@ -197,9 +196,8 @@ test.describe("Project wizard", () => {
 
     // Knowledge alone. If the button hazard had fired, the submit would have
     // gone off a step early with the initial draft, and Work would be here.
-    // Activity, Reports and Prompts are on by default (#Q6651).
+    // Reports and Prompts are on by default (#Q6651).
     expect(created.map((it) => it.key).sort()).toEqual([
-      "activity",
       "prompts",
       "remember",
       "reports",

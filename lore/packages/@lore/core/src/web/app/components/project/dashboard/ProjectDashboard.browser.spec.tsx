@@ -12,7 +12,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { AlephaReactRouter } from "alepha/react/router";
+import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { StrictMode } from "react";
@@ -131,6 +131,17 @@ const card = (id: number): DashboardCardResource =>
  * (#E59, #Q2330): a refused order keeps the new order on screen and does not
  * toast, while the refusal still reaches error reporting.
  */
+/**
+ * The page the bar's history icon links to (#Q6830).
+ */
+class Routes {
+  projectActivity = $page({
+    name: "projectActivity",
+    path: "/:projectSlug/activity",
+    component: () => null,
+  });
+}
+
 describe("ProjectDashboard", () => {
   let alepha: Alepha | undefined;
 
@@ -152,6 +163,7 @@ describe("ProjectDashboard", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(Routes);
     alepha.inject(DashboardMetricCatalog);
     // The pickers Work and Deploy register (#E75, #Q2624); none open here.
     alepha.inject(DashboardPickerRegistry);
@@ -201,6 +213,7 @@ describe("ProjectDashboard", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(Routes);
     alepha.inject(DashboardMetricCatalog);
     alepha.inject(DashboardPickerRegistry);
     await alepha.start();
@@ -255,6 +268,7 @@ describe("ProjectDashboard", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(Routes);
     alepha.inject(DashboardMetricCatalog);
     alepha.inject(DashboardPickerRegistry);
     await alepha.start();
@@ -291,6 +305,7 @@ describe("ProjectDashboard", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(Routes);
     alepha.inject(DashboardMetricCatalog);
     alepha.inject(DashboardPickerRegistry);
     await alepha.start();
@@ -366,6 +381,7 @@ describe("ProjectDashboard", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(Routes);
     alepha.inject(DashboardMetricCatalog);
     alepha.inject(DashboardPickerRegistry);
     await alepha.start();
@@ -407,6 +423,7 @@ describe("ProjectDashboard", () => {
         .with(AlephaReactRouter)
         .with(AlephaReactI18n);
       app.inject(I18n);
+      app.inject(Routes);
       app.inject(DashboardMetricCatalog);
       app.inject(DashboardPickerRegistry);
       await app.start();

@@ -12,7 +12,6 @@ import type {
 } from "./DashboardMetricResolver.ts";
 import { ProjectActivityService } from "./ProjectActivityService.ts";
 import { ProjectReaderPermissions } from "./ProjectReaderPermissions.ts";
-import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 /**
  * The project's last recorded writes (#Q2659), as the Activity page lists
@@ -25,7 +24,6 @@ export class ActivityFeedMetric implements DashboardMetricResolver {
   protected readonly dashboard = $inject(DashboardMetricRegistry);
   protected readonly catalog = $inject(DashboardMetricCatalog);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly security = $inject(ProjectSecurityService);
   protected readonly activity = $inject(ProjectActivityService);
   protected readonly readers = $inject(ProjectReaderPermissions);
 
@@ -109,7 +107,6 @@ export class ActivityFeedMetric implements DashboardMetricResolver {
         detail: {},
         link: this.catalog.get(this.metric).link(entry.card.scope, {
           projectSlug: project.slug,
-          activity: await this.activityOn(project.id),
         }),
       });
     }
@@ -162,14 +159,5 @@ export class ActivityFeedMetric implements DashboardMetricResolver {
       default:
         return undefined;
     }
-  }
-
-  /**
-   * Whether the project's Activity page exists (#Q4413): the tile links to
-   * it only then. Memoised per request by the security service.
-   */
-  protected async activityOn(projectId: number): Promise<boolean> {
-    const set = await this.security.capabilitiesOf(projectId);
-    return this.security.hasCapability(set, "activity");
   }
 }

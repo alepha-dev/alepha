@@ -20,7 +20,7 @@ import ProjectSettingsCapabilitySection from "./ProjectSettingsCapabilitySection
  * rather than the same rows twice. Reports has no settings page of its own,
  * so its one option, Quality (#Q4217), is listed here too.
  *
- * The page opens with Activity, Chat and Reports (#Q4007), three switches
+ * The page opens with Chat, Prompts and Reports (#Q4007), three switches
  * in one card above the pillars, with no heading of its own (#Q4046): the
  * tab already sits under General, a "General" label repeated it.
  *

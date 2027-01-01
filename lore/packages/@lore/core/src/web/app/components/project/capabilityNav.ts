@@ -1,6 +1,6 @@
 import type { NavBadgeTone, NavTone } from "@alepha/ui/shell";
 import type { Atom, Infer, TAtomObject } from "alepha";
-import { Activity, BarChart3, Gauge } from "lucide-react";
+import { BarChart3, Gauge } from "lucide-react";
 
 import type { CapabilityKey } from "../../../../api/schemas/capabilityKeySchema.ts";
 
@@ -98,9 +98,9 @@ export interface CapabilityNavEntry {
    * The page's own loader refuses too - this is not enforcement, and a hidden
    * entry never was.
    *
-   * Absent means the capability alone decides, which is right for Activity:
-   * every rank holds `project:read`, so gating it would be a check that can
-   * never fail.
+   * Absent means the capability alone decides, which is right for the
+   * dashboard: every rank holds `project:read`, so gating it would be a check
+   * that can never fail.
    */
   permission?: string;
   /**
@@ -146,35 +146,35 @@ export const BAND_TONES: Record<CapabilityNavEntry["group"], NavTone> = {
 /**
  * The entries no capability owns.
  *
- * The dashboard is the project's landing page and Activity sits under it;
- * both say something whatever else is turned off, which is what makes them
- * Core. Reports is Core because its TABS declare capabilities - Quality
- * is Build's (#E162) and Members comes from a core table, so a Build-only
- * project would lose its Quality tab along with the Reports entry.
+ * The dashboard is the project's landing page: it says something whatever else
+ * is turned off, which is what makes it Core. Reports is Core because its TABS
+ * declare capabilities - Quality is Build's (#E162) and Members comes from a
+ * core table, so a Build-only project would lose its Quality tab along with the
+ * Reports entry.
  */
 export const CORE_NAV: CapabilityNavEntry[] = [
   {
-    // The project's landing page, and therefore first. ⚠️ No `permission`,
-    // like Activity below it: `project:read` is the floor every rank holds,
-    // so gating either would be a check that can never fail.
+    // The project's landing page, and therefore first. ⚠️ No `permission`:
+    // `project:read` is the floor every rank holds, so gating it would be a
+    // check that can never fail.
     route: "projectDashboard",
     labelKey: "project.menu.dashboard",
-    // Lit on every dashboard of the project, not only the first (#Q3300).
+    // Lit on every dashboard of the project, not only the first (#Q3300), and
+    // on Activity, which is opened from them (#Q6830).
     activeOn: (name) =>
-      name === "projectDashboard" || name === "projectDashboardNamed",
+      name === "projectDashboard" ||
+      name === "projectDashboardNamed" ||
+      name === "projectActivity",
     icon: Gauge,
     group: "activity",
     order: 10,
   },
-  {
-    route: "projectActivity",
-    // Its own switch since #Q4007, on by default.
-    capability: "activity",
-    labelKey: "project.menu.activity",
-    icon: Activity,
-    group: "activity",
-    order: 20,
-  },
+  /*
+   * ⚠️ **No Activity entry** (#Q6830): it is a log consulted now and then, and
+   * its door is an icon in the dashboard's bar (`ProjectDashboardActivity`).
+   * `ProjectView` adds the page to what ⌘K lists and to where "Back to
+   * project" may return.
+   */
   /*
    * ⚠️ **No Notifications entry, and it is not an omission** (feedback
    * #P2127). The header bell is the door to the inbox: two controls for

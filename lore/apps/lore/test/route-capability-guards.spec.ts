@@ -135,7 +135,7 @@ describe("route guards on a capability", () => {
     }
   });
 
-  it("404s Activity and Reports with their switch off, and lets them through on (#Q4007)", async ({
+  it("404s Reports with its switch off, and lets it through on (#Q4007); Activity has no switch (#Q6830)", async ({
     expect,
   }) => {
     const alepha = await bootRouter();
@@ -143,20 +143,15 @@ describe("route guards on a capability", () => {
       currentProjectAtom,
       projectFixture({ capabilities: ["plan"] }),
     );
-    await expect(
-      loaderOf(alepha, "projectActivity")?.({} as never),
-    ).rejects.toThrow(/not enabled/i);
+    expect(loaderOf(alepha, "projectActivity")).toBeUndefined();
     await expect(
       loaderOf(alepha, "projectReports")?.({ query: {} } as never),
     ).rejects.toThrow(/not enabled/i);
 
     alepha.store.set(
       currentProjectAtom,
-      projectFixture({ capabilities: ["plan", "activity", "reports"] }),
+      projectFixture({ capabilities: ["plan", "reports"] }),
     );
-    await expect(
-      loaderOf(alepha, "projectActivity")?.({} as never),
-    ).resolves.toEqual({});
     await expect(
       loaderOf(alepha, "projectReports")?.({ query: {} } as never),
     ).resolves.toEqual({ query: {} });

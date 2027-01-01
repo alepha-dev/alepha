@@ -41,8 +41,7 @@ Choose **New Project** on the home page. The wizard asks three things:
 
 ![The project wizard asking what the project does](/screenshots/lore/new-project-light.png)
 
-The wizard does not ask about the rest: **Activity**, **Prompts** and
-**Reports** are on in a new project, and **Chat** is off.
+The wizard does not ask about the rest: **Prompts** and **Reports** are on in a new project, and **Chat** is off.
 
 Nothing here is final. Every switch can be changed later in
 **Settings ▸ General ▸ Capabilities**, and turning one off hides it without

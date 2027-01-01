@@ -24,6 +24,7 @@ import { projectAnswers } from "../../dashboard/dashboardEligibility.ts";
 import DashboardGrid from "../../dashboard/DashboardGrid.tsx";
 import { useRank } from "../../shared/useRank.ts";
 import { applyDashboardStreamEvent } from "./applyDashboardStreamEvent.ts";
+import ProjectDashboardActivity from "./ProjectDashboardActivity.tsx";
 import ProjectDashboardArchived from "./ProjectDashboardArchived.tsx";
 import ProjectDashboardDormant from "./ProjectDashboardDormant.tsx";
 import ProjectDashboardEmpty from "./ProjectDashboardEmpty.tsx";
@@ -894,13 +895,22 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
   const loading = !mine || (computed && (values === undefined || pending > 0));
   const empty = !loading && cards.length === 0;
 
+  // Activity keeps its corner on the two pages that draw no bar (#Q6830): its
+  // icon is the only way in beside the palette.
+  const barless = (
+    <div className="absolute end-3 top-2">
+      <ProjectDashboardActivity />
+    </div>
+  );
+
   // An archived project has no board (#Q2662): a notice and a link to what
   // it kept, rendered here, never a redirect.
   if (project?.archivedAt) {
     const has = (key: string) =>
       project.capabilities.some((capability) => capability.key === key);
     return (
-      <div className="@container flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-8 pt-6 pb-10">
+      <div className="@container relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-8 pt-6 pb-10">
+        {barless}
         <ProjectDashboardArchived
           projectSlug={project.slug ?? ""}
           destination={
@@ -997,16 +1007,19 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
       <div
         data-testid="dashboard-page"
         // `lore-dashboard-grid` (main.css): a plain sheet for the board's rules.
-        className="lore-dashboard-grid @container flex min-h-0 w-full flex-1 flex-col overflow-y-auto p-3"
+        className="lore-dashboard-grid @container relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto p-3"
       >
         {loading ? (
           <ProjectDashboardLoading />
         ) : empty ? (
-          <ProjectDashboardEmpty
-            canEdit={canEdit}
-            hasOfferableMetric={hasOfferableMetric}
-            onAdd={openCatalogue}
-          />
+          <>
+            {!boardReady && barless}
+            <ProjectDashboardEmpty
+              canEdit={canEdit}
+              hasOfferableMetric={hasOfferableMetric}
+              onAdd={openCatalogue}
+            />
+          </>
         ) : (
           <DashboardGrid
             cards={shown}

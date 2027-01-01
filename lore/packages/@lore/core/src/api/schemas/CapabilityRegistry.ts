@@ -83,13 +83,13 @@ export interface CapabilityDescriptor {
    * On in a new project, and part of {@link CapabilityRegistry.defaultSet}.
    *
    * Among the pillars, Plan and Remember, which the creation wizard shows
-   * ticked. Among the general ones, Activity, Reports and Prompts, which it
+   * ticked. Among the general ones, Reports and Prompts, which it
    * turns on without showing them (#Q6651).
    */
   preselectedCapability: boolean;
   /**
-   * Where Settings draws it: `general` above the pillars (Activity, Chat,
-   * Prompts, Reports, #Q4007), `pillar` for Plan, Remember, Build and Ship.
+   * Where Settings draws it: `general` above the pillars (Chat, Prompts,
+   * Reports, #Q4007), `pillar` for Plan, Remember, Build and Ship.
    * The creation wizard asks for the pillars only (#Q6651).
    */
   group: "general" | "pillar";
@@ -175,10 +175,10 @@ export interface CapabilityDescriptor {
  * and activity kind belong to no capability, and each event, selector and
  * preset declares the capability it needs.
  * Reports' tabs declare a capability the way dashboard cards do, because
- * Members is derived from a core table. Since #Q4007
- * the Activity PAGE and Reports each have a switch of their own (`activity`,
- * `reports`), on by default, that hides the page and owns nothing else: the
- * feed's data and the reports' API stay Core.
+ * Members is derived from a core table. Since #Q4007 Reports has a switch of
+ * its own (`reports`), on by default, that hides the page and owns nothing
+ * else: the reports' API stays Core. The Activity page had one too until
+ * #Q6830.
  *
  * Shaped after `DashboardMetricCatalog`, and for the same reason: a registry a
  * surface reads is one place to add a capability, where a hand-written `if`
@@ -715,29 +715,10 @@ export class CapabilityRegistry {
       permissionGroups: ["prompt"],
     },
     {
-      // The Activity page and its sidebar entry (#Q4007), Core until then.
-      // On by default, and every project that existed was given it by a
-      // migration. Off hides the page (404) and the entry, nothing else: the
-      // feed's data, `project_activity` over MCP and the CLI stay Core, an
-      // agent's change feed must not depend on a page being shown.
-      key: "activity",
-      name: "Activity",
-      labelKey: "project.capability.activity.label",
-      descriptionKey: "project.capability.activity.description",
-      preselectedCapability: true,
-      group: "general",
-      options: [],
-      mcpTools: [],
-      searchKinds: [],
-      activityKinds: [],
-      dashboardCards: [],
-      permissionGroups: [],
-    },
-    {
-      // Reports and its sidebar entry (#Q4007), Core until then, the same
-      // way as Activity: on by default, migrated on, and off hides the page
-      // and the entry. Each tab still declares the capability its data
-      // needs; `project_report` stays Core.
+      // Reports and its sidebar entry (#Q4007), Core until then: on by
+      // default, every project that existed was given it by a migration, and
+      // off hides the page (404) and the entry. Each tab still declares the
+      // capability its data needs; `project_report` stays Core.
       key: "reports",
       name: "Reports",
       labelKey: "project.capability.reports.label",
@@ -1059,9 +1040,9 @@ export class CapabilityRegistry {
   /**
    * What a project gets when the caller says nothing about capabilities.
    *
-   * The wizard's own preselection - Plan, Remember, Activity, Reports and
-   * Prompts on, each with its preselected options - so `createProject` with no `capabilities` field
-   * produces the project the wizard would have made.
+   * The wizard's own preselection - Plan, Remember, Reports and Prompts on,
+   * each with its preselected options - so `createProject` with no
+   * `capabilities` field produces the project the wizard would have made.
    *
    * ⚠️ Derived from the declarations rather than written out, so a fifth
    * capability decides for itself whether it is in the default set by

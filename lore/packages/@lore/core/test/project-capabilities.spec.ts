@@ -128,7 +128,6 @@ describe("Project capabilities", () => {
     // means "what the wizard would have made", not "a project with no
     // surfaces and nothing on the way in to say so".
     expect(created.data.capabilities.map((it) => it.key).sort()).toEqual([
-      "activity",
       "plan",
       "prompts",
       "remember",
