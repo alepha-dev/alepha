@@ -12,12 +12,20 @@ import { gzip, tar } from "../src/testing/index.ts";
  * callback yields. Each entry here costs 15 ms of synchronous work, so the
  * entries of one decompressed chunk held the loop about 240 ms before the
  * reader yielded on its own.
+ *
+ * Counted in entries, never in milliseconds: a wall clock also counts what
+ * the machine gives to other processes, and the spec went red on a busy one
+ * (#Q6852).
  */
 describe("extracting an artifact yields to the event loop", () => {
+  /**
+   * At least `ms` of synchronous work, as a hash or a header parse is. A busy
+   * machine only makes it longer, so the reader yields sooner.
+   */
   const busy = (ms: number) => {
     const until = performance.now() + ms;
     while (performance.now() < until) {
-      // Synchronous work, as a hash or a header parse is.
+      // Nothing else to do.
     }
   };
 
@@ -36,61 +44,69 @@ describe("extracting an artifact yields to the event loop", () => {
   };
 
   /**
-   * The most entries walked in a row before the loop ran a 1 ms interval.
-   * Entries and not milliseconds: on a busy machine the process itself waits
-   * for a core, and that is not the walk holding the loop.
+   * How many entries `run` worked in all, and the most it worked without the
+   * loop taking a turn in between.
+   *
+   * A turn is a zero timer re-armed as it fires. Node runs the timers of one
+   * duration in the order they were armed, and the reader's own yield is a
+   * zero timer too: this one always fires before the reader goes on.
    */
-  const longestRun = async (
-    walk: (entry: () => void) => Promise<unknown>,
-  ): Promise<number> => {
-    let entries = 0;
+  const countPerTurn = async (
+    run: (work: () => void) => Promise<unknown>,
+  ): Promise<{ total: number; longest: number }> => {
+    let total = 0;
+    let sinceTurn = 0;
     let longest = 0;
-    const timer = setInterval(() => {
-      entries = 0;
-    }, 1);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      timer = setTimeout(() => {
+        sinceTurn = 0;
+        arm();
+      }, 0);
+    };
+    arm();
     try {
-      await walk(() => {
+      await run(() => {
         busy(15);
-        entries++;
-        longest = Math.max(longest, entries);
+        total++;
+        longest = Math.max(longest, ++sinceTurn);
       });
     } finally {
-      clearInterval(timer);
+      clearTimeout(timer);
     }
-    return longest;
+    return { total, longest };
   };
+
+  // The reader yields once 25 ms have gone: after two entries at most.
+  const MOST_PER_TURN = 2;
 
   it("on a cached-manifest walk, whose skipped entries nobody is offered", async ({
     expect,
   }) => {
     const { fs, reader, source } = await setup();
-    const run = await longestRun((entry) =>
+    const { total, longest } = await countPerTurn((work) =>
       reader.extract(source, fs, "/deploy", {
         skip: (path) => {
-          entry();
+          work();
           return path.startsWith("/deploy/public/");
         },
       }),
     );
-    // 120 ms of work, under the 200 ms rule.
-    expect(run).toBeLessThan(8);
+    expect(total).toBe(41);
+    expect(longest).toBeLessThanOrEqual(MOST_PER_TURN);
   });
 
   it("on an upload pass, whose callback takes every entry", async ({
     expect,
   }) => {
     const { fs, reader, source } = await setup();
-    let offered = 0;
-    const run = await longestRun((entry) =>
+    const { total, longest } = await countPerTurn((work) =>
       reader.extract(source, fs, "/deploy", {
         skip: () => true,
-        onSkipped: async () => {
-          entry();
-          offered++;
-        },
+        onSkipped: async () => work(),
       }),
     );
-    expect(offered).toBe(41);
-    expect(run).toBeLessThan(8);
+    expect(total).toBe(41);
+    expect(longest).toBeLessThanOrEqual(MOST_PER_TURN);
   });
 });

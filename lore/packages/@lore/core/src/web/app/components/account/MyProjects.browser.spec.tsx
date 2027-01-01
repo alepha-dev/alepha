@@ -27,7 +27,12 @@ import MyProjects from "./MyProjects.tsx";
  */
 const dockApi = {
   dock: [] as number[],
+  /**
+   * What a pin's write waits for before it answers.
+   */
+  held: undefined as Promise<void> | undefined,
   pinProject: async (input: { params: { projectId: number } }) => {
+    await dockApi.held;
     dockApi.dock = [...dockApi.dock, input.params.projectId];
     return { projectIds: dockApi.dock };
   },
@@ -84,6 +89,7 @@ describe("MyProjects", () => {
     cleanup();
     await alepha?.stop();
     alepha = undefined;
+    dockApi.held = undefined;
   });
 
   const mount = async (
@@ -188,10 +194,21 @@ describe("MyProjects", () => {
       expect(pinSwitch(1).getAttribute("aria-checked")).toBe("true");
       expect(pinSwitch(2).getAttribute("aria-checked")).toBe("false");
 
+      const write = Promise.withResolvers<void>();
+      dockApi.held = write.promise;
       fireEvent.click(pinSwitch(2));
+      await waitFor(() =>
+        expect(pinSwitch(1).hasAttribute("data-disabled")).toBe(true),
+      );
+      write.resolve();
       await waitFor(() => expect(app.store.get(userDockAtom)).toEqual([1, 2]));
       expect(pinSwitch(2).getAttribute("aria-checked")).toBe("true");
 
+      // The dock follows before the switches are free again: a click in
+      // between falls on a disabled one (#Q6852).
+      await waitFor(() =>
+        expect(pinSwitch(1).hasAttribute("data-disabled")).toBe(false),
+      );
       fireEvent.click(pinSwitch(1));
       await waitFor(() => expect(app.store.get(userDockAtom)).toEqual([2]));
     });
