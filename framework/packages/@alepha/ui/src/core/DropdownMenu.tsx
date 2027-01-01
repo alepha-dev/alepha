@@ -8,6 +8,7 @@ import {
   DrawerTrigger,
   type DrawerTriggerProps,
 } from "./Drawer.tsx";
+import { POPUP_ARROW_CLASS, PopupArrowSvg } from "./PopupArrowSvg.tsx";
 import { useIsMobile } from "./useIsMobile.ts";
 import { cn } from "./utils.ts";
 
@@ -155,16 +156,36 @@ const DropdownMenuTrigger = (props: DropdownMenuTriggerProps) => {
 export type DropdownMenuContentProps = MenuPrimitive.Popup.Props &
   Pick<
     MenuPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
-  >;
+    "align" | "alignOffset" | "arrowPadding" | "side" | "sideOffset"
+  > & {
+    /**
+     * Draw an arrow pointing at the trigger, the one `HoverCard` and `Popover`
+     * draw. Never on a submenu, in a `Menubar`, or in the phone's bottom sheet.
+     *
+     * @default true
+     */
+    arrow?: boolean;
+  };
 
+/**
+ * The menu's popup: centered under its trigger by default, moved along its
+ * side when there is no room, with an arrow pointing at the trigger. A long
+ * menu scrolls inside the popup, so the scroll never clips the arrow.
+ *
+ * `arrowPadding` is 6, not the 10 of `HoverCard` and `Popover`: with half the
+ * arrow's 20 px it makes 16, half a 32 px icon trigger. Any more and Floating
+ * UI moves a menu aligned to `start` or `end` off its trigger's edge, to keep
+ * the arrow pointing at it.
+ */
 const DropdownMenuContent = (props: DropdownMenuContentProps) => {
   const ctx = React.useContext(DropdownMenuContext);
   const {
-    align = "start",
+    arrow = true,
+    align = "center",
     alignOffset = 0,
+    arrowPadding = 6,
     side = "bottom",
-    sideOffset = 4,
+    sideOffset = arrow ? 8 : 4,
     className,
     children,
     ...rest
@@ -202,6 +223,7 @@ const DropdownMenuContent = (props: DropdownMenuContentProps) => {
         className="isolate z-50 outline-none"
         align={align}
         alignOffset={alignOffset}
+        arrowPadding={arrowPadding}
         side={side}
         sideOffset={sideOffset}
       >
@@ -211,13 +233,30 @@ const DropdownMenuContent = (props: DropdownMenuContentProps) => {
             // `w-auto`, not `w-(--anchor-width)`: a menu is not a select, and
             // sizing it to a 32px icon trigger wrapped every label past
             // `min-w-32`. `max-w-(--available-width)` keeps `w-auto` from
-            // running off the viewport.
-            "bg-popover text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-start-2 data-[side=inline-start]:slide-in-from-end-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 z-50 max-h-(--available-height) w-auto max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg p-1 shadow-md ring-1 duration-100 outline-none data-closed:overflow-hidden",
+            // running off the viewport. The popup does not scroll: its inner
+            // list does, or it would clip the arrow drawn outside it. The list
+            // takes the padding and the popup's `max-h` (`max-h-[inherit]`,
+            // a caller's `max-h-80` included), so a caller sets neither
+            // padding nor overflow on the popup.
+            "bg-popover text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-start-2 data-[side=inline-start]:slide-in-from-end-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 z-50 max-h-(--available-height) w-auto max-w-(--available-width) min-w-32 origin-(--transform-origin) rounded-lg shadow-md ring-1 duration-100 outline-none",
             className,
           )}
           {...rest}
         >
-          {children}
+          <div
+            data-slot="dropdown-menu-scroll"
+            className="max-h-[inherit] overflow-x-hidden overflow-y-auto rounded-[inherit] p-1"
+          >
+            {children}
+          </div>
+          {arrow && (
+            <MenuPrimitive.Arrow
+              data-slot="dropdown-menu-arrow"
+              className={POPUP_ARROW_CLASS}
+            >
+              <PopupArrowSvg />
+            </MenuPrimitive.Arrow>
+          )}
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
@@ -514,8 +553,9 @@ const DropdownMenuSubContent = (props: DropdownMenuSubContentProps) => {
   return (
     <DropdownMenuContent
       data-slot="dropdown-menu-sub-content"
+      arrow={false}
       className={cn(
-        "bg-popover text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-start-2 data-[side=inline-start]:slide-in-from-end-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 w-auto min-w-[96px] rounded-lg p-1 shadow-lg ring-1 duration-100",
+        "bg-popover text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-start-2 data-[side=inline-start]:slide-in-from-end-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 w-auto min-w-[96px] rounded-lg shadow-lg ring-1 duration-100",
         className,
       )}
       align={align}

@@ -69,10 +69,7 @@ const CodeRevisionMenu = (props: CodeRevisionMenuProps) => {
         )}
         <span className="truncate font-medium">{label}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="max-h-80 min-w-56 overflow-y-auto"
-      >
+      <DropdownMenuContent align="start" className="max-h-80 min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{tr("code.revision.branches")}</DropdownMenuLabel>
           {detail.branches.map((branch) => (

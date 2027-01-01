@@ -4,9 +4,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Tooltip,
   TooltipContent,
@@ -15,20 +12,20 @@ import {
 import type { PinnedPromptsButtonProps } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { useRouter } from "alepha/react/router";
-import { Copy, Play, Settings, SquareTerminal } from "lucide-react";
-import { useEffect } from "react";
+import { Copy, Play, SquareTerminal } from "lucide-react";
+import { Fragment, useEffect } from "react";
 
 import { promptPageAtom } from "../../atoms/promptPageAtom.ts";
 import { usePromptPins } from "./usePromptPins.tsx";
 
 /**
- * The prompts button of a pinnable page (#Q4284, #Q5582): one entry per prompt the
- * project pinned on it, each with Copy and, with a ready Agent host and the
- * prompt's permission, Run; for a member who manages prompts, a last entry
- * to Settings > Prompts. Disabled, with its reason, on an item no prompt
- * may run on (`blocked`). Absent when it has nothing to offer: a page no
- * built-in is pinned to by default (#Q4339), until someone pins one there.
+ * The prompts button of a pinnable page (#Q4284, #Q5582): a flat menu
+ * (#Q6806), two entries per prompt the project pinned on it, Run "<prompt>"
+ * and Copy "<prompt>". Run is there with the prompt's permission only, and
+ * disabled with its reason when it cannot run; Copy always is. Disabled, with
+ * its reason, on an item no prompt may run on (`blocked`). Absent when it has
+ * nothing to offer: a page no built-in is pinned to by default (#Q4339), until
+ * someone pins one there.
  *
  * It also publishes the page and its item for the spotlight, which mounts
  * outside the page.
@@ -40,8 +37,6 @@ export type PromptPinsMenuProps = PinnedPromptsButtonProps;
 
 const PromptPinsMenu = (props: PromptPinsMenuProps) => {
   const { tr } = useI18n();
-  // The settings page is core's; the router is not typed for it here.
-  const router = useRouter<any>();
   const [, setPage] = useStore(promptPageAtom);
   const pins = usePromptPins();
   const entries = pins.pinned(props.page, props.item);
@@ -114,49 +109,32 @@ const PromptPinsMenu = (props: PromptPinsMenuProps) => {
         >
           <SquareTerminal className="size-4" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {entries.map((prompt) => (
-            <DropdownMenuSub key={prompt.name}>
-              <DropdownMenuSubTrigger>{prompt.title}</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
+        <DropdownMenuContent data-testid="pinned-prompts-menu">
+          {entries.map((prompt, index) => (
+            <Fragment key={prompt.name}>
+              {index > 0 && <DropdownMenuSeparator />}
+              {pins.mayRun(prompt) && (
                 <DropdownMenuItem
-                  onClick={() => pins.start(prompt, "copy", props.item)}
+                  disabled={!pins.canRun(prompt, props.item)}
+                  onClick={() => pins.start(prompt, "run", props.item)}
                 >
-                  <Copy />
-                  {tr("prompts.pinned.copy")}
+                  <Play />
+                  {tr("prompts.pinned.runPrompt", { args: [prompt.title] })}
+                  {pins.runBlocked(prompt, props.item) && (
+                    <span className="text-muted-foreground ms-auto ps-3 text-xs">
+                      {pins.runBlocked(prompt, props.item)}
+                    </span>
+                  )}
                 </DropdownMenuItem>
-                {pins.mayRun(prompt) && (
-                  <DropdownMenuItem
-                    disabled={!pins.canRun(prompt, props.item)}
-                    onClick={() => pins.start(prompt, "run", props.item)}
-                  >
-                    <Play />
-                    {tr("prompts.pinned.run")}
-                    {pins.runBlocked(prompt, props.item) && (
-                      <span className="text-muted-foreground ms-auto ps-3 text-xs">
-                        {pins.runBlocked(prompt, props.item)}
-                      </span>
-                    )}
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          ))}
-          {pins.manage && (
-            <>
-              <DropdownMenuSeparator />
+              )}
               <DropdownMenuItem
-                onClick={() =>
-                  void router.push("projectSettingsPrompts", {
-                    params: { projectSlug: pins.slug },
-                  })
-                }
+                onClick={() => pins.start(prompt, "copy", props.item)}
               >
-                <Settings />
-                {tr("prompts.pinned.settings")}
+                <Copy />
+                {tr("prompts.pinned.copyPrompt", { args: [prompt.title] })}
               </DropdownMenuItem>
-            </>
-          )}
+            </Fragment>
+          ))}
         </DropdownMenuContent>
       </DropdownMenu>
       {pins.dialog}

@@ -287,11 +287,12 @@ With Plan's **Requirements** option on, its pages join the list:
 | Requirement list | nothing         |
 | Requirement view | the requirement |
 
-A page with something pinned shows a prompts button (the terminal icon): each
-pinned prompt opens on **Copy prompt** and **Run job**, which stays greyed out,
-saying no Agent host is ready, until the project has one. On a view, the page's
-item fills the prompt's arg of that type, so **Work on quest** pinned on the
-Quest view copies in one click. A prompt whose arg does not accept the item's
+A page with something pinned shows a prompts button (the terminal icon): its
+menu lists two entries per pinned prompt, **Run "Work on quest"** and **Copy
+"Work on quest"**. Run stays greyed out, saying no Agent host is ready, until
+the project has one, and is absent for whoever may not run the prompt. On a
+view, the page's item fills the prompt's arg of that type, so **Work on quest**
+pinned on the Quest view copies in one click. A prompt whose arg does not accept the item's
 status is not offered on it: **Work on quest** does not show on a completed
 quest. A row of a list offers, in its menu, what is pinned on its item's view,
 the row's item filled in.

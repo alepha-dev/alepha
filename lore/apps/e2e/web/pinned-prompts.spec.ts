@@ -126,9 +126,9 @@ test.describe("Pinned prompts", () => {
     await test.step("it copies in one click from the view, with the quest filled in", async () => {
       await page.goto(`/${project.slug}/quests/${open.shortId}`);
       await robot().click();
-      await page.getByRole("menuitem", { name: "Work on quest" }).hover();
+      // One flat menu (#Q6806): Run and Copy of each prompt.
       await page
-        .getByRole("menuitem", { name: "Copy prompt", exact: true })
+        .getByRole("menuitem", { name: 'Copy "Work on quest"', exact: true })
         .click();
       await expect
         .poll(clipboard, { timeout: 15_000 })
@@ -174,9 +174,8 @@ test.describe("Pinned prompts", () => {
       await page.evaluate(() => navigator.clipboard.writeText(""));
       await page.goto(`/${project.slug}/quests/${open.shortId}`);
       await robot().click();
-      await page.getByRole("menuitem", { name: "Review Epic" }).hover();
       await page
-        .getByRole("menuitem", { name: "Copy prompt", exact: true })
+        .getByRole("menuitem", { name: 'Copy "Review Epic"', exact: true })
         .click();
       const dialog = page.getByTestId("prompt-run-dialog");
       await expect(dialog).toBeVisible();

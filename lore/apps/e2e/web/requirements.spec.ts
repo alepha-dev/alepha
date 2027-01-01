@@ -298,9 +298,11 @@ test.describe("Requirements", () => {
       await page.waitForLoadState("networkidle");
       await expect(page.getByTestId("verify-menu")).toHaveCount(0);
       await page.getByTestId("pinned-prompts").click();
-      await page.getByRole("menuitem", { name: "Test a use case" }).hover();
       await expect(
-        page.getByRole("menuitem", { name: "Copy prompt", exact: true }),
+        page.getByRole("menuitem", {
+          name: 'Copy "Test a use case"',
+          exact: true,
+        }),
       ).toBeVisible();
       await shoot(page, "requirements-pins");
       await page.keyboard.press("Escape");

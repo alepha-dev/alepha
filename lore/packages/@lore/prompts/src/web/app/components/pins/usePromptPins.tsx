@@ -249,7 +249,5 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
     rowGroup,
     runs,
     dialog,
-    slug,
-    manage: can("prompt:manage"),
   };
 };

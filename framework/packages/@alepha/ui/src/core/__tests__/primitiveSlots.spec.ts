@@ -155,6 +155,7 @@ describe("primitive data-slots", () => {
     ],
     "core/DropdownMenu.tsx": [
       "dropdown-menu",
+      "dropdown-menu-arrow",
       "dropdown-menu-checkbox-item",
       "dropdown-menu-checkbox-item-indicator",
       "dropdown-menu-content",
@@ -165,6 +166,7 @@ describe("primitive data-slots", () => {
       "dropdown-menu-radio-group",
       "dropdown-menu-radio-item",
       "dropdown-menu-radio-item-indicator",
+      "dropdown-menu-scroll",
       "dropdown-menu-separator",
       "dropdown-menu-shortcut",
       "dropdown-menu-sub",

@@ -90,7 +90,11 @@ describe("PromptPinsMenu on a blocked item", () => {
     FakeLinks.asked = [];
   });
 
-  const mount = async (blocked?: string, size?: ButtonProps["size"]) => {
+  const mount = async (
+    blocked?: string,
+    size?: ButtonProps["size"],
+    permissions?: string[],
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -104,7 +108,7 @@ describe("PromptPinsMenu on a blocked item", () => {
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {
-      ...projectFixture(),
+      ...projectFixture(permissions ? { permissions } : {}),
       slug: "acme",
     } as never);
     render(
@@ -133,6 +137,39 @@ describe("PromptPinsMenu on a blocked item", () => {
     const button = await screen.findByTestId("pinned-prompts");
     expect(button.hasAttribute("disabled")).toBe(false);
     expect(screen.queryByTestId("pinned-prompts-blocked")).toBeNull();
+  });
+
+  it("lists Run and Copy of each prompt in one flat menu, with no Manage prompts (#Q6806)", async ({
+    expect,
+  }) => {
+    await mount();
+    fireEvent.click(await screen.findByTestId("pinned-prompts"));
+    await waitFor(() => {
+      const items = [...document.querySelectorAll('[role="menuitem"]')].map(
+        (it) => (it.textContent ?? "").trim(),
+      );
+      expect(items).toEqual([
+        'Run "Investigate error"',
+        'Copy "Investigate error"',
+      ]);
+    });
+    // Each with its icon.
+    for (const item of document.querySelectorAll('[role="menuitem"]')) {
+      expect(item.querySelector("svg")).not.toBeNull();
+    }
+  });
+
+  it("leaves Run out without the prompt's permission, and keeps Copy (#Q6806)", async ({
+    expect,
+  }) => {
+    await mount(undefined, undefined, ["project:read"]);
+    fireEvent.click(await screen.findByTestId("pinned-prompts"));
+    await waitFor(() => {
+      const items = [...document.querySelectorAll('[role="menuitem"]')].map(
+        (it) => (it.textContent ?? "").trim(),
+      );
+      expect(items).toEqual(['Copy "Investigate error"']);
+    });
   });
 
   it("draws it disabled, named by its reason, on a blocked item", async ({
@@ -248,8 +285,8 @@ describe("PromptPinsMenu on a blocked item", () => {
       const items = [...document.querySelectorAll('[role="menuitem"]')].map(
         (it) => (it.textContent ?? "").trim(),
       );
-      expect(items).toContain("Land pull requests");
-      expect(items).not.toContain("Work on epic");
+      expect(items).toContain('Copy "Land pull requests"');
+      expect(items).not.toContain('Copy "Work on epic"');
     });
 
     cleanup();
@@ -269,8 +306,8 @@ describe("PromptPinsMenu on a blocked item", () => {
       const items = [...document.querySelectorAll('[role="menuitem"]')].map(
         (it) => (it.textContent ?? "").trim(),
       );
-      expect(items).toContain("Work on epic");
-      expect(items).not.toContain("Land pull requests");
+      expect(items).toContain('Copy "Work on epic"');
+      expect(items).not.toContain('Copy "Land pull requests"');
     });
   });
 
@@ -342,20 +379,26 @@ describe("PromptPinsMenu on a blocked item", () => {
         return found as HTMLElement;
       });
 
-    fireEvent.click(await findMenuItem("Work on epic"));
-    const blockedRun = await findMenuItem(/^Run job/);
+    // One flat menu (#Q6806): Run and Copy per prompt, no submenu.
+    const blockedRun = await findMenuItem(/^Run "Work on epic"/);
     expect(blockedRun.textContent).toContain("Blocked by Epic 217");
     expect(blockedRun.hasAttribute("data-disabled")).toBe(true);
+    expect(
+      (await findMenuItem('Copy "Work on epic"')).hasAttribute("data-disabled"),
+    ).toBe(false);
 
-    fireEvent.click(await findMenuItem("Review Epic"));
-    await waitFor(() => {
-      const enabled = [...document.querySelectorAll('[role="menuitem"]')].find(
-        (it) =>
-          (it.textContent ?? "").trim() === "Run job" &&
-          !it.hasAttribute("data-disabled"),
-      );
-      expect(enabled).toBeTruthy();
-    });
+    const run = await findMenuItem('Run "Review Epic"');
+    expect(run.hasAttribute("data-disabled")).toBe(false);
+    expect(document.querySelector('[role="menu"] [aria-haspopup]')).toBeNull();
+    const items = [...document.querySelectorAll('[role="menuitem"]')].map(
+      (it) => (it.textContent ?? "").trim(),
+    );
+    expect(items).toEqual([
+      'Run "Review Epic"',
+      'Copy "Review Epic"',
+      'Run "Work on epic"Blocked by Epic 217',
+      'Copy "Work on epic"',
+    ]);
   });
 
   it("defaults to icon size (size-8) and forwards custom sizes to active buttons (#Q5618)", async ({
