@@ -79,9 +79,9 @@ export class SequencePrimitive extends Primitive<SequencePrimitiveOptions> {
    * **Transaction semantics:** the increment is one atomic statement. Inside a
    * real `$transactional` block it participates in that transaction, so a
    * rollback unwinds it and a failed insert returns its value to the pool.
-   * Without one (Cloudflare D1, where `$transactional` is a no-op) nothing
-   * unwinds it: a failed insert burns its value and leaves a gap, never a
-   * duplicate.
+   * Without one (Cloudflare D1, where `$transactional` is refused, or runs in
+   * place with `allowNonAtomic`) nothing unwinds it: a failed insert burns its
+   * value and leaves a gap, never a duplicate.
    */
   public async next(scope: string = "default"): Promise<number> {
     return this.provider.advance(this.name, scope, {
