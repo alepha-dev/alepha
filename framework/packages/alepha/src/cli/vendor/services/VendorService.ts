@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 
-import { $inject } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider, ShellProvider } from "alepha/system";
@@ -12,6 +12,14 @@ export interface VendorSyncOptions {
   root: string;
   remote: string;
   branch: string;
+  /**
+   * What the project follows: `"latest"` (the last commit of `branch`),
+   * `"release"` (the highest `x.y.z` git tag, never going backwards) or one
+   * version such as `"1.9.0"`.
+   *
+   * @default "latest"
+   */
+  tag?: string;
   dir: string;
   packages: string[];
   force?: boolean;
@@ -32,6 +40,50 @@ export interface VendorSyncResult {
   synced: string[];
   errors: string[];
   aborted?: VendorDiffResult;
+  /**
+   * The release synced, when `tag` asked for one and the sync reached it.
+   */
+  release?: string;
+  /**
+   * Set when `tag` is `"release"` and the newest release does not contain
+   * the current commit: the packages were synced from `commit`, where the
+   * project already was.
+   */
+  stayed?: VendorStayed;
+}
+
+/**
+ * A sync that did not move, because moving would have gone backwards.
+ */
+export interface VendorStayed {
+  /**
+   * The commit the project stays at.
+   */
+  commit: string;
+  /**
+   * The newest release, which does not contain it.
+   */
+  release: string;
+}
+
+/**
+ * A stable release of the remote: an `x.y.z` git tag and its commit.
+ */
+export interface VendorRelease {
+  version: string;
+  commit: string;
+}
+
+/**
+ * The commit a `tag` of `"release"` or `"x.y.z"` syncs to.
+ */
+export interface VendorTarget {
+  commit: string;
+  /**
+   * The release aimed at. Absent when the sync stays at the current commit.
+   */
+  release?: string;
+  stayed?: VendorStayed;
 }
 
 /**
@@ -136,6 +188,22 @@ export interface VendorLock {
    */
   remote: string;
   /**
+   * The branch of the configuration, which `"latest"` follows. Absent from a
+   * file written before `tag` existed, which reads as `"main"`.
+   */
+  branch?: string;
+  /**
+   * What the project follows: `"latest"`, `"release"` or a version. Absent
+   * from a file written before `tag` existed, which reads as `"latest"`.
+   */
+  tag?: string;
+  /**
+   * The release the commit is, when it is one, whatever `tag` says. It is the
+   * git tag: the `version` of a vendored `package.json` is not the released
+   * one.
+   */
+  version?: string;
+  /**
    * Commit hash of the synced sources.
    */
   commit: string;
@@ -173,13 +241,24 @@ export class VendorService {
    * overwrite: it is not checked, only added.
    *
    * With `force` (or first sync): replaces local copies unconditionally.
+   *
+   * `tag` chooses the commit (see {@link resolveTarget}). Every refusal comes
+   * before anything is written.
    */
   public async sync(options: VendorSyncOptions): Promise<VendorSyncResult> {
     const synced: string[] = [];
     const errors: string[] = [];
+    const tag = options.tag ?? "latest";
+    this.assertTag(tag);
+
+    const lock = await this.readLock(options.root, options.dir);
+    const releases = await this.listReleases(options.remote);
+    const target =
+      tag === "latest"
+        ? undefined
+        : await this.resolveTarget(options.remote, tag, releases, lock?.commit);
 
     if (!options.force) {
-      const lock = await this.readLock(options.root, options.dir);
       const vendored: string[] = [];
       for (const pkg of options.packages) {
         const localPkgDir = this.fs.join(options.root, options.dir, pkg);
@@ -212,7 +291,15 @@ export class VendorService {
     let tmpDir: string | undefined;
 
     try {
-      tmpDir = await this.cloneRemote(options.remote, options.branch);
+      tmpDir = target
+        ? await this.cloneAtCommit(options.remote, target.commit)
+        : await this.cloneRemote(options.remote, options.branch);
+      const commit = target?.commit ?? (await this.getCommitHash(tmpDir));
+
+      if (target?.release && options.packages.includes("alepha")) {
+        await this.assertKnowsTag(tmpDir, target.release);
+      }
+
       for (const pkg of options.packages) {
         const remotePkgDir = await this.resolveRemotePackage(tmpDir, pkg);
         const localPkgDir = this.fs.join(options.root, options.dir, pkg);
@@ -232,9 +319,13 @@ export class VendorService {
         synced.push(pkg);
       }
 
-      const commit = await this.getCommitHash(tmpDir);
       await this.writeLock(options.root, options.dir, {
         remote: options.remote,
+        branch: options.branch,
+        tag,
+        version:
+          target?.release ??
+          releases.find((it) => it.commit === commit)?.version,
         commit,
       });
     } finally {
@@ -243,7 +334,194 @@ export class VendorService {
       }
     }
 
-    return { synced, errors };
+    return {
+      synced,
+      errors,
+      release: target?.release,
+      stayed: target?.stayed,
+    };
+  }
+
+  /**
+   * A stable version, `x.y.z`: no range, no prefix, no prerelease.
+   */
+  protected readonly stableVersion =
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+  /**
+   * Refuse a `tag` that is none of the three forms.
+   */
+  protected assertTag(tag: string): void {
+    if (tag === "latest" || tag === "release" || this.stableVersion.test(tag)) {
+      return;
+    }
+    throw new AlephaError(
+      `Invalid vendor tag "${tag}". Use "latest" (the last commit of the branch), "release" (the newest release) or an exact version such as "1.9.0".`,
+    );
+  }
+
+  /**
+   * The commit `"release"` or an exact version syncs to.
+   *
+   * An exact version is obeyed even when it is older: the project named it.
+   * `"release"` never goes backwards: it moves to the newest release when
+   * nothing was synced yet, when that release contains the current commit, or
+   * when the current commit is itself a lower release (a fix release cut
+   * outside the main branch can then move on). Otherwise it stays.
+   */
+  protected async resolveTarget(
+    remote: string,
+    tag: string,
+    releases: VendorRelease[],
+    current?: string,
+  ): Promise<VendorTarget> {
+    if (tag !== "release") {
+      const exact = releases.find((it) => it.version === tag);
+      if (!exact) {
+        throw new AlephaError(
+          `Release "${tag}" not found on ${remote}, nothing was synced.`,
+        );
+      }
+      return { commit: exact.commit, release: exact.version };
+    }
+
+    const newest = releases[0];
+    if (!newest) {
+      throw new AlephaError(
+        `No release (an x.y.z git tag) found on ${remote}, nothing was synced.`,
+      );
+    }
+
+    if (
+      !current ||
+      releases.some((it) => it.commit === current) ||
+      (await this.containsCommit(remote, newest, current))
+    ) {
+      return { commit: newest.commit, release: newest.version };
+    }
+
+    return {
+      commit: current,
+      stayed: { commit: current, release: newest.version },
+    };
+  }
+
+  /**
+   * The stable releases of a remote, highest first: every `x.y.z` git tag it
+   * has, on any branch.
+   */
+  protected async listReleases(remote: string): Promise<VendorRelease[]> {
+    const output = await this.shell.run(
+      ["git", "ls-remote", "--tags", remote],
+      { capture: true, env: this.gitEnv },
+    );
+
+    const commits = new Map<string, string>();
+    for (const line of output.split("\n")) {
+      const [commit, ref] = line.trim().split("\t");
+      // An annotated tag has two lines, and the commit is on the second one,
+      // whose name ends in `^{}`.
+      const version = ref?.replace(/^refs\/tags\//, "").replace(/\^\{\}$/, "");
+      if (version && this.stableVersion.test(version)) {
+        commits.set(version, commit);
+      }
+    }
+
+    return [...commits]
+      .map(([version, commit]) => ({ version, commit }))
+      .sort((a, b) => this.compareVersions(b.version, a.version));
+  }
+
+  /**
+   * Compare two `x.y.z` versions by their numbers.
+   */
+  protected compareVersions(a: string, b: string): number {
+    const left = a.split(".").map(Number);
+    const right = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) {
+      if (left[i] !== right[i]) return left[i] - right[i];
+    }
+    return 0;
+  }
+
+  /**
+   * Whether a release contains a commit, read in a clone that holds the
+   * history and no file.
+   */
+  protected async containsCommit(
+    remote: string,
+    release: VendorRelease,
+    commit: string,
+  ): Promise<boolean> {
+    const historyDir = this.fs.join(
+      tmpdir(),
+      `.alepha-vendor-${this.dateTime.nowMillis()}`,
+    );
+    // ⚠️ In a partial clone, asking for a commit that is not there makes git
+    // fetch it: the variable keeps the answer to what the clone brought.
+    const env = { ...this.gitEnv, GIT_NO_LAZY_FETCH: "1" };
+    const git = ["git", "-C", historyDir];
+
+    try {
+      await this.shell.run(
+        ["git", "clone", "--bare", "--filter=tree:0", remote, historyDir],
+        { capture: true, env: this.gitEnv },
+      );
+
+      const known = await this.shell.capture(
+        [...git, "cat-file", "-e", `${commit}^{commit}`],
+        { env },
+      );
+      if (known.exitCode !== 0) {
+        throw new AlephaError(
+          `The current commit ${commit} is not in the history of ${remote}, so "release" cannot tell whether ${release.version} is newer. Nothing was synced. Name an exact version instead, such as tag: "${release.version}".`,
+        );
+      }
+
+      const ancestor = await this.shell.capture(
+        [...git, "merge-base", "--is-ancestor", commit, release.commit],
+        { env },
+      );
+      if (ancestor.exitCode > 1) {
+        throw new AlephaError(
+          `Could not compare ${commit} with release ${release.version}: ${ancestor.stderr.trim()}`,
+        );
+      }
+      return ancestor.exitCode === 0;
+    } finally {
+      await this.fs.rm(historyDir, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * The last release of Alepha whose `vendor()` has no `tag`.
+   */
+  protected readonly lastReleaseWithoutTag = "1.8.0";
+
+  /**
+   * Refuse a release of `alepha` whose own CLI has no `tag` option.
+   *
+   * ⚠️ The CLI that runs the next sync is the vendored one. Without the
+   * option it ignores `tag` and syncs the branch, without a word. Read from
+   * the source, and from the version only when the file is not where it is
+   * today.
+   */
+  protected async assertKnowsTag(
+    cloneDir: string,
+    release: string,
+  ): Promise<void> {
+    const file = this.fs.join(
+      await this.resolveRemotePackage(cloneDir, "alepha"),
+      "src/cli/vendor/atoms/vendorOptions.ts",
+    );
+    const known = (await this.fs.exists(file))
+      ? /^\s*tag:/m.test(await this.fs.readTextFile(file))
+      : this.compareVersions(release, this.lastReleaseWithoutTag) > 0;
+    if (known) return;
+
+    throw new AlephaError(
+      `Release ${release} of alepha has no "tag" option: once vendored, its own "alepha vendor sync" would ignore the tag and sync the branch. Nothing was synced. Use branch: "${release}" without tag until a later release.`,
+    );
   }
 
   /**

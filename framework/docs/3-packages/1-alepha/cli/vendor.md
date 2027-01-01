@@ -35,3 +35,7 @@ export default defineConfig({
   ],
 });
 ```
+
+`tag` says what the project follows: `"latest"` (the default, the last
+commit of `branch`), `"release"` (the newest release, never going
+backwards) or one version such as `"1.9.0"`.

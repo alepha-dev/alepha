@@ -41,13 +41,14 @@ Use cases:
 
 `vendor()` accepts the following options:
 
-| Option     | Type       | Default                                  | Description                                                                                                    |
-| ---------- | ---------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `packages` | `string[]` | -                                        | Package directory names to vendor (required)                                                                   |
-| `remote`   | `string`   | `"https://github.com/alepha-dev/alepha"` | Git remote URL to clone from                                                                                   |
-| `branch`   | `string`   | `"main"`                                 | Branch to sync from                                                                                            |
-| `dir`      | `string`   | `".vendor"`                              | Directory holding the vendored packages (relative to project root); also where `vendor.json` is written        |
-| `build`    | `boolean`  | `true`                                   | Build each synced package after the install and point its manifest at `dist`, so Node can load it outside Vite |
+| Option     | Type       | Default                                  | Description                                                                                                           |
+| ---------- | ---------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `packages` | `string[]` | -                                        | Package directory names to vendor (required)                                                                          |
+| `remote`   | `string`   | `"https://github.com/alepha-dev/alepha"` | Git remote URL to clone from                                                                                          |
+| `branch`   | `string`   | `"main"`                                 | Branch to sync from, when `tag` is `"latest"`                                                                         |
+| `tag`      | `string`   | `"latest"`                               | What to follow: `"latest"`, `"release"` or an exact version (see [Choosing What to Follow](#choosing-what-to-follow)) |
+| `dir`      | `string`   | `".vendor"`                              | Directory holding the vendored packages (relative to project root); also where `vendor.json` is written               |
+| `build`    | `boolean`  | `true`                                   | Build each synced package after the install and point its manifest at `dist`, so Node can load it outside Vite        |
 
 ```typescript check filename=alepha.config.ts
 import { defineConfig } from "alepha/cli/config";
@@ -63,11 +64,45 @@ export default defineConfig({
 });
 ```
 
+## Choosing What to Follow
+
+`tag` says which commit a sync goes to:
+
+| `tag`                  | Syncs to                                                              |
+| ---------------------- | --------------------------------------------------------------------- |
+| `"latest"` (default)   | The last commit of `branch`                                           |
+| `"release"`            | The newest release: the highest `x.y.z` git tag, prereleases left out |
+| `"1.9.0"`, for example | That release, even when it is older than what you have                |
+
+```typescript check filename=alepha.config.ts
+import { defineConfig } from "alepha/cli/config";
+import { vendor } from "alepha/cli/vendor";
+
+export default defineConfig({
+  plugins: [
+    vendor({
+      tag: "release",
+      packages: ["alepha"],
+    }),
+  ],
+});
+```
+
+Any other value (`"1.x"`, `"v1.9.0"`, a prerelease) is refused. A change of `tag` takes effect at the next sync.
+
+**`"release"` never goes backwards.** A project that followed `main` is often ahead of the newest release. The sync then stays at the current commit, says so, and moves to the first release that contains it. `--force` does not change this. A package you add to `packages` meanwhile is copied from the current commit. To go back to an older release on purpose, name its version.
+
+> **Sync Once From `main` First**
+>
+> The CLI that syncs is the vendored one, and `tag` is unknown to Alepha 1.8.0 and older: their `vendor sync` ignores it and goes to `main`. Before you set `tag`, run one `alepha vendor sync` without it.
+>
+> For the same reason, a sync to a release of `alepha` that does not know `tag` is refused before anything is written. Pin such a release with `branch: "1.8.0"` and no `tag`.
+
 ## Commands
 
 ### sync
 
-Replace local vendored packages with the latest remote source.
+Replace local vendored packages with the source `tag` points to.
 
 ```bash
 alepha vendor sync
@@ -76,10 +111,10 @@ alepha vendor sync
 The command:
 
 1. Compares your local copy against the last-synced commit (from `vendor.json`) and aborts if you have local modifications
-2. Shallow-clones the remote repository at the configured branch
+2. Shallow-clones the remote repository at the commit `tag` gives
 3. Replaces each package directory under the vendor directory
 4. Removes test files and build artifacts
-5. Updates `vendor.json` with the new commit hash
+5. Updates `vendor.json` with the new commit hash and what the project follows
 6. Runs the package manager install, after giving a Bun project the hoisted linker (see [With Bun](#with-bun))
 7. Builds each synced package and points its manifest at `dist` (skipped with `build: false`). A package that fails to build fails the sync
 
@@ -124,9 +159,15 @@ Each sync writes `<dir>/vendor.json`:
 ```json
 {
   "remote": "https://github.com/alepha-dev/alepha",
+  "branch": "main",
+  "tag": "release",
+  "version": "1.9.0",
   "commit": "e55f17563..."
 }
 ```
+
+- `branch` and `tag` are what your configuration asked for at that sync. A file without them was written by an older version, and reads as `latest` on `main`.
+- `version` is there when the commit is a release, with `tag: "latest"` too. It is the git tag: the `version` of a vendored `package.json` is not the released one.
 
 This pins the baseline used by `diff` and the local-modification check, and lets any downstream tool (CI script, AI agent) re-fetch the same sources without reading your `alepha.config.ts`.
 

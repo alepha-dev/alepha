@@ -94,6 +94,9 @@ patches you carry, and `vendor sync` refuses to overwrite them without `--force`
 them, changes nothing and exits with an error. A package you add to `packages` later is
 copied by the next `vendor sync`.
 
+A sync takes the last commit of `main`. To follow the releases instead, or to stay on one
+version, set [`tag`](/docs/cli-plugins-vendor#choosing-what-to-follow).
+
 A patch is yours to carry until it lands upstream, so keep the list short: substitute a
 class when that is enough, and patch the source when it is not.
 

@@ -37,6 +37,7 @@ export class VendorCommand {
     return {
       remote: this.options.remote ?? this.defaultRemote,
       branch: this.options.branch ?? "main",
+      tag: this.options.tag ?? "latest",
       dir: this.options.dir ?? ".vendor",
       packages: this.options.packages,
       build: this.options.build ?? true,
@@ -73,12 +74,13 @@ export class VendorCommand {
       let result: VendorSyncResult = { synced: [], errors: [] };
 
       await run({
-        name: `Syncing from ${opts.branch}`,
+        name: `Syncing from ${this.describeSource(opts.tag, opts.branch)}`,
         handler: async () => {
           result = await this.vendorService.sync({
             root,
             remote,
             branch: opts.branch,
+            tag: opts.tag,
             dir: opts.dir,
             packages: opts.packages,
             force: flags.force,
@@ -157,11 +159,17 @@ export class VendorCommand {
 
       if (result.synced.length > 0) {
         process.stdout.write(
-          `\nSynced ${c.set("CYAN", String(result.synced.length))} ${result.synced.length === 1 ? "package" : "packages"} from ${c.set("CYAN", opts.branch)}\n`,
+          `\nSynced ${c.set("CYAN", String(result.synced.length))} ${result.synced.length === 1 ? "package" : "packages"} from ${c.set("CYAN", this.describeSynced(result, opts.branch))}\n`,
         );
         for (const pkg of result.synced) {
           process.stdout.write(`  ${c.set("GREEN", "\u2713")} ${pkg}\n`);
         }
+      }
+
+      if (result.stayed) {
+        process.stdout.write(
+          `\nStayed at ${c.set("CYAN", this.shortCommit(result.stayed.commit))}: the newest release, ${c.set("CYAN", result.stayed.release)}, does not contain it. A later sync moves to the first release that does.\n`,
+        );
       }
 
       if (linker === "written") {
@@ -247,6 +255,26 @@ export class VendorCommand {
   // ─────────────────────────────────────────────────────────────────────────
   // Helpers
   // ─────────────────────────────────────────────────────────────────────────
+
+  /**
+   * What a sync is about to read, before the remote answered.
+   */
+  protected describeSource(tag: string, branch: string): string {
+    if (tag === "latest") return branch;
+    return tag === "release" ? "the newest release" : `release ${tag}`;
+  }
+
+  /**
+   * What a sync read: the commit it stayed at, the release, or the branch.
+   */
+  protected describeSynced(result: VendorSyncResult, branch: string): string {
+    if (result.stayed) return this.shortCommit(result.stayed.commit);
+    return result.release ? `release ${result.release}` : branch;
+  }
+
+  protected shortCommit(commit: string): string {
+    return commit.slice(0, 7);
+  }
 
   protected printPackageDiff(pkg: VendorPackageDiff) {
     const c = this.color;

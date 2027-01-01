@@ -5,7 +5,7 @@ import { $atom, type Infer, z } from "alepha";
  *
  * Filled by the `vendor()` plugin listed in the `plugins` of
  * `alepha.config.ts`.
- * Read by `VendorCommand` to resolve remote, branch, and packages.
+ * Read by `VendorCommand` to resolve remote, branch, tag and packages.
  */
 export const vendorOptions = $atom({
   name: "alepha.cli.vendor.options",
@@ -20,11 +20,24 @@ export const vendorOptions = $atom({
       remote: z.text().optional(),
 
       /**
-       * Branch to sync from.
+       * Branch to sync from. Counts only when `tag` is `"latest"`.
        *
        * @default "main"
        */
       branch: z.text().optional(),
+
+      /**
+       * What the project follows:
+       *
+       * - `"latest"`: the last commit of `branch`.
+       * - `"release"`: the highest `x.y.z` git tag of the remote, never going
+       *   backwards: a project ahead of it stays where it is until a release
+       *   contains its commit.
+       * - `"1.9.0"`: that release, and no other.
+       *
+       * @default "latest"
+       */
+      tag: z.text().optional(),
 
       /**
        * Parent directory holding the vendored packages in the local project.
