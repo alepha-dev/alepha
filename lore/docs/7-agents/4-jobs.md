@@ -196,9 +196,10 @@ A project uses its own Agent hosts and the ones lent to it. A run that names no
 host, and whose prompt and bot set none, runs on **Auto**: it waits in the
 project's queue and starts on the first machine free that can run it, the ones
 set to Auto first, then the Spare ones (see
-[New runs](/lore/docs/project-hosts#new-runs)). **Run** opens on Auto, and names
-the machine Auto would take now, or says that the run would wait; each machine
-in its **Machine** list shows its free slots, or why it cannot run the prompt.
+[New runs](/lore/docs/project-hosts#new-runs)). **Run** opens on the prompt's
+machine, else on **Auto**, which names the machine it would take now, or says
+that the run would wait. Each machine in the dialog's **Machine** list shows its
+free slots, or why it cannot run the prompt.
 On Auto, the accounts and models offered are those of every Auto and Spare
 machine. Pick a machine to run there instead, a By name one included.
 
@@ -704,10 +705,12 @@ Each machine says whether it could take the job now: **Free**, **Busy** in the
 job's lane, or **Offline**, with how many jobs already wait there. A free one
 starts it at once.
 
-Lore sends a job to a machine as soon as its lane has room, online or not. Until
-the machine picks it up, the job reads **waiting for its machine**, not running:
-it still moves, and **Cancel** ends it at once. The first machine never runs it
-when it comes back.
+Lore sends a job that names its machine there as soon as its lane has room,
+online or not. A job on **Auto** goes only to an online machine, and returns to
+the queue when that machine stays offline for a minute before picking it up.
+Until the machine picks it up, the job reads **waiting for its machine**, not
+running: it still moves, and **Cancel** ends it at once. Once you move it, the
+machine it left never runs it when it comes back.
 
 Once a job runs, it stays where it started. A machine
 that cannot run the job is refused with the reason, for instance when the
