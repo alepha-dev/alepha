@@ -117,6 +117,13 @@ export interface AiChatViewProps {
    */
   titleActions?: ReactNode;
   /**
+   * One control drawn in place of the icon and the title, which it names
+   * itself: a button with the picture and the name of whom the panel talks
+   * to, that opens the list to pick another. The title stays for assistive
+   * tech only, so the panel keeps its name. `titleActions` still follows it.
+   */
+  titleControl?: ReactNode;
+  /**
    * Offer the list of past conversations, in a header menu. Default true.
    */
   history?: boolean;
@@ -403,7 +410,9 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     : undefined;
 
   const title = props.title ?? tr("ai.chat.title", { default: "Assistant" });
-  const titleClassName = "min-w-0 truncate text-base font-medium";
+  const titleClassName = props.titleControl
+    ? "sr-only"
+    : "min-w-0 truncate text-base font-medium";
 
   return (
     <div data-testid="ai-chat" className="flex h-full min-h-0 w-full flex-col">
@@ -418,13 +427,24 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
             props.headerProps?.className,
           )}
         >
-          {props.icon ?? <Sparkles className="text-primary size-4 shrink-0" />}
+          {!props.titleControl &&
+            (props.icon ?? (
+              <Sparkles className="text-primary size-4 shrink-0" />
+            ))}
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-1">
               {props.renderTitle ? (
                 props.renderTitle(title, titleClassName)
               ) : (
                 <h2 className={titleClassName}>{title}</h2>
+              )}
+              {props.titleControl && (
+                <div
+                  data-slot="ai-chat-title-control"
+                  className="flex min-w-0 items-center"
+                >
+                  {props.titleControl}
+                </div>
               )}
               {props.titleActions && (
                 <div

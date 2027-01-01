@@ -41,7 +41,7 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
+import AgentsBotSwitch from "./AgentsBotSwitch.tsx";
 import AssistantComposer from "./AssistantComposer.tsx";
 import { assistantConfirmCard } from "./assistantConfirmCard.ts";
 import AssistantHarnessEmpty from "./AssistantHarnessEmpty.tsx";
@@ -549,15 +549,26 @@ const AssistantPanel = () => {
   const title = isJobAgent
     ? (jobAgent?.name ?? tr("assistant.job.title"))
     : (agent?.name ?? tr("assistant.title"));
-  // The bot selector sits right after the bot's name, on the left (#Q5871);
-  // history stays with the panel's other actions, on the right.
-  const titleActions =
+  // The bot's picture and name are the button that picks another (#Q6845);
+  // history stays with the panel's other actions, on the right. With no other
+  // bot there is none, and the panel draws them as plain text.
+  const titleControl =
     project && agents.length > 0 ? (
-      <AssistantAgentPicker
+      <AgentsBotSwitch
+        bot={
+          jobAgent ??
+          agent ?? {
+            id: (isJobAgent && effectiveAgentId) || "lore",
+            name: title,
+            builtin: (isJobAgent && effectiveAgentId) || "lore",
+          }
+        }
         agents={agents}
-        selected={isJobAgent ? undefined : agent}
-        showJob={false}
+        jobAgents={[]}
+        showLore
         onSelect={select}
+        className="max-w-none min-w-0 shrink"
+        nameClassName="text-base font-medium"
       />
     ) : undefined;
   const headerActions = project ? (
@@ -710,7 +721,7 @@ const AssistantPanel = () => {
         chat,
         history: false as const,
         title,
-        titleActions,
+        titleControl,
         headerActions,
         icon,
         emptyCentered: true,

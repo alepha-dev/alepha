@@ -42,7 +42,6 @@ import {
   readAssistantAgent,
   rememberAssistantAgent,
 } from "../src/web/assistant/assistantAgentChoice.ts";
-import AssistantAgentPicker from "../src/web/assistant/AssistantAgentPicker.tsx";
 import AssistantHeaderButton from "../src/web/assistant/AssistantHeaderButton.tsx";
 import {
   assistantActivityAtom,
@@ -57,151 +56,6 @@ const JARVIS = { id: crypto.randomUUID(), name: "Jarvis" } as AssistantAgent;
 const USER_ID = crypto.randomUUID();
 const ROOM_ID = crypto.randomUUID();
 const ANSWER_ID = crypto.randomUUID();
-
-describe("AssistantAgentPicker", () => {
-  let alepha: Alepha | undefined;
-
-  afterEach(async () => {
-    await alepha?.stop();
-    alepha = undefined;
-    globalThis.localStorage.clear();
-  });
-
-  const mount = async (
-    selected?: AssistantAgent,
-    jobAgents?: AssistantAgent[],
-  ) => {
-    alepha = Alepha.create()
-      .with(AlephaLogger)
-      .with(AlephaDateTime)
-      .with(AlephaReact)
-      .with(AlephaReactRouter)
-      .with(AlephaReactI18n)
-      .with(I18n)
-      .with(AppI18n)
-      .with(PlanI18n)
-      .with(RememberI18n)
-      .with(ShipI18n)
-      .with(PlanRequirementsI18n)
-      .with(ChatI18n)
-      .with(PromptsI18n);
-    alepha.inject(BotConsent);
-    await alepha.start();
-    await alepha.inject(I18nProvider).setLang("en");
-    const picked: (string | undefined)[] = [];
-    render(
-      <AlephaContext.Provider value={alepha}>
-        <AssistantAgentPicker
-          agents={[MIMI, JARVIS]}
-          {...(jobAgents ? { jobAgents, showJob: true } : {})}
-          selected={selected}
-          onSelect={(id) => picked.push(id)}
-        />
-      </AlephaContext.Provider>,
-    );
-    fireEvent.click(screen.getByTestId("assistant-agent-picker"));
-    await screen.findByTestId("assistant-agent-lore");
-    return picked;
-  };
-
-  it("lists Lore, then the project's agents, and picks one", async ({
-    expect,
-  }) => {
-    const picked = await mount();
-
-    const options = screen.getAllByTestId("assistant-agent-option");
-    expect(options).toHaveLength(2);
-    expect(options[0]!.textContent).toContain("Mimi");
-    expect(options[1]!.textContent).toContain("Jarvis");
-    fireEvent.click(screen.getAllByTestId("assistant-agent-option")[1]!);
-    expect(picked).toEqual([JARVIS.id]);
-  });
-
-  it("lists Lore, the job-backed bots, then the project's own, with no heading (#E240, #Q6607)", async ({
-    expect,
-  }) => {
-    const picked = await mount(undefined, [
-      { id: "runner", name: "Runner", builtin: "runner", mode: "job" },
-      {
-        id: "reviewer",
-        name: "Reviewer",
-        builtin: "reviewer",
-        mode: "job",
-        sprite: "reviewer",
-      },
-    ]);
-
-    const items = [
-      ...document.querySelectorAll("[data-testid^='assistant-agent-']"),
-    ]
-      .map((it) => it.getAttribute("data-testid"))
-      .filter((it) => it !== "assistant-agent-picker");
-    expect(items).toEqual([
-      "assistant-agent-lore",
-      "assistant-agent-job",
-      "assistant-agent-job-bot",
-      "assistant-agent-option",
-      "assistant-agent-option",
-    ]);
-    expect(screen.getByRole("menu").textContent).not.toContain("Job bots");
-    const reviewer = screen.getByTestId("assistant-agent-job-bot");
-    expect(reviewer.textContent).toContain("Reviewer");
-    expect(
-      reviewer
-        .querySelector("[data-testid='bot-avatar']")
-        ?.getAttribute("data-builtin"),
-    ).toBe("reviewer");
-    fireEvent.click(reviewer);
-    expect(picked).toEqual(["reviewer"]);
-  });
-
-  it("draws the modules' built-in job bots with their own sprite (#Q5700, #Q5704, #Q5811)", async ({
-    expect,
-  }) => {
-    const picked = await mount(undefined, [
-      { id: "runner", name: "Runner", builtin: "runner", mode: "job" },
-      {
-        id: "reviewer",
-        name: "Reviewer",
-        builtin: "reviewer",
-        mode: "job",
-        sprite: "reviewer",
-      },
-      {
-        id: "triager",
-        name: "Triager",
-        builtin: "triager",
-        mode: "job",
-        sprite: "triager",
-      },
-    ]);
-
-    const bots = screen.getAllByTestId("assistant-agent-job-bot");
-    const review = bots.find((it) => it.textContent?.includes("Reviewer"))!;
-    const avatar = review.querySelector("[data-testid='bot-avatar']");
-    expect(avatar?.getAttribute("data-builtin")).toBe("reviewer");
-    expect(
-      avatar
-        ?.querySelector("[data-testid='bot-sprite']")
-        ?.getAttribute("data-sprite"),
-    ).toBe("reviewer");
-    const triage = bots.find((it) => it.textContent?.includes("Triager"))!;
-    expect(
-      triage
-        .querySelector("[data-testid='bot-sprite']")
-        ?.getAttribute("data-sprite"),
-    ).toBe("triager");
-    fireEvent.click(review);
-    expect(picked).toEqual(["reviewer"]);
-  });
-
-  it("goes back to Lore with no agent id", async ({ expect }) => {
-    const picked = await mount(MIMI);
-
-    fireEvent.click(screen.getByTestId("assistant-agent-lore"));
-    expect(picked).toEqual([undefined]);
-  });
-});
 
 describe("the remembered pick", () => {
   afterEach(() => globalThis.localStorage.clear());
@@ -224,6 +78,7 @@ describe("the remembered pick", () => {
  * Held open, the project's agents answer late: what a slow network does.
  */
 let agentsGate: Promise<void> = Promise.resolve();
+let bots: AssistantAgent[] = [MIMI];
 let sessionTitle: string | undefined;
 let sessionGate: Promise<void> = Promise.resolve();
 
@@ -296,7 +151,7 @@ class PanelLinks extends LinkProvider {
               }
               if (action === "listBots") {
                 await agentsGate;
-                return { enabled: true, items: [MIMI] };
+                return { enabled: true, items: bots };
               }
               if (action === "listAssistantConversations") {
                 this.lists.push(input);
@@ -346,6 +201,7 @@ describe("AssistantPanel", () => {
     statusResponse = { enabled: true, allowed: true };
     answerStatus = "done";
     agentsGate = Promise.resolve();
+    bots = [MIMI];
     sessionTitle = undefined;
     sessionGate = Promise.resolve();
     globalThis.localStorage.clear();
@@ -517,7 +373,7 @@ describe("AssistantPanel", () => {
     release();
     agentsGate = Promise.resolve();
     await waitFor(() =>
-      expect(screen.getByTestId("assistant-agent-picker")).toBeTruthy(),
+      expect(screen.getByTestId("agents-bot-switch")).toBeTruthy(),
     );
     expect(screen.getByText("Apply the answer.")).toBeTruthy();
     expect(screen.getByTestId("ai-chat-header").textContent).not.toContain(
@@ -538,7 +394,6 @@ describe("AssistantPanel", () => {
         .getByTestId(testId)
         .querySelector("[data-testid='bot-sprite']")
         ?.getAttribute("data-sprite");
-    expect(sprite("assistant-portrait")).toBe("lore");
     expect(sprite("assistant-listening")).toBe("lore");
     const loreWelcome = screen.getByTestId("assistant-lore-welcome");
     expect(loreWelcome.textContent).toContain("Lore");
@@ -556,23 +411,39 @@ describe("AssistantPanel", () => {
     fireEvent.pointerUp(header, { clientX: 500, clientY: 270 });
     expect(card.style.transform).toBe("translate(-100px, -50px)");
 
-    // The selector sits right after the bot's name, on the left (#Q5871);
-    // history and the panel's own actions stay on the right.
-    const picker = await screen.findByTestId("assistant-agent-picker");
-    const titleActions = picker.closest('[data-slot="ai-chat-title-actions"]');
-    expect(titleActions).toBeTruthy();
-    expect(titleActions?.previousElementSibling?.textContent).toBe("Lore");
+    // The picture, the name and the chevrons are one button, on the left
+    // (#Q6845); history and the panel's own actions stay on the right.
+    const picker = await screen.findByTestId("agents-bot-switch");
+    expect(picker.tagName).toBe("BUTTON");
+    expect(picker.textContent).toBe("Lore");
+    expect(picker.getAttribute("aria-label")).toBe("Choose who answers: Lore");
+    expect(
+      picker
+        .querySelector("[data-testid='bot-sprite']")
+        ?.getAttribute("data-sprite"),
+    ).toBe("lore");
+    expect(picker.querySelector(".lucide-chevrons-up-down")).toBeTruthy();
+    // Nothing beside it says the same again, and the panel keeps its name.
+    expect(screen.queryByTestId("assistant-portrait")).toBeNull();
+    expect(header.querySelector("h2")?.textContent).toBe("Lore");
+    expect(header.querySelector("h2")?.className).toBe("sr-only");
+    expect(card.getAttribute("aria-label")).toBe("Lore");
     // The title block grows; every button after it is on the right.
-    const titleBlock = header.firstElementChild?.nextElementSibling;
+    const titleBlock = header.firstElementChild;
     expect(titleBlock?.contains(picker)).toBe(true);
     expect(titleBlock?.className).toContain("flex-1");
-    const right = [...header.children].slice(
-      [...header.children].indexOf(titleBlock as Element) + 1,
-    );
+    const right = [...header.children].slice(1);
     expect(right.length).toBeGreaterThanOrEqual(3);
 
+    // A press on the button opens its menu, and never drags the card.
+    fireEvent.pointerDown(picker, { button: 0, clientX: 520, clientY: 270 });
+    fireEvent.pointerMove(header, { buttons: 1, clientX: 400, clientY: 200 });
+    fireEvent.pointerUp(header, { clientX: 400, clientY: 200 });
+    expect(card.style.transform).toBe("translate(-100px, -50px)");
     fireEvent.click(picker);
-    fireEvent.click(await screen.findByTestId("assistant-agent-option"));
+    const options = await screen.findAllByTestId("agents-bot-switch-option");
+    expect(options.map((it) => it.textContent)).toEqual(["Lore", "Mimi"]);
+    fireEvent.click(options[1]!);
 
     await waitFor(() =>
       expect(screen.queryByTestId("assistant-listening")).toBeNull(),
@@ -593,6 +464,26 @@ describe("AssistantPanel", () => {
     // A double click on the header brings it back to its corner.
     fireEvent.doubleClick(screen.getByTestId("ai-chat-header"));
     expect(card.style.transform).toBe("");
+  });
+
+  it("draws the bot as plain text when there is no other to pick (#Q6845)", async ({
+    expect,
+  }) => {
+    bots = [];
+    const app = await boot();
+    app.store.set(assistantOpenAtom, true);
+    await screen.findByTestId("ai-chat-float");
+
+    const header = screen.getByTestId("ai-chat-header");
+    expect(
+      screen
+        .getByTestId("assistant-portrait")
+        .querySelector("[data-testid='bot-sprite']")
+        ?.getAttribute("data-sprite"),
+    ).toBe("lore");
+    expect(header.querySelector("h2")?.textContent).toBe("Lore");
+    expect(header.querySelector("h2")?.className).not.toContain("sr-only");
+    expect(screen.queryByTestId("agents-bot-switch")).toBeNull();
   });
 
   it("hides header button with chat off or no engine, and disables it without ai:chat (#Q4898)", async ({

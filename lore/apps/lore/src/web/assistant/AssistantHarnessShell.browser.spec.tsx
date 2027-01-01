@@ -14,7 +14,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppI18n } from "../AppI18n.ts";
 import AgentsWorkspace from "./AgentsWorkspace.tsx";
-import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import AssistantMessageActions from "./AssistantMessageActions.tsx";
 
 const wrap = (ui: React.ReactNode) => {
@@ -189,7 +188,7 @@ describe("Agents workspace layout (#Q5420, #Q5579)", () => {
     expect(onToggleInspector).toHaveBeenCalledTimes(1);
   });
 
-  it("uses @alepha/ui Tooltip instead of native title on AgentsWorkspace and AssistantAgentPicker icon buttons (#Q5608)", async () => {
+  it("uses @alepha/ui Tooltip instead of native title on the AgentsWorkspace icon buttons (#Q5608)", async () => {
     wrap(
       <>
         <AgentsWorkspace
@@ -203,23 +202,16 @@ describe("Agents workspace layout (#Q5420, #Q5579)", () => {
           center={<div>Center</div>}
           inspector={<div>Inspector</div>}
         />
-        <AssistantAgentPicker
-          agents={[{ id: "a1", name: "Triager" }]}
-          onSelect={vi.fn()}
-        />
       </>,
     );
 
     const floatBtn = screen.getByTestId("assistant-float-button");
     const sheetBtn = screen.getByTestId("assistant-inspector-sheet-toggle");
-    const pickerBtn = screen.getByTestId("assistant-agent-picker");
 
     expect(floatBtn.hasAttribute("title")).toBe(false);
     expect(floatBtn.getAttribute("aria-label")).toBe("Float over project");
     expect(sheetBtn.hasAttribute("title")).toBe(false);
     expect(sheetBtn.getAttribute("aria-label")).toBe("Show session details");
-    expect(pickerBtn.hasAttribute("title")).toBe(false);
-    expect(pickerBtn.getAttribute("aria-label")).toBeTruthy();
 
     fireEvent.focus(floatBtn);
     await waitFor(() => {
@@ -234,12 +226,6 @@ describe("Agents workspace layout (#Q5420, #Q5579)", () => {
       expect(tip?.textContent).toBe("Show session details");
     });
     fireEvent.blur(sheetBtn);
-
-    fireEvent.focus(pickerBtn);
-    await waitFor(() => {
-      const tip = document.querySelector('[data-slot="tooltip-content"]');
-      expect(tip?.textContent).toBeTruthy();
-    });
   });
 
   it("renders AgentsWorkspace AiChatPanel with full-height scrollbar container, bottom spacing, and hover-only Copy button (#Q5662)", () => {

@@ -71,6 +71,42 @@ describe("AgentsBotSwitch (#Q6112)", () => {
     expect(picked).toEqual([undefined]);
   });
 
+  it("lists Lore, the built-in job bots, then the project's own, each with its sprite and no heading (#E240, #Q6607)", async ({
+    expect,
+  }) => {
+    const picked = await show({
+      bot: LORE,
+      jobAgents: [
+        { id: "runner", name: "Runner", builtin: "runner", mode: "job" },
+        {
+          id: "reviewer",
+          name: "Reviewer",
+          builtin: "reviewer",
+          mode: "job",
+          sprite: "reviewer",
+        },
+      ],
+    });
+    fireEvent.click(screen.getByTestId("agents-bot-switch"));
+    const options = await screen.findAllByTestId("agents-bot-switch-option");
+    expect(options.map((it) => it.textContent)).toEqual([
+      "Lore",
+      "Runner",
+      "Reviewer",
+      "Mimi",
+    ]);
+    expect(screen.getByRole("menu").textContent).not.toContain("Job bots");
+    const reviewer = options[2]!;
+    expect(
+      within(reviewer).getByTestId("bot-avatar").getAttribute("data-builtin"),
+    ).toBe("reviewer");
+    expect(
+      within(reviewer).getByTestId("bot-sprite").getAttribute("data-sprite"),
+    ).toBe("reviewer");
+    fireEvent.click(reviewer);
+    expect(picked).toEqual(["reviewer"]);
+  });
+
   it("is no button with a single bot", async ({ expect }) => {
     await show({ bot: LORE, agents: [] });
     expect(screen.getByTestId("agents-bot").textContent).toBe("Lore");

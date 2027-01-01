@@ -1,5 +1,6 @@
 import {
   Button,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
@@ -24,12 +25,18 @@ export interface AgentsBotSwitchProps {
    * Another bot was picked, `undefined` for Lore.
    */
   onSelect: (agentId: string | undefined) => void;
+  /**
+   * Its width, and the size of the name: the phone bar's by default.
+   */
+  className?: string;
+  nameClassName?: string;
 }
 
 /**
- * Who answers, in the Bots page's bar on a phone (#Q6112): the bot's picture
- * and name, whose menu opens a new session with another. With one bot there
- * is nothing to switch, and it is not a button.
+ * Who answers, in the Bots page's bar on a phone (#Q6112) and in the header
+ * of the assistant's panel (#Q6845): the bot's picture and name, whose menu
+ * opens a new session with another. With one bot there is nothing to switch,
+ * and it is not a button.
  */
 const AgentsBotSwitch = (props: AgentsBotSwitchProps) => {
   const { tr } = useI18n();
@@ -44,14 +51,21 @@ const AgentsBotSwitch = (props: AgentsBotSwitchProps) => {
         builtin={bot.builtin}
         className="size-6 rounded-[6px]"
       />
-      <span className="truncate text-sm font-semibold">{bot.name}</span>
+      <span
+        className={cn("truncate text-sm font-semibold", props.nameClassName)}
+      >
+        {bot.name}
+      </span>
     </>
   );
   if (count < 2) {
     return (
       <span
         data-testid="agents-bot"
-        className="flex max-w-[60%] shrink-0 items-center gap-2"
+        className={cn(
+          "flex max-w-[60%] shrink-0 items-center gap-2",
+          props.className,
+        )}
       >
         {face}
       </span>
@@ -67,7 +81,10 @@ const AgentsBotSwitch = (props: AgentsBotSwitchProps) => {
             variant="minimal"
             aria-label={`${tr("assistant.agent.pick")}: ${bot.name}`}
             data-testid="agents-bot-switch"
-            className="-ms-2 max-w-[60%] shrink-0 gap-2 px-2"
+            className={cn(
+              "-ms-2 max-w-[60%] shrink-0 gap-2 px-2",
+              props.className,
+            )}
           />
         }
       >
