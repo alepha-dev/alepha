@@ -1,4 +1,13 @@
-import { Alepha, AlephaError, TimeoutError, z } from "alepha";
+import {
+  $hook,
+  $inject,
+  AbortedError,
+  Alepha,
+  AlephaError,
+  TimeoutError,
+  z,
+} from "alepha";
+import type { LogEntry } from "alepha/logger";
 import { DatabaseProvider, NodeSqliteProvider } from "alepha/orm";
 import {
   $action,
@@ -385,6 +394,142 @@ describe("POST /api/_batch", () => {
       data: { id: "2", name: "User 2" },
     });
   });
+  describe("a batch cut short by its client (#Q6850)", () => {
+    const deferred = () => {
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    };
+
+    const setup = async () => {
+      const started = deferred();
+      const errors: Error[] = [];
+      const entries: LogEntry[] = [];
+
+      class App {
+        alepha = $inject(Alepha);
+        slow = $action({
+          path: "/slow",
+          method: "GET",
+          schema: { response: z.text() },
+          handler: () => {
+            const { signal } = this.alepha.context;
+            started.resolve();
+            return new Promise<string>((_, reject) => {
+              signal.addEventListener("abort", () => reject(signal.reason), {
+                once: true,
+              });
+            });
+          },
+        });
+        boom = $action({
+          path: "/boom",
+          method: "GET",
+          schema: { response: z.text() },
+          handler: () => {
+            throw new AlephaError("boom");
+          },
+        });
+        ownAbort = $action({
+          path: "/own-abort",
+          method: "GET",
+          schema: { response: z.text() },
+          handler: () => {
+            const own = new AbortController();
+            own.abort(new AbortedError("the action's own fetch"));
+            own.signal.throwIfAborted();
+            return "never";
+          },
+        });
+        onError = $hook({
+          on: "server:request:error",
+          handler: ({ error }) => {
+            errors.push(error);
+          },
+        });
+        onLog = $hook({
+          on: "log:entry",
+          handler: ({ entry }) => {
+            entries.push(entry);
+          },
+        });
+      }
+
+      const alepha = Alepha.create({ env: { LOG_LEVEL: "debug" } })
+        .with(App)
+        .with(ServerLinksProvider);
+      await alepha.start();
+      const batch = (actions: string[], signal?: AbortSignal) =>
+        fetch(`${alepha.inject(ServerProvider).hostname}/api/_batch`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(actions.map((action) => ({ action }))),
+          signal,
+        });
+      return { started, errors, entries, batch };
+    };
+
+    const disconnect = async (
+      world: Awaited<ReturnType<typeof setup>>,
+      actions: string[],
+    ) => {
+      const from = world.entries.length;
+      const client = new AbortController();
+      const response = world.batch(actions, client.signal);
+      await world.started.promise;
+      client.abort();
+      await response.catch(() => undefined);
+      // The handler goes on after the client left: wait for the line of the
+      // aborted entry, whatever its level, rather than a fixed delay.
+      const logged = () =>
+        world.entries
+          .slice(from)
+          .some(
+            (it) =>
+              it.message.startsWith("Batch action") &&
+              JSON.stringify(it.data).includes("slow"),
+          );
+      for (let attempt = 0; attempt < 200 && !logged(); attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      if (!logged()) throw new AlephaError("The aborted entry never ended");
+      return world.entries.slice(from);
+    };
+
+    it("reports nothing and logs nothing above debug", async ({ expect }) => {
+      const world = await setup();
+      const lines = await disconnect(world, ["slow"]);
+      // What follows the entry (the reply, its hooks) has its turn too.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(world.errors).toEqual([]);
+      expect(
+        lines.filter((it) => ["WARN", "ERROR"].includes(it.level)),
+      ).toEqual([]);
+    });
+
+    it("still reports a real failure in the same batch", async ({ expect }) => {
+      const world = await setup();
+      await disconnect(world, ["boom", "slow"]);
+
+      expect(world.errors.map((it) => it.message)).toEqual(["boom"]);
+    });
+
+    it("still reports an abort that is not the request's own", async ({
+      expect,
+    }) => {
+      const world = await setup();
+      const res = await world.batch(["ownAbort"]);
+
+      expect((await res.json())[0].status).toBe(500);
+      expect(world.errors.map((it) => it.message)).toEqual([
+        "the action's own fetch",
+      ]);
+    });
+  });
+
   it("reports a failing sub-request through server:request:error, like any other 5xx", async ({
     expect,
   }) => {

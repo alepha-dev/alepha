@@ -609,14 +609,21 @@ export class ServerLinksProvider {
         const status = reason?.status ?? 500;
         const message = reason?.message ?? "Internal error";
 
-        this.log.warn("Batch action failed", {
-          action,
-          status,
-          message,
-          error: reason,
-        });
+        if (this.isCutShort(request, reason)) {
+          // What the single-request path does of a disconnect
+          // (`ServerRouterProvider.abortedResponse`): one debug line, and
+          // nothing to report (#Q6850).
+          this.log.debug("Batch action aborted by its client", { action });
+        } else {
+          this.log.warn("Batch action failed", {
+            action,
+            status,
+            message,
+            error: reason,
+          });
 
-        await this.reportSubRequestError(request, action, reason);
+          await this.reportSubRequestError(request, action, reason);
+        }
 
         // Same rule the single-request path applies in `sendError`: a 5xx
         // message is internal (DB URLs, upstream errors, credentials in a
@@ -993,6 +1000,18 @@ export class ServerLinksProvider {
     }
 
     return this.remoteProvider.followPublished(target, config, request);
+  }
+
+  /**
+   * Whether an entry failed because the batch's own client left: the request's
+   * signal fired, and the error is that abort. An abort from elsewhere while
+   * the client is still there is a failure like any other.
+   */
+  protected isCutShort(request: ServerRequest, error: unknown): boolean {
+    return (
+      request.signal.aborted &&
+      this.alepha.context.isAbortError(error, request.signal)
+    );
   }
 
   /**
