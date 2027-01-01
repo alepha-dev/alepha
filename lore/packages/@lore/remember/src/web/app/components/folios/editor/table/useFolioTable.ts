@@ -395,9 +395,15 @@ export const useFolioTable = (
   // is in flight. A frame that answers this page's own write is dropped: it
   // carries this page's mark, and another tab of the same member has its own.
   // One about the folio's own row alone (a title) moved no row.
-  const [behind, setBehind] = useState(false);
+  //
+  // Counted, not flagged: a frame that came after a read was sent, and before
+  // React drew what sending it changed, found the flag still up, so nothing
+  // asked for the read it was owed and the row stayed until a reload (#Q6814).
+  const heard = useRef(0);
+  const read = useRef(0);
+  const [behind, setBehind] = useState(0);
   const readAgain = useCoalescedRead(() => {
-    setBehind(false);
+    read.current = heard.current;
     void query.refetch();
   });
   useFolioChanged(projectId, (frame) => {
@@ -408,10 +414,12 @@ export const useFolioTable = (
       return;
     const echo =
       frame !== undefined && frame.page === page && frame.userId === me?.id;
-    if (!echo) setBehind(true);
+    if (echo) return;
+    heard.current += 1;
+    setBehind(heard.current);
   });
   useEffect(() => {
-    if (behind && !writing) readAgain();
+    if (behind > read.current && !writing) readAgain();
   }, [behind, writing, readAgain]);
 
   return {

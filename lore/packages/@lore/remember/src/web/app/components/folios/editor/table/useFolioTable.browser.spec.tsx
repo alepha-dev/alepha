@@ -28,6 +28,10 @@ class TableServer {
   };
   reads = 0;
   page?: string;
+  /**
+   * Runs once a read has taken its answer, before the page has it.
+   */
+  afterRead?: () => void;
 
   write(cells: Record<string, unknown>): FolioRowResource {
     this.row = {
@@ -46,11 +50,9 @@ class TableLinkProvider extends LinkProvider {
     return {
       getFolioTable: async () => {
         server.current.reads += 1;
-        return {
-          columns: [],
-          rows: [server.current.row],
-          view: { kind: "grid" },
-        };
+        const rows = [server.current.row];
+        server.current.afterRead?.();
+        return { columns: [], rows, view: { kind: "grid" } };
       },
       moveFolioRow: async () => ({ row: server.current.write({}) }),
       updateFolioRow: async (config: {
@@ -234,6 +236,22 @@ describe("useFolioTable (#Q6263)", () => {
     await wroteOnce();
     await push({ page: server.current.page, userId: "somebody" });
     expect(server.current.reads).toBe(2);
+  });
+
+  it("reads once more for a change heard as its read leaves (#Q6814)", async () => {
+    const table = await wroteOnce();
+    server.current.write({ b: "First" });
+    server.current.afterRead = () => {
+      server.current.afterRead = undefined;
+      server.current.write({ b: "Second" });
+      alepha!.inject(MemberFeedHub).publish({
+        kind: "folio.changed",
+        data: { projectId: 1, folioId: "f", userId: "me", page: "another" },
+      });
+    };
+    await push({ page: "another" });
+    await waitFor(() => expect(table().rows[0].cells.b).toBe("Second"));
+    expect(server.current.reads).toBe(3);
   });
 
   it("reads again when the table is reverted, and not on a rename (#Q6282)", async () => {
