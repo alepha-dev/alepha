@@ -1,5 +1,5 @@
-import { Alepha, z } from "alepha";
-import type { DurationLike } from "alepha/datetime";
+import { $inject, Alepha, z } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { LockProvider, MemoryLockProvider } from "alepha/lock";
 import { AlephaSecurity } from "alepha/security";
 import { describe, it } from "vitest";
@@ -18,20 +18,36 @@ class SharedLockProvider extends MemoryLockProvider {
   protected static readonly timeouts: MemoryLockProvider["storeTimeout"] = {};
   protected override store = SharedLockProvider.shared;
   protected override storeTimeout = SharedLockProvider.timeouts;
+
+  /**
+   * How many times an instance asked for a key somebody else holds.
+   */
+  public static refused = 0;
+
+  public override async set(
+    key: string,
+    value: string,
+    nx?: boolean,
+    px?: number,
+  ): Promise<string> {
+    const held = await super.set(key, value, nx, px);
+    if (held !== value) SharedLockProvider.refused++;
+    return held;
+  }
 }
 
 /**
- * A migration that lasts several times the lease's ttl.
+ * A migration a spec holds open, and dates: it lasts as long as `during`
+ * says on this instance's own clock, whatever the machine's load.
  */
 class SlowParameterProvider extends ParameterProvider {
-  protected override readonly migrateLeaseTtl: DurationLike = 90;
+  protected readonly clock = $inject(DateTimeProvider);
   public static log: string[] = [];
-  public static during?: () => Promise<void>;
+  public static during?: (clock: DateTimeProvider) => Promise<void>;
 
   protected override async doLoad(name: string): Promise<void> {
     SlowParameterProvider.log.push("in");
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await SlowParameterProvider.during?.();
+    await SlowParameterProvider.during?.(this.clock);
     await super.doLoad(name);
     SlowParameterProvider.log.push("out");
   }
@@ -62,10 +78,23 @@ describe("parameter boot migration lease", () => {
   it("keeps a second instance out of a migration longer than the ttl", async ({
     expect,
   }) => {
-    SlowParameterProvider.log = [];
-    const instances = await Promise.all([boot(), boot()]);
+    const { log } = SlowParameterProvider;
+    SlowParameterProvider.during = async (clock) => {
+      if (log.length > 1) return;
+      // Three times the 30 s ttl, in steps of the renewal's period: without
+      // a renewal the key lapses at the third one.
+      for (let step = 0; step < 9; step++) await clock.travel([10, "seconds"]);
+      // Then the other instance asks again. It is refused, or it gets in.
+      const before = SharedLockProvider.refused;
+      while (SharedLockProvider.refused === before && log.length === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    };
+    const instances = await Promise.all([boot(), boot()]).finally(() => {
+      SlowParameterProvider.during = undefined;
+    });
 
-    expect(SlowParameterProvider.log).toEqual(["in", "out", "in", "out"]);
+    expect(log).toEqual(["in", "out", "in", "out"]);
     const lock = instances[0].inject(LockProvider);
     expect(await lock.get(KEY)).toBeUndefined();
     for (const alepha of instances) await alepha.stop();
