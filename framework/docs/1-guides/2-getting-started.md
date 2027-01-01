@@ -244,14 +244,12 @@ This produces a `dist/` folder with an optimized, self-contained bundle.
 Run it locally to verify:
 
 ```bash
-node dist
+npx alepha preview
 ```
 
-Or with Bun:
-
-```bash
-bun dist
-```
+It builds again when your sources changed, then starts that build with what production needs and your
+machine lacks: an `APP_SECRET`, and a SQLite file of its own. On a server, where those are set, the
+build starts with `node dist`, or `bun dist`. See [Preview](/docs/guides-deployment-bare#preview).
 
 The app starts up just like in development mode, but without HMR, and logs
 "Server listening on http://localhost:3000/".

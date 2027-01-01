@@ -168,6 +168,7 @@ alepha check             # Alepha's conventions (see Conventions)
 alepha typecheck         # Type checking
 alepha test              # Run tests
 alepha build             # Build
+alepha preview           # Build if stale, then run the production build locally
 alepha infra plan        # Show planned cloud topology (requires configured infra)
 alepha deploy            # Provision + deploy to a configured environment
 alepha infra status      # Inspect deployed resources

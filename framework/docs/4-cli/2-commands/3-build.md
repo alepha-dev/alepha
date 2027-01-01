@@ -90,6 +90,22 @@ node dist                 # resolves the primary slice through `main`
 node dist/index.node.js   # or name the slice
 ```
 
+## Preview
+
+```bash
+alepha preview                     # http://localhost:3000
+alepha preview --port 4000
+alepha preview --runtime workerd   # another runtime than the first one of the config
+```
+
+`alepha preview` builds when `dist/` is stale, then runs the primary slice on your machine, in production mode: the server on Node.js or Bun, `wrangler dev` for Workers, a static file server for a static site.
+
+It needs no setup. It reads your shell and `.env`, and fills in an `APP_SECRET` and a local SQLite database when they name none. An app that runs on Postgres needs a local `DATABASE_URL` in `.env`.
+
+⚠️ **The server never gets a value of `.env.production`.** An app migrates its database as it starts, so a preview given the production `DATABASE_URL` would migrate production. The build does read that file, so what a prerendered page or a `VITE_*` variable takes from it is in the preview.
+
+The database is kept between runs, in `node_modules/.alepha/preview/`, apart from the one of `alepha dev`.
+
 ## Options
 
 | Flag              | Description                                                                                                                                                         |
@@ -325,6 +341,6 @@ alepha deploy --env production --prebuilt
 
 **Run verify first.** The `alepha verify` command catches issues before you build. Don't ship broken code.
 
-**Test the production build locally.** After building, run `node dist/index.node.js` locally for a Node slice before deploying. Catch issues early.
+**Test the production build locally.** Run [`alepha preview`](#preview) before deploying. Catch issues early.
 
 **Environment variables matter.** Make sure your production `.env` is correct. Wrong API URLs are a common deployment bug.

@@ -57,6 +57,25 @@ cd dist && wrangler deploy
 Test the Worker locally before deploying:
 
 ```bash
+alepha preview
+```
+
+On a build whose first runtime is `workerd` (`--runtime workerd` asks for one), it builds when the
+sources changed, then starts `wrangler dev` with what the Worker needs:
+
+- **Variables**: those of `.env`, and those of your shell the app declares. Never the ones of
+  `.env.production`. An `APP_SECRET` is filled in when there is none.
+- **A local D1**, when the app runs on SQLite. Its migrations are applied before the Worker starts, since
+  a Worker applies none itself.
+- **A local Postgres**, when the app runs on Postgres: set its `DATABASE_URL` in `.env`, and the Worker
+  reaches it through a local Hyperdrive binding. Migrate it first, with `alepha db migrations apply`.
+- **No remote binding**: everything runs on your machine, even what your config marks `remote`. What
+  exists at Cloudflare only, such as Workers AI, is not available.
+
+The data is kept between runs, in `node_modules/.alepha/preview/`. Wrangler has to be installed in the
+project: `npm install --save-dev wrangler`. To start it yourself, without any of this:
+
+```bash
 wrangler dev --config=dist/wrangler.jsonc
 ```
 

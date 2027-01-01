@@ -94,6 +94,7 @@ describe("the CLI's build tasks and its commands", () => {
       "init",
       "lint",
       "pack",
+      "preview",
       "test",
       "typecheck",
       "verify",

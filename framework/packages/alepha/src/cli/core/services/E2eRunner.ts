@@ -19,6 +19,7 @@ import { e2eWatchMjs } from "../templates/e2eWatchMjs.ts";
 import { AlephaCliUtils } from "./AlephaCliUtils.ts";
 import { BuildManifestReader } from "./BuildManifestReader.ts";
 import { BuildSlices } from "./BuildSlices.ts";
+import { BuiltServer } from "./BuiltServer.ts";
 import { E2ePorts } from "./E2ePorts.ts";
 import { SharedTools } from "./SharedTools.ts";
 
@@ -95,6 +96,7 @@ export class E2eRunner {
   protected readonly tools = $inject(SharedTools);
   protected readonly slices = $inject(BuildSlices);
   protected readonly manifests = $inject(BuildManifestReader);
+  protected readonly server = $inject(BuiltServer);
   protected readonly ports = $inject(E2ePorts);
   protected readonly options = $store(e2eOptions);
   protected readonly build = $store(buildOptions);
@@ -443,12 +445,11 @@ export class E2eRunner {
       });
     const read = () =>
       this.manifests.read(this.fs.join(cwd, dist, "manifest.json"));
-    const spawns = (runtime: string) => runtime === "node" || runtime === "bun";
 
     const known =
       isMain &&
       !this.slices.isStaticBuild(this.build) &&
-      !this.slices.fromOptions(this.build).some(spawns);
+      !this.slices.fromOptions(this.build).some((it) => this.server.spawns(it));
     await build(known ? " --runtime node" : "");
 
     let manifest = await read();
@@ -457,7 +458,7 @@ export class E2eRunner {
         `${isMain ? "The app" : app} is a static build, with no server for alepha e2e to start.`,
       );
     }
-    if (!manifest.runtimes.some((it) => spawns(it.runtime))) {
+    if (!this.server.slice(manifest)) {
       await build(" --runtime node");
       manifest = await read();
     }
@@ -499,27 +500,19 @@ export class E2eRunner {
     }
 
     const cwd = this.fs.resolve(options.root, server.app!);
-    const slice = build.manifest.runtimes.find(
-      (it) => it.runtime === "node" || it.runtime === "bun",
-    )!;
-    const entry = `${build.dist}/${slice.entry}`;
+    const slice = this.server.slice(build.manifest)!;
     return {
       ...common,
-      // Bun reads `.env` by itself.
-      command:
-        slice.runtime === "bun"
-          ? `bun --no-env-file "${entry}"`
-          : `node "${entry}"`,
+      command: this.server.command(slice, build.dist),
       // The server finds `dist/public` from its working directory.
       cwd,
       // 503 until the migrations and the start hooks are done.
       url: `${addresses.url(name)}/readyz`,
       env: {
         ...(await this.isolate(cwd, build.manifest)),
-        NODE_ENV: "production",
+        ...this.server.env(addresses.port(name)),
         // Its errors, and the signal that stopped it, which the core logs.
         LOG_LEVEL: "alepha.core:info,error",
-        SERVER_PORT: String(addresses.port(name)),
         PUBLIC_URL: addresses.url(name),
         DATA_DIR: context.data,
         // The built server refuses the default one. Not generated: nothing
@@ -578,14 +571,7 @@ export class E2eRunner {
     if (!manifest.resources.hasDatabase) {
       return {};
     }
-    // An app that lists none keeps the ones it has migrations for.
-    const has = (dialect: string) =>
-      this.fs.exists(this.fs.join(root, "migrations", dialect));
-    const dialects =
-      manifest.dialects ??
-      ((await has("postgres")) && !(await has("sqlite"))
-        ? ["postgres"]
-        : ["sqlite", "postgres"]);
+    const dialects = await this.server.dialects(root, manifest);
     const dialect =
       asked && dialects.includes(asked)
         ? asked

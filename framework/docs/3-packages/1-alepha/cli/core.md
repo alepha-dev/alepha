@@ -11,7 +11,8 @@ npm install alepha
 ## Overview
 
 The Alepha CLI core: `init`, `dev`, `build`, `verify`, `check`, `db`, `test`,
-`e2e`, `lint`, `typecheck`, `gen`, `pack`, `compile`, `image`, `clean` and `docs`.
+`e2e`, `preview`, `lint`, `typecheck`, `gen`, `pack`, `compile`, `image`, `clean`
+and `docs`.
 Loaded automatically when the
 `alepha` binary runs; each command is documented in the CLI section of the
 docs site.

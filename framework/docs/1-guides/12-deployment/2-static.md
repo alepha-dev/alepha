@@ -37,6 +37,17 @@ dist/
   sbom.cdx.json      # The SBOM, when the build writes one
 ```
 
+## Preview
+
+```bash
+alepha preview
+```
+
+Builds the site when its sources changed, then serves `dist/public/` on `http://localhost:3000`
+(`--port` for another) as a static host does: with the `_headers` rules, and `200.html` for a path
+that is no file. `--runtime static` previews an app that does not declare the runtime. See
+[Preview](/docs/guides-deployment-bare#preview).
+
 ## Deploy
 
 The output in `dist/public/` is plain HTML, CSS and JS: deploy it to any static host. With [Surge](https://surge.sh) (which the generated `CNAME` file targets):

@@ -48,7 +48,7 @@ import {
 } from "node:fs/promises";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -71,6 +71,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const thisFile = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(thisFile), "../../.."); // apps/e2e-cli/src -> monorepo root
+// What the one install of the repository provides, wrangler among it.
+const REPO_BIN = resolve(ROOT, "../node_modules/.bin");
 // OUTSIDE the repository, unlike the other suites' `.e2e-tmp`: a project under
 // it finds the repository's own Vite, Vitest and oxlint by walking up, and the
 // CLI would never install the shared ones an app runs on (#Q6498). One
@@ -989,6 +991,49 @@ describe("Alepha CLI E2E", () => {
       expect(result.exitCode).toBe(0);
       expect(existsSync(join(SAAS_DIR, "dist/index.node.js"))).toBe(true);
     });
+
+    // The Workers one is what proves the derived config: only wrangler reads it.
+    it.each(
+      ["node", "bun", "workerd"].filter((it) => it !== "workerd" || !isWindows),
+    )(
+      "previews the production build on %s with no setup, and not production's database",
+      async (runtime) => {
+        const envFile = join(SAAS_DIR, ".env.production");
+        await writeFile(
+          envFile,
+          "DATABASE_URL=postgres://prod@127.0.0.1:1/p\n",
+        );
+        const port = await freePort();
+        const flag = runtime === "node" ? "" : ` --runtime ${runtime}`;
+        const server = startProcess(
+          `"${SAAS_CLI}" preview --port ${port}${flag}`,
+          SAAS_DIR,
+          // The project has no wrangler of its own: the repository's.
+          { PATH: [process.env.PATH, REPO_BIN].join(delimiter) },
+        );
+        try {
+          // It builds first, and is ready once the migrations are done.
+          await server.waitForOutput(
+            runtime === "workerd" ? /Ready on/ : /App is now ready/,
+            240_000,
+          );
+          const page = await fetchWithRetry(
+            `http://localhost:${port}/`,
+            30,
+            500,
+          );
+          expect(page.status).toBe(200);
+          if (runtime !== "workerd") {
+            const data = "node_modules/.alepha/preview/sqlite.db";
+            expect(existsSync(join(SAAS_DIR, data))).toBe(true);
+          }
+        } finally {
+          await server.kill();
+          await rm(envFile, { force: true });
+        }
+      },
+      300_000,
+    );
 
     /**
      * `MarkdownView.js` and the editor's toolbars import a stylesheet. The dev

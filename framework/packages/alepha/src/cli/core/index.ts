@@ -1,6 +1,7 @@
 /**
  * The Alepha CLI core: `init`, `dev`, `build`, `verify`, `check`, `db`, `test`,
- * `e2e`, `lint`, `typecheck`, `gen`, `pack`, `compile`, `image`, `clean` and `docs`.
+ * `e2e`, `preview`, `lint`, `typecheck`, `gen`, `pack`, `compile`, `image`, `clean`
+ * and `docs`.
  * Loaded automatically when the
  * `alepha` binary runs; each command is documented in the CLI section of the
  * docs site.
@@ -36,6 +37,7 @@ import { ImageCommand } from "./commands/image.ts";
 import { InitCommand } from "./commands/init.ts";
 import { LintCommand } from "./commands/lint.ts";
 import { PackCommand } from "./commands/pack.ts";
+import { PreviewCommand } from "./commands/preview.ts";
 import { RootCommand } from "./commands/root.ts";
 import { StackTraceCommand } from "./commands/stacktrace.ts";
 import { TestCommand } from "./commands/test.ts";
@@ -60,6 +62,7 @@ import { AppMapRenderer } from "./services/AppMapRenderer.ts";
 import { ArchiveCompressor } from "./services/ArchiveCompressor.ts";
 import { BuildPipeline } from "./services/BuildPipeline.ts";
 import { BuildSlices } from "./services/BuildSlices.ts";
+import { BuiltServer } from "./services/BuiltServer.ts";
 import { BunTestRunner } from "./services/BunTestRunner.ts";
 import { ConventionRegistry } from "./services/ConventionRegistry.ts";
 import { ConventionRunner } from "./services/ConventionRunner.ts";
@@ -73,6 +76,7 @@ import { E2eRunner } from "./services/E2eRunner.ts";
 import { MigrationSafetyChecker } from "./services/MigrationSafetyChecker.ts";
 import { OxcConfigService } from "./services/OxcConfigService.ts";
 import { PackageManagerUtils } from "./services/PackageManagerUtils.ts";
+import { PreviewRunner } from "./services/PreviewRunner.ts";
 import { ProjectScaffolder } from "./services/ProjectScaffolder.ts";
 import { SharedTools } from "./services/SharedTools.ts";
 import { StackTraceResolver } from "./services/StackTraceResolver.ts";
@@ -125,6 +129,7 @@ export * from "./commands/gen/openapi.ts";
 export * from "./commands/init.ts";
 export * from "./commands/lint.ts";
 export * from "./commands/pack.ts";
+export * from "./commands/preview.ts";
 export * from "./commands/root.ts";
 export * from "./commands/test.ts";
 export * from "./commands/typecheck.ts";
@@ -158,6 +163,7 @@ export * from "./services/ArchiveCompressor.ts";
 export * from "./services/AssetWalker.ts";
 export * from "./services/BuildPipeline.ts";
 export * from "./services/BuildSlices.ts";
+export * from "./services/BuiltServer.ts";
 export * from "./services/BunTestRunner.ts";
 export * from "./services/ConventionRegistry.ts";
 export * from "./services/ConventionRunner.ts";
@@ -166,6 +172,7 @@ export * from "./services/DockerImageBuilder.ts";
 export * from "./services/DrizzleKitRunner.ts";
 export * from "./services/E2ePorts.ts";
 export * from "./services/E2eRunner.ts";
+export * from "./services/PreviewRunner.ts";
 export * from "./services/WorkspaceApps.ts";
 export * from "./services/MigrationSafetyChecker.ts";
 export * from "./services/VerifyReporter.ts";
@@ -244,6 +251,7 @@ export const AlephaCliServices = $module({
     ViteBuildProvider,
     ArchiveCompressor,
     BuildSlices,
+    BuiltServer,
     BunTestRunner,
     TestDefaults,
     BuildPipeline,
@@ -253,6 +261,7 @@ export const AlephaCliServices = $module({
     DrizzleKitRunner,
     E2ePorts,
     E2eRunner,
+    PreviewRunner,
     WorkspaceApps,
     MigrationSafetyChecker,
     DbMigrationService,
@@ -322,6 +331,7 @@ export const AlephaCli = $module({
     CompileCommand,
     ImageCommand,
     PackCommand,
+    PreviewCommand,
     RootCommand,
     StackTraceCommand,
     TestCommand,

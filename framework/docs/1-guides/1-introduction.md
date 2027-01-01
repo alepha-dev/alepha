@@ -205,6 +205,7 @@ alepha build --runtime=bun         # Bun runtime
 You can run the output directly:
 
 ```bash
+alepha preview # On your machine, whatever the runtime
 node dist    # Node.js
 bun dist     # Bun
 ```

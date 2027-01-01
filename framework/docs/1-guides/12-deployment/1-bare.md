@@ -61,6 +61,39 @@ SERVER_HOST=0.0.0.0 SERVER_PORT=8080 node dist
 itself (Heroku, Cloud Run, Railway, Fly) needs no configuration at all. Setting `SERVER_PORT`
 always wins over `PORT`.
 
+## Preview
+
+`alepha preview` runs the production build on your machine, with nothing to set up:
+
+```bash
+alepha preview
+alepha preview --runtime bun --port 8080
+```
+
+It runs `alepha build --if-stale`, then starts the primary slice in production mode: Node.js, Bun,
+[a static file server](/docs/guides-deployment-static#preview) or
+[`wrangler dev`](/docs/guides-deployment-cloudflare#local-testing).
+
+| Flag              | Effect                                                                     |
+| ----------------- | -------------------------------------------------------------------------- |
+| `--port`          | The port. Else `SERVER_PORT`, else `PORT`, else 3000. `0` picks a free one |
+| `--runtime`, `-r` | Passed on to `alepha build`. The first runtime is the one that runs        |
+
+The server gets your shell's variables and those of `.env` and `.env.local`. What they leave out is
+filled in:
+
+- `APP_SECRET`: the one generated for `alepha dev`, in `node_modules/.alepha/.env`.
+- `DATABASE_URL`: a SQLite file kept between runs, `node_modules/.alepha/preview/sqlite.db`. It is not
+  the development database, and the app applies its migrations to it at boot. Delete it to start
+  again. An app that runs on Postgres alone needs a `DATABASE_URL` in `.env`.
+- `PUBLIC_URL`: the address of the preview.
+
+**The server never gets the values of `.env.production`.** The app migrates its database at boot, so
+a preview holding the production `DATABASE_URL` would migrate production. The build reads that file,
+as `alepha build` does, so a `browser: true` value it holds is in the pages.
+
+Files the app stores on disk go where `alepha dev` puts them, unless `DATA_DIR` says otherwise.
+
 ## Output Structure
 
 ```txt
