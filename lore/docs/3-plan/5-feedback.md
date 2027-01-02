@@ -94,9 +94,17 @@ A report written by someone outside the team carries a shield: no agent reads
 it until a member who can triage clicks **Trust**. The **...** beside it trusts
 the reporter instead, in this project: their pending reports now, and what
 they send later, whether they send it from the form, a script or an agent. A
-report already trusted, accepted or rejected offers **Trust** and the
-reporter's name alone, until the reporter is trusted or is a member of the
-project. **Settings ▸ Quests ▸ Feedback** lists the trusted
+report already trusted, accepted or rejected keeps only **Trust** and the
+reporter's name, as a button, until the reporter is trusted or is a member of
+the project.
+
+**Invite** and the reporter's name, in the same **...** menu or as a button once
+the report has no **Trust** of its own, invites them to the project, as a
+[Member](/lore/docs/project-members) and after a confirmation. It is offered to a
+member who can invite, until the reporter is a member or already invited.
+Inviting someone trusts none of their reports.
+
+**Settings ▸ Quests ▸ Feedback** lists the trusted
 reporters, with **Withdraw**. A trust lasts as long as the member who gave it can triage: once they leave the project or
 their rank loses that right, the reporters they trusted are untrusted, and
 another member can trust them again. See
@@ -209,12 +217,12 @@ stored, because every member of the project can read it.
 ## Getting help with triage
 
 The bell beside the inbox's status filter notifies you of new reports. It opens
-a dialog with two selects. **How** picks the channels: **Inbox** and **By
-email**, and, for a member who manages the project's notifications, every
-channel of the project, such as a Discord or a webhook. **From whom** is **All
+a dialog with two selects. **Channels** is **Inbox**, **Push** (on your phone,
+from the Lore app) and **Email**, and, for a member who manages the project's
+notifications, every channel of the project, such as a Discord or a webhook. **From whom** is **All
 feedback**, **All except mine** or **All except project members'**, the last
 to hear only of outside reporters. Clicked again, the same dialog changes
-these or stops it after a confirmation.
+these, or stops it: clear every channel and confirm with **Turn off**.
 
 To have someone else told, add **New feedback** on **Settings ▸
 Notifications**: see [Notifications](/lore/docs/project-notifications).
