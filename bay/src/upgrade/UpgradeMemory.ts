@@ -41,7 +41,7 @@ export class UpgradeMemory {
    * lower than the one last seen running).
    */
   public async started(running: string): Promise<void> {
-    await this.state.update((state) => {
+    await this.state.record((state) => {
       const memory = state.autoUpgrade;
       const upgrade = state.upgrade;
       if (upgrade && upgrade.to !== running) {

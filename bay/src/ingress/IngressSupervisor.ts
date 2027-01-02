@@ -538,7 +538,8 @@ export class IngressSupervisor {
       at: this.dateTime.nowISOString(),
     };
     this.report = full;
-    await this.state.update((state) => {
+    // The first pass is part of the start, and nobody awaits the later ones.
+    await this.state.record((state) => {
       state.ingress = { ...full };
     });
   }

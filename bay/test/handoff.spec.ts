@@ -14,7 +14,11 @@ import { dirname, join } from "node:path";
 
 import { Alepha } from "alepha";
 
+import { StateStore } from "../src/config/StateStore.ts";
 import { ControlClient } from "../src/control/ControlClient.ts";
+import type { BayPathSet } from "../src/core/BayPaths.ts";
+import { Ledger } from "../src/daemon/Ledger.ts";
+import { Handoff } from "../src/upgrade/Handoff.ts";
 
 /**
  * The self-upgrade's handoff, between real processes: the running Bay is the
@@ -26,6 +30,8 @@ const control = Alepha.create().inject(ControlClient);
 
 interface Box {
   home: string;
+  /** What its Bays print on stdout. */
+  log: string;
   socket: string;
   old: ReturnType<typeof Bun.spawn>;
   root: string;
@@ -76,15 +82,17 @@ const startBay = async (
     await writeFile(join(home, path), JSON.stringify(value));
   }
   const socket = join(home, "data", "control.sock");
+  const log = join(home, "bay.log");
   const old = Bun.spawn(
     [process.execPath, FIXTURE, "start", "--user", "--foreground"],
     {
       env: { ...process.env, BAY_HOME: home, ...env },
-      stdout: "inherit",
+      // The successor of a handoff writes there too.
+      stdout: Bun.file(log),
       stderr: "inherit",
     },
   );
-  const box = { home, socket, old, root: join(home, "install") };
+  const box = { home, log, socket, old, root: join(home, "install") };
   boxes.push(box);
   const deadline = Date.now() + 10_000;
   while (!(await control.alive(socket))) {
@@ -92,6 +100,22 @@ const startBay = async (
     await Bun.sleep(50);
   }
   return box;
+};
+
+/**
+ * Wait until `count` Bays have said in the box's log that they run: each says so once
+ * every part has started.
+ */
+const untilRunning = async ({ log }: Box, count: number) => {
+  const deadline = Date.now() + 20_000;
+  const said = async () =>
+    (await Bun.file(log).text()).match(/Bay \S+ running \(/g)?.length ?? 0;
+  while ((await said()) < count) {
+    if (Date.now() > deadline) {
+      throw new Error(`no Bay runs: ${await Bun.file(log).text()}`);
+    }
+    await Bun.sleep(50);
+  }
 };
 
 const status = (socket: string) =>
@@ -226,6 +250,42 @@ describe("the self-upgrade handoff", () => {
     60_000,
   );
 
+  // The old Bay has left by the time the new one first writes (#Q6927).
+  it.skipIf(process.platform !== "linux")(
+    "keeps the new Bay running when it cannot write state.json",
+    async () => {
+      const port = somePort();
+      const box = await startBay(
+        { FIXTURE_PID_PROXY: "1", FIXTURE_STATE_FULL: "successor" },
+        {
+          "config/config.json": {
+            apps: { enabled: true, proxy: { bind: "127.0.0.1", port } },
+          },
+        },
+      );
+      await layVersion(
+        box.root,
+        "9.0.0",
+        `import ${JSON.stringify(FIXTURE)};\n`,
+      );
+      await control.request(
+        box.socket,
+        "POST",
+        "/v1/upgrade",
+        { version: "9.0.0" },
+        30_000,
+      );
+      expect(await box.old.exited).toBe(0);
+
+      await untilRunning(box, 2);
+      const next = await status(box.socket);
+      expect(next.pid).not.toBe(box.old.pid);
+      const answer = await fetch(`http://127.0.0.1:${port}/`);
+      expect(await answer.text()).toBe(String(next.pid));
+    },
+    60_000,
+  );
+
   // A stack's raw TCP port is Bay's own listener, not the proxy's (#Q6459).
   it.skipIf(process.platform !== "linux")(
     "keeps a stack's TCP port open throughout",
@@ -322,4 +382,78 @@ describe("the self-upgrade handoff", () => {
     },
     60_000,
   );
+});
+
+// On a full disk, `bay start` was stopped and started again by its supervisor
+// for as long as the disk stayed full, its apps down (#Q6927).
+describe("a start on a disk that refuses writes", () => {
+  it.skipIf(process.platform !== "linux")(
+    "serves without its state.json, nor its PID file",
+    async () => {
+      const port = somePort();
+      const box = await startBay(
+        { FIXTURE_PID_PROXY: "1", FIXTURE_STATE_FULL: "always" },
+        {
+          "config/config.json": {
+            apps: { enabled: true, proxy: { bind: "127.0.0.1", port } },
+          },
+          // An upgrade to settle: one more write, with no Lore to tell.
+          "data/state.json": {
+            upgrade: {
+              from: "0.0.1",
+              to: "9.0.0",
+              at: "2027-01-01T00:00:00.000Z",
+              step: "handoff",
+            },
+          },
+          // A folder where the PID file goes: writing it fails.
+          "data/bay.pid/taken": {},
+        },
+      );
+      await untilRunning(box, 1);
+      const answer = await fetch(`http://127.0.0.1:${port}/`);
+      expect(await answer.text()).toBe(String(box.old.pid));
+      expect((await status(box.socket)).pid).toBe(box.old.pid);
+      expect(box.old.exitCode).toBeNull();
+    },
+    30_000,
+  );
+});
+
+describe("a handoff that fails on a disk that refuses writes", () => {
+  for (const refused of ["the PID file", "state.json"] as const) {
+    it(`says why the new Bay did not start when ${refused} cannot be written (#Q6927)`, async () => {
+      const dir = await mkdtemp(join(tmpdir(), "bay-handoff-"));
+      try {
+        const paths: BayPathSet = {
+          mode: "user",
+          config: join(dir, "config.json"),
+          state: join(dir, "state.json"),
+          socket: join(dir, "control.sock"),
+          // A folder is there already: writing the file fails.
+          pidFile: refused === "the PID file" ? dir : join(dir, "bay.pid"),
+          dataDir: dir,
+        };
+        const alepha = Alepha.create();
+        const handoff = alepha.inject(Handoff);
+        const state = alepha.inject(StateStore);
+        const ledger = alepha.inject(Ledger);
+        await state.load(paths.state);
+        if (refused === "state.json") {
+          Object.assign(state, {
+            persist: async () => {
+              throw new Error("ENOSPC");
+            },
+          });
+        }
+        await expect(
+          handoff.handOver(paths, [process.execPath, "-e", "process.exit(3)"]),
+        ).rejects.toThrow("exited (code 3) before it was ready");
+        expect(state.isFrozen).toBe(false);
+        expect(ledger.isFrozen).toBe(false);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+  }
 });

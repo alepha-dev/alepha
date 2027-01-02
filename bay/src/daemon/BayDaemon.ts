@@ -149,7 +149,15 @@ export class BayDaemon {
           this.parts.filter((part) => !part.overlap),
         );
       } else {
-        await this.writePid(paths);
+        // In user mode it is beside `state.json`, on the same full disk. Its
+        // supervisor started this process, and needs the file only to follow
+        // a handoff, which writes its own (#Q6927).
+        await this.writePid(paths).catch((error) =>
+          this.log.error("The PID file could not be written", {
+            pidFile: paths.pidFile,
+            error,
+          }),
+        );
       }
       this.log.info(
         `Bay ${this.info.version} running (${paths.mode} mode, Bun ${this.info.bunVersion})`,

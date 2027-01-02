@@ -95,7 +95,7 @@ export class AutoUpgrade {
           if (!this.linked && this.state.current.upgrade) {
             // Lore is told how it went on the first welcome; with no Lore,
             // nothing else reads it.
-            await this.state.update((state) => {
+            await this.state.record((state) => {
               state.upgrade = undefined;
             });
           }

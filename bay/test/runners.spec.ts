@@ -1076,6 +1076,28 @@ echo '{"type":"result","is_error":false,"num_turns":1,"result":""}'`,
     }
   });
 
+  it("starts when a lost job cannot be recorded, and still reports it (#Q6927)", async () => {
+    const ctx = await setup({});
+    try {
+      await mkdir(JobLog.dir(ctx.paths.dataDir, JOB), { recursive: true });
+      const runners = join(ctx.paths.dataDir, "runners");
+      await mkdir(runners, { recursive: true });
+      await rm(join(runners, "outcomes"), { recursive: true, force: true });
+      // A file where the folder goes: no outcome can be written.
+      await writeFile(join(runners, "outcomes"), "");
+      ctx.start();
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual(
+        expect.objectContaining({
+          status: "failed",
+          reason: Runners.LOST_JOB_REASON,
+        }),
+      );
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
   it("reports a job it runs no record of as lost, not cancelled, when Lore cancels it (#Q5216)", async () => {
     const ctx = await setup({});
     try {

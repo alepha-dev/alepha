@@ -162,6 +162,8 @@ export class Runners {
   protected readonly dispatchers: JobDispatcher[] = [];
   protected dataDir?: string;
   protected lost: string[] = [];
+  /** Outcomes of lost jobs the disk refused, which Lore is still told. */
+  protected readonly unwritten = new Map<string, MachineJobOutcome>();
   protected tools?: { at: number; path?: string; list: unknown[] };
   protected gcTimer?: ReturnType<typeof setInterval>;
   protected dockerTimer?: ReturnType<typeof setInterval>;
@@ -806,7 +808,7 @@ export class Runners {
         readFileSync(join(this.outcomesDir(), `${id}.json`), "utf8"),
       );
     } catch {
-      return undefined;
+      return this.unwritten.get(id);
     }
   }
 
@@ -840,12 +842,22 @@ export class Runners {
       .sort((a, b) => a.at - b.at)
       .map(({ id }) => id);
     for (const id of lost) {
-      new JobLog(id, JobLog.dir(this.root, id)).note(Runners.LOST_JOB_REASON);
-      this.record(id, {
+      const outcome: MachineJobOutcome = {
         status: "failed",
         step: Runners.STEP_LOST,
         reason: Runners.LOST_JOB_REASON,
-      });
+      };
+      try {
+        new JobLog(id, JobLog.dir(this.root, id)).note(Runners.LOST_JOB_REASON);
+        this.record(id, outcome);
+      } catch (error) {
+        // This runs in Bay's start, which a full disk must not stop (#Q6927).
+        this.unwritten.set(id, outcome);
+        this.log.error("A lost job's outcome could not be written", {
+          id,
+          error,
+        });
+      }
       this.log.warn(
         "A job ran when Bay last stopped; reported to Lore as failed",
         { id },

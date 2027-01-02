@@ -144,7 +144,14 @@ export class Handoff {
           // Already gone.
         }
       }
-      await this.daemon.writePid(paths);
+      // What the disk refuses here is logged: the caller is owed why the new
+      // Bay did not start, and the stores have to open again (#Q6927).
+      await this.daemon.writePid(paths).catch((cause) =>
+        this.log.error("The PID file could not be written back", {
+          pidFile: paths.pidFile,
+          error: cause,
+        }),
+      );
       await this.state.thaw();
       this.ledger.unfreeze();
       throw error;

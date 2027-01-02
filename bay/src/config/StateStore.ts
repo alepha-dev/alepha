@@ -102,8 +102,12 @@ export class StateStore {
     this.frozen = true;
   }
 
+  /**
+   * Write again, starting with what changed while frozen. Never rejects: a
+   * disk that refuses it must not end a handoff's only Bay (#Q6927).
+   */
   public async thaw(): Promise<void> {
     this.frozen = false;
-    await this.update(() => {});
+    await this.record(() => {});
   }
 }

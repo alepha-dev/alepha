@@ -45,7 +45,9 @@ export class CoreParts {
         overlap: true,
         start: async ({ paths }) => {
           await this.state.load(paths.state);
-          await this.state.update((state) => {
+          // Nothing served needs this on disk: a full one must not keep every
+          // app down, restart after restart (#Q6927).
+          await this.state.record((state) => {
             state.version = this.info.version;
             state.startedAt = this.dateTime.nowISOString();
           });
