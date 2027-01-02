@@ -209,8 +209,9 @@ observers in `after`. Observed operations use `begin`, `success`, `error` and
 The only bare names are `configure`, `start`, `ready` and `stop`; log entries use
 `log:entry`. The explicitly preserved job lifecycle/control family remains
 `job:begin`, `job:success`, `job:error`, `job:end` and `job:cancel`.
-`check:conventions` checks every `Hooks` declaration, tests and apps included.
-Retired framework names fail immediately and name their replacement.
+
+Nothing checks that a name your application declares follows this convention:
+that is up to you. Only the retired names below are refused, when they are used.
 
 The complete migration table is at the end of this page. New application facts can be
 named `myApp:task:completed`; an interceptable operation can use
