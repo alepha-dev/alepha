@@ -305,14 +305,13 @@ const ChatPage = () => {
     ) {
       feed.refresh(["chat-room-links", projectId, frame.roomId]);
     }
-    refreshLists();
+    // The room list follows the frames by itself (`ChatRoomLists`).
     if (frame.type === "room.changed") {
       feed.refresh(["chat-room-members", frame.roomId]);
     }
   };
   const onResync = useRef<() => void>(() => {});
   onResync.current = () => {
-    refreshLists();
     conversation.resync();
     if (room) {
       feed.refresh(["chat-room-files", projectId, room.id]);

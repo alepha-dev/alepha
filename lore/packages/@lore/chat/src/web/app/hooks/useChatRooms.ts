@@ -5,7 +5,6 @@ import {
   DOCK_STATUS_KEY,
   DOCK_UNREAD_KEY,
   displayName,
-  MemberFeedHub,
   useBlockedUsers,
   useProjectUsers,
 } from "@lore/core/web";
@@ -20,13 +19,14 @@ import {
 import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import type { ChatMessageController } from "../../../api/controllers/ChatMessageController.ts";
 import type { ChatRoomController } from "../../../api/controllers/ChatRoomController.ts";
 import type { ChatRoomResource } from "../../../schemas/index.ts";
 import type { RoomListRowAction } from "../components/RoomListRow.tsx";
 import { roomRenameFormSchema } from "../schemas/roomRenameFormSchema.ts";
+import { ChatRoomLists } from "../services/ChatRoomLists.ts";
 import { ChatUnread } from "../services/ChatUnread.ts";
 
 const LAST_ROOM_MEMORY = new Map<string, string>();
@@ -104,7 +104,7 @@ export const useChatRooms = (currentRoomId?: string) => {
   const roomsApi = useClient<ChatRoomController>();
   const messagesApi = useClient<ChatMessageController>();
   const queries = useQueryClient();
-  const feed = useInject(MemberFeedHub);
+  const lists = useInject(ChatRoomLists);
   const unreadBadge = useInject(ChatUnread);
 
   const roomsKey = useMemo(() => ["chat-rooms", projectId], [projectId]);
@@ -151,18 +151,10 @@ export const useChatRooms = (currentRoomId?: string) => {
     [unreadPage],
   );
 
-  const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
+  const refreshLists = useCallback(
+    () => lists.refresh(projectId),
+    [lists, projectId],
   );
-  const refreshLists = useCallback(() => {
-    clearTimeout(refreshTimer.current);
-    refreshTimer.current = setTimeout(() => {
-      feed.refresh(roomsKey);
-      feed.refresh(unreadKey);
-    }, 500);
-  }, [feed, roomsKey, unreadKey]);
-
-  useEffect(() => () => clearTimeout(refreshTimer.current), []);
 
   const canManage = !!project && canInProject(project, "chat:manage");
   const canCreate = roomsApi.createChatRoom.can();

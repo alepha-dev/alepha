@@ -24,12 +24,14 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
-import type { ChatRoomResource } from "../../../schemas/index.ts";
+import { ChatFeedKind, type ChatRoomResource } from "../../../schemas/index.ts";
 import { clearLastRoomHistory } from "../hooks/useChatRooms.ts";
 import { BotUiRegistry } from "../services/BotUiRegistry.ts";
 import { ChatFeedHub } from "../services/ChatFeedHub.ts";
 import { ChatI18n } from "../services/ChatI18n.ts";
+import { ChatRoomLists } from "../services/ChatRoomLists.ts";
 import { ChatUnread } from "../services/ChatUnread.ts";
+import ChatLiveConnection from "./ChatLiveConnection.tsx";
 import ChatPage from "./ChatPage.tsx";
 
 const GENERAL_ROOM: ChatRoomResource = {
@@ -42,11 +44,29 @@ const GENERAL_ROOM: ChatRoomResource = {
   joined: true,
 };
 
+const SECRET_ROOM: ChatRoomResource = {
+  ...GENERAL_ROOM,
+  id: "00000000-0000-4000-8000-000000000002",
+  name: "secret",
+  private: true,
+};
+
+const GONE = "This room does not exist, or it is private.";
+
 class FakeLinkProvider extends LinkProvider {
+  /**
+   * The rooms the server lets the member see right now.
+   */
+  public rooms: ChatRoomResource[] = [GENERAL_ROOM];
+  public roomReads = 0;
+
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
-      listChatRooms: async () => ({ items: [GENERAL_ROOM] }),
+      listChatRooms: async () => {
+        this.roomReads += 1;
+        return { items: this.rooms };
+      },
       getChatUnreadCounts: async () => ({ items: [] }),
       listChatRoomMembers: async () => ({ items: [], agents: [] }),
       listChatMessages: async () => ({ items: [], hasMore: false }),
@@ -98,6 +118,7 @@ describe("ChatPage navigation (#Q5604)", () => {
       .with(ElementReferenceRegistry)
       .with(MemberFeedHub)
       .with(ChatFeedHub)
+      .with(ChatRoomLists)
       .with(ChatUnread)
       .with(BotUiRegistry);
     alepha.inject(I18n);
@@ -204,5 +225,96 @@ describe("ChatPage navigation (#Q5604)", () => {
     });
 
     expect(pushed).toEqual([]);
+  });
+
+  /**
+   * The member reads the private room and is removed from it, with the page
+   * they see when the frame that says so arrives, and right after it
+   * (#Q6920): the same one, another instance of it, or none.
+   */
+  const removedWhileReading = async (pages: {
+    atFrame: "first" | undefined;
+    after: "first" | "second";
+  }) => {
+    const { alepha: a } = await boot(
+      makeRouterState("projectChatRoom", "/acme/chat/secret", {
+        projectSlug: "acme",
+        room: "secret",
+      }),
+    );
+    const links = a.inject(LinkProvider) as FakeLinkProvider;
+    links.rooms = [GENERAL_ROOM, SECRET_ROOM];
+
+    // No page: the member is outside the project, where the layout mounts no
+    // live connection either.
+    const tree = (page: "first" | "second" | undefined) => (
+      <AlephaContext.Provider value={a}>
+        <TooltipProvider>
+          <DialogProvider>
+            {page ? (
+              <>
+                <ChatLiveConnection projectId={1} />
+                <ChatPage key={page} />
+              </>
+            ) : null}
+          </DialogProvider>
+        </TooltipProvider>
+      </AlephaContext.Provider>
+    );
+    const view = render(tree("first"));
+    await view.findByTestId("chat-composer");
+    const reads = links.roomReads;
+
+    links.rooms = [GENERAL_ROOM];
+    await act(async () => view.rerender(tree(pages.atFrame)));
+    await act(async () => {
+      a.inject(MemberFeedHub).publish({
+        kind: ChatFeedKind.CHAT,
+        data: {
+          type: "room.changed",
+          projectId: 1,
+          roomId: SECRET_ROOM.id,
+        },
+      });
+    });
+    await act(async () => view.rerender(tree(pages.after)));
+    return { view, links, reads };
+  };
+
+  it("drops a private room the member was removed from, read once", async ({
+    expect,
+  }) => {
+    const { view, links, reads } = await removedWhileReading({
+      atFrame: "first",
+      after: "first",
+    });
+
+    await view.findByText(GONE, undefined, { timeout: 5000 });
+    expect(view.queryByTestId("chat-composer")).toBeNull();
+    expect(links.roomReads).toBe(reads + 1);
+  });
+
+  it("drops it too when the page is mounted anew right after the frame", async ({
+    expect,
+  }) => {
+    const { view } = await removedWhileReading({
+      atFrame: "first",
+      after: "second",
+    });
+
+    await view.findByText(GONE, undefined, { timeout: 5000 });
+    expect(view.queryByTestId("chat-composer")).toBeNull();
+  });
+
+  it("drops it too when the frame came while the member was outside the project", async ({
+    expect,
+  }) => {
+    const { view } = await removedWhileReading({
+      atFrame: undefined,
+      after: "second",
+    });
+
+    await view.findByText(GONE, undefined, { timeout: 5000 });
+    expect(view.queryByTestId("chat-composer")).toBeNull();
   });
 });

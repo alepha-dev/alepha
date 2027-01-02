@@ -33,6 +33,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 import type { ChatRoomResource } from "../../../schemas/index.ts";
 import { clearLastRoomHistory } from "../hooks/useChatRooms.ts";
 import { ChatI18n } from "../services/ChatI18n.ts";
+import { ChatRoomLists } from "../services/ChatRoomLists.ts";
 import { ChatUnread } from "../services/ChatUnread.ts";
 import ChatSidebar from "./ChatSidebar.tsx";
 
@@ -122,6 +123,7 @@ describe("ChatSidebar delete room action (#Q5652)", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter)
       .with(MemberFeedHub)
+      .with(ChatRoomLists)
       .with(ChatUnread);
     alepha.inject(I18n);
     alepha.inject(ChatI18n);

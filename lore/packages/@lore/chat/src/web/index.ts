@@ -6,6 +6,7 @@ import { ChatProjectLoader } from "./app/loaders/ChatProjectLoader.ts";
 import { BotUiRegistry } from "./app/services/BotUiRegistry.ts";
 import { ChatFeedHub } from "./app/services/ChatFeedHub.ts";
 import { ChatI18n } from "./app/services/ChatI18n.ts";
+import { ChatRoomLists } from "./app/services/ChatRoomLists.ts";
 import { ChatUnread } from "./app/services/ChatUnread.ts";
 import { ToolTrace } from "./app/services/toolTrace.ts";
 import { ChatShell } from "./app/shell/ChatShell.ts";
@@ -35,6 +36,7 @@ export const LoreChatWeb = $module({
     // At boot, as every service a page injects: the container is locked
     // once the app has started.
     alepha.with(ChatFeedHub);
+    alepha.with(ChatRoomLists);
     alepha.with(ChatUnread);
     alepha.with(BotUiRegistry);
     alepha.with(ToolTrace);
