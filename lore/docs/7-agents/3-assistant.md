@@ -308,8 +308,9 @@ from outside Lore, drawn marked **not verified by Lore**.
 - `field`, one input: `{ "type": "field", "name": "title", "label": "Title" }`
 - `form`, up to ten fields sent together: `{ "type": "form", "fields": [{ "name": "tag", "label": "Release tag", "required": true }] }`
 
-Options with a description are lettered A, B, C. A bot that recommends one of
-them names it, by its label, in the block's `recommended`, and that option
+Options with a description are lettered A, B, C, except in a `choice` that takes
+several (`"multiple": true`), which shows checkboxes. A bot that recommends an
+option names it, by its label, in the block's `recommended`, and that option
 carries a **Recommended** tag. With none named, no option stands out.
 
 In a room, the question waits above the message box, for the member who asked
@@ -320,8 +321,9 @@ sending the form posts your answer as your next message to the bot (a button
 posts its `posts` text), which then acts with its own tools and your rights.
 A card is answered once. Its question then goes, since your message says the
 answer, and so does the card when it held nothing else. You can also answer by
-typing: your next message to the bot answers its open card, by a button's
-number or text, or in your own words. This is how `lore chat` answers a card.
+typing: your next message to the bot answers its open card, by an option's
+letter (where the card shows letters), number or text, or in your own words.
+This is how `lore chat` answers a card.
 
 A bot writes what it found and what it proposes before the card, and a card
 with buttons always has a title, the question they answer: one without is
