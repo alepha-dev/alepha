@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -239,13 +239,18 @@ describe("a request that meets an upgrade (#Q6586)", () => {
       await Bun.sleep(60);
       await old.stop();
       if (stale) {
-        // What a Bay that was killed leaves: a socket file and no listener.
+        // What a Bay that was killed leaves: a socket file and no listener. It
+        // listens on another path, renamed once it is dead: the client sends
+        // all along, and one it took would fail as it dies (#Q6943).
+        const elsewhere = `${ctx.where.socket}.dead`;
         const killed = Bun.spawn([
           process.execPath,
           "-e",
-          `Bun.serve({ unix: ${JSON.stringify(ctx.where.socket)}, fetch: () => new Response() }); process.kill(process.pid, "SIGKILL");`,
+          `Bun.serve({ unix: ${JSON.stringify(elsewhere)}, fetch: () => new Response() }); process.kill(process.pid, "SIGKILL");`,
         ]);
         await killed.exited;
+        await rename(elsewhere, ctx.where.socket);
+        expect((await stat(ctx.where.socket)).isSocket()).toBe(true);
       }
       await Bun.sleep(100);
       ctx.ledger.unfreeze();
