@@ -17,7 +17,7 @@
     "@alepha/ui": "workspace:*",
     "@fontsource-variable/archivo": "^6.0.2",
     "alepha": "workspace:^",
-    "lucide-react": "^1.97.0",
+    "lucide-react": "^1.98.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

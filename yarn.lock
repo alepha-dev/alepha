@@ -58,7 +58,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.6.0"
@@ -121,7 +121,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     tsdown: "npm:^0.23.13"
     typescript: "npm:^7.1.2"
@@ -331,7 +331,7 @@ __metadata:
     input-otp: "npm:^1.5.0"
     libphonenumber-js: "npm:^1.13.19"
     lowlight: "npm:^3.3.0"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-day-picker: "npm:^10.0.3"
     react-dom: "npm:^19.3.1"
@@ -2244,10 +2244,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@isaacs/nonrecursive-glob-match@npm:^1.1.14":
-  version: 1.1.14
-  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.14"
-  checksum: 10c0/34808cc6563d1768c67ee57347c6dc49cbc62c27d7e436282c33b825ea25e13cccf31eb40b655cae99ed821da43d3d9d05bbb4b247ddeae4ecfb10df73d33aa9
+"@isaacs/nonrecursive-glob-match@npm:^1.1.15":
+  version: 1.1.15
+  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.15"
+  checksum: 10c0/b6f8d858ac06ab85504438b9e89f0c88491487719a2a83e0157bff9dc539a6958fa1b4e63c7c9b385263a7d839bb416bfed6f7154df632aaecdce64f8ae9d7c8
   languageName: node
   linkType: hard
 
@@ -2497,7 +2497,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
     js-yaml: "npm:^5.6.2"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.6"
@@ -2517,7 +2517,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.6"
@@ -2548,7 +2548,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2574,7 +2574,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.6"
@@ -2596,7 +2596,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2618,7 +2618,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-markdown: "npm:^10.1.0"
@@ -2642,7 +2642,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.6"
@@ -2665,7 +2665,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
     js-yaml: "npm:^5.6.2"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -3808,58 +3808,58 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tsrs/darwin-arm64@npm:7.1.0":
-  version: 7.1.0
-  resolution: "@tsrs/darwin-arm64@npm:7.1.0"
+"@tsrs/darwin-arm64@npm:7.1.1":
+  version: 7.1.1
+  resolution: "@tsrs/darwin-arm64@npm:7.1.1"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@tsrs/darwin-x64@npm:7.1.0":
-  version: 7.1.0
-  resolution: "@tsrs/darwin-x64@npm:7.1.0"
+"@tsrs/darwin-x64@npm:7.1.1":
+  version: 7.1.1
+  resolution: "@tsrs/darwin-x64@npm:7.1.1"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@tsrs/linux-arm64-gnu@npm:7.1.0":
-  version: 7.1.0
-  resolution: "@tsrs/linux-arm64-gnu@npm:7.1.0"
+"@tsrs/linux-arm64-gnu@npm:7.1.1":
+  version: 7.1.1
+  resolution: "@tsrs/linux-arm64-gnu@npm:7.1.1"
   conditions: os=linux & cpu=arm64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@tsrs/linux-arm64-musl@npm:7.1.0":
-  version: 7.1.0
-  resolution: "@tsrs/linux-arm64-musl@npm:7.1.0"
+"@tsrs/linux-arm64-musl@npm:7.1.1":
+  version: 7.1.1
+  resolution: "@tsrs/linux-arm64-musl@npm:7.1.1"
   conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
 
-"@tsrs/linux-x64-gnu@npm:7.1.0":
-  version: 7.1.0
-  resolution: "@tsrs/linux-x64-gnu@npm:7.1.0"
+"@tsrs/linux-x64-gnu@npm:7.1.1":
+  version: 7.1.1
+  resolution: "@tsrs/linux-x64-gnu@npm:7.1.1"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@tsrs/linux-x64-musl@npm:7.1.0":
-  version: 7.1.0
-  resolution: "@tsrs/linux-x64-musl@npm:7.1.0"
+"@tsrs/linux-x64-musl@npm:7.1.1":
+  version: 7.1.1
+  resolution: "@tsrs/linux-x64-musl@npm:7.1.1"
   conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
 
-"@tsrs/win32-arm64@npm:7.1.0":
-  version: 7.1.0
-  resolution: "@tsrs/win32-arm64@npm:7.1.0"
+"@tsrs/win32-arm64@npm:7.1.1":
+  version: 7.1.1
+  resolution: "@tsrs/win32-arm64@npm:7.1.1"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@tsrs/win32-x64@npm:7.1.0":
-  version: 7.1.0
-  resolution: "@tsrs/win32-x64@npm:7.1.0"
+"@tsrs/win32-x64@npm:7.1.1":
+  version: 7.1.1
+  resolution: "@tsrs/win32-x64@npm:7.1.1"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -4604,7 +4604,7 @@ __metadata:
     oxlint: "npm:^1.100.0"
     rolldown: "npm:~1.6.0"
     tsdown: "npm:^0.23.13"
-    tsrs: "npm:^7.1.0"
+    tsrs: "npm:^7.1.1"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
@@ -4668,7 +4668,7 @@ __metadata:
     react-dom: "npm:^19.3.1"
     s3mini: "npm:^1.0.3"
     tailwindcss: "npm:^4.3.5"
-    tsrs: "npm:^7.1.0"
+    tsrs: "npm:^7.1.1"
     typescript: "npm:^7.1.2"
     uqr: "npm:^0.1.3"
     vite: "npm:^8.4.6"
@@ -6751,12 +6751,12 @@ __metadata:
   linkType: hard
 
 "glob@npm:^15.0.19":
-  version: 15.0.20
-  resolution: "glob@npm:15.0.20"
+  version: 15.0.21
+  resolution: "glob@npm:15.0.21"
   dependencies:
-    minimatch: "npm:^11.0.31"
+    minimatch: "npm:^11.0.33"
     path-scurry: "npm:^4.1.8"
-  checksum: 10c0/4991d7f2508db48658e54fe4786d2e500c1106698fc421856660e2fa71157f8548d7b1166d1c50324e657b9c88773960bd4c19290e1b47d3f8ba64fba0c8c97c
+  checksum: 10c0/61a3a1f95b7dc8cdcbca667feb445e415e94dddb141f1b3d5f4fb1d876ada2b5273ea6295c88f39bd675e6345fbaa41321e7f607060fac14ee19705630f83ee3
   languageName: node
   linkType: hard
 
@@ -7774,7 +7774,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     "@types/ws": "npm:^8.18.2"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -7812,16 +7812,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-react@npm:^1.97.0":
-  version: 1.97.0
-  resolution: "lucide-react@npm:1.97.0"
+"lucide-react@npm:^1.98.0":
+  version: 1.98.0
+  resolution: "lucide-react@npm:1.98.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/243414885002e2da1c406f4aab24b2ce2ee76bc74419bd6a46014d04840d7aaf40032b1e1f865f09021236c5bbc9494e403205b7c57322b1a788f82964aa6ddb
+  checksum: 10c0/1f4af1e37202d7f9be79c62df8e94fc73c9abe6e9ce821e989f7230739eb9cdf3fc7e12ccf397c764c11507133cbe421e654a9bf949eee0c84991b3706a93163
   languageName: node
   linkType: hard
 
@@ -8532,13 +8532,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:^11.0.31":
-  version: 11.0.31
-  resolution: "minimatch@npm:11.0.31"
+"minimatch@npm:^11.0.33":
+  version: 11.0.33
+  resolution: "minimatch@npm:11.0.33"
   dependencies:
-    "@isaacs/nonrecursive-glob-match": "npm:^1.1.14"
+    "@isaacs/nonrecursive-glob-match": "npm:^1.1.15"
     brace-expansion: "npm:^5.1.6"
-  checksum: 10c0/9117250396cee1f71bb6e191f76193fe0ed802e955913ca6dfe0f4dc7b0858a340f729abb34ca235043edb805e59126a120830d60d3cbbd5a9dfa7ed34dc4a34
+  checksum: 10c0/ae1b4ae52bffefdcf7e991e20e9b72c902c076cecf749ddffd7e266b708404a172fe4a7b51d20fa16110b4518fa585daa12392b6d03acad2ea3c226d77f0cb77
   languageName: node
   linkType: hard
 
@@ -10347,7 +10347,7 @@ __metadata:
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
@@ -10693,9 +10693,9 @@ __metadata:
   linkType: hard
 
 "tar@npm:^8.0.2":
-  version: 8.2.3
-  resolution: "tar@npm:8.2.3"
-  checksum: 10c0/a77d440c82e2bca987b5213d13d93cf631f8b907fc96acdc304d8ff0edb195ab37f042c891bd45f7fe9ce82c692c8ee04f2c7bdb9f370d47e70fbe827a3cc2aa
+  version: 8.2.4
+  resolution: "tar@npm:8.2.4"
+  checksum: 10c0/4b5a94435b661e0f84e56712d53c89bd8d15d6c51f39d92095a41a8a67c6f59c95402ecce1c9089b6976b749fd5216b2d633c43b46770a39c423e6e8a37840da
   languageName: node
   linkType: hard
 
@@ -10827,7 +10827,7 @@ __metadata:
     "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
@@ -10937,18 +10937,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tsrs@npm:^7.1.0":
-  version: 7.1.0
-  resolution: "tsrs@npm:7.1.0"
+"tsrs@npm:^7.1.1":
+  version: 7.1.1
+  resolution: "tsrs@npm:7.1.1"
   dependencies:
-    "@tsrs/darwin-arm64": "npm:7.1.0"
-    "@tsrs/darwin-x64": "npm:7.1.0"
-    "@tsrs/linux-arm64-gnu": "npm:7.1.0"
-    "@tsrs/linux-arm64-musl": "npm:7.1.0"
-    "@tsrs/linux-x64-gnu": "npm:7.1.0"
-    "@tsrs/linux-x64-musl": "npm:7.1.0"
-    "@tsrs/win32-arm64": "npm:7.1.0"
-    "@tsrs/win32-x64": "npm:7.1.0"
+    "@tsrs/darwin-arm64": "npm:7.1.1"
+    "@tsrs/darwin-x64": "npm:7.1.1"
+    "@tsrs/linux-arm64-gnu": "npm:7.1.1"
+    "@tsrs/linux-arm64-musl": "npm:7.1.1"
+    "@tsrs/linux-x64-gnu": "npm:7.1.1"
+    "@tsrs/linux-x64-musl": "npm:7.1.1"
+    "@tsrs/win32-arm64": "npm:7.1.1"
+    "@tsrs/win32-x64": "npm:7.1.1"
   dependenciesMeta:
     "@tsrs/darwin-arm64":
       optional: true
@@ -10969,7 +10969,7 @@ __metadata:
   bin:
     tsrs: ./bin/tsrs
     tsrs-lint: ./bin/tsrs-lint
-  checksum: 10c0/4bef98bb9bd5fd7f286f3a9149dd6df32bdeb3bb333fa530e5307352def7e59abde49bd519a6b7e1f0920b334626350606d82743df203410fd4b0e499ba0f74b
+  checksum: 10c0/189d4b42a60da8fecc7b0054242a2dd8ee7bd9f64173deb23e71891093ad37109f7b837deafb5cdd98a682eb48c1fb3792a084f7173d0d9dac46fe1ac65d595c
   languageName: node
   linkType: hard
 
@@ -11205,7 +11205,7 @@ __metadata:
     "@testing-library/react": "npm:^16.3.3"
     "@types/react": "npm:^19.3.4"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.97.0"
+    lucide-react: "npm:^1.98.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"

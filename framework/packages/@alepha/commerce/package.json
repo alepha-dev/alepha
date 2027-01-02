@@ -154,7 +154,7 @@
   },
   "dependencies": {
     "@alepha/ui": "workspace:*",
-    "lucide-react": "^1.97.0"
+    "lucide-react": "^1.98.0"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
