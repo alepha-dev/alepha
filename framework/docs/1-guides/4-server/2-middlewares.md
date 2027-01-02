@@ -279,7 +279,7 @@ Memory, several once `REDIS_URL` is set, Durable Objects on workerd) belong to t
 { "message": "OK", "uptime": 42, "date": "2026-07-31T17:26:36Z", "ready": true }
 ```
 
-`ready` is the field that matters. It follows the container's lifecycle, so it is `false` for exactly as long as the app is still starting - which is longer than you might expect, because a process binds its port _before_ it runs its migrations.
+The status is the signal: a `503` with `Retry-After: 5` for as long as the app is still starting, then a `200`. That start is longer than you might expect, because a process binds its port _before_ it runs its migrations. Do not wait for a body saying `"ready": false` here: the 503 is an error body without that field. Only `/livez` (below), which answers during the start, can show it.
 
 That gap is why this is not opt-in. A supervisor or load balancer starting your app cannot ask it to expose a readiness endpoint; without one, the best it can do is open a TCP connection, which succeeds while the app is still building its database. It then sends traffic the app cannot serve. Alepha exposes `/health` universally so the caller can tell _listening_ from _working_.
 

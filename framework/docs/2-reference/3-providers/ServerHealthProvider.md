@@ -29,8 +29,8 @@ therefore declared ready while it is still setting up its database, and gets
 traffic it cannot serve. Making this universal is what lets a supervisor
 distinguish "listening" from "working".
 
-`ready` is the only load-bearing field: it follows the container's lifecycle,
-so it is false for exactly as long as the app is still starting.
+The status is the signal. `ready` follows the container's lifecycle, but only
+`/livez` can answer it `false`: the other three are a 503 until it is true.
 
 Not a security concern to have on by default: it says nothing an unauthorized
 caller can use, and both this and `/metrics` are masked from the public host
