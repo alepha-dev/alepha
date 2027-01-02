@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { Alepha } from "alepha";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BunBundler } from "../bun/BunBundler.ts";
+import { type BunBundleOptions, BunBundler } from "../bun/BunBundler.ts";
 import { BunRuntimePlugin } from "../bun/BunRuntimePlugin.ts";
 
 const repository = fileURLToPath(
@@ -43,7 +43,11 @@ describe.skipIf(!process.versions.bun)("BunBundler", () => {
     return root;
   };
 
-  const build = async (root: string, entrypoints: string[]) => {
+  const build = async (
+    root: string,
+    entrypoints: string[],
+    options: Partial<BunBundleOptions> = {},
+  ) => {
     const bundle = await Alepha.create()
       .inject(BunBundler)
       .build({
@@ -58,6 +62,7 @@ describe.skipIf(!process.versions.bun)("BunBundler", () => {
           chunk: "chunk.[hash].[ext]",
           asset: "asset.[hash].[ext]",
         },
+        ...options,
       });
     const read = (name: string) => Bun.file(join(root, "out", name)).text();
     return { bundle, read, files: await readdir(join(root, "out")) };
@@ -167,6 +172,79 @@ describe.skipIf(!process.versions.bun)("BunBundler", () => {
       "undefined undefined the package\n",
     );
     expect((await read("main.js")).length).toBeLessThan(5_000);
+  });
+
+  describe("a package with a CommonJS and an ES module copy, and no exports", () => {
+    const files = {
+      "src/package.json": '{ "type": "module" }',
+      "src/node_modules/dual/package.json":
+        '{ "name": "dual", "main": "lib/index.js", "module": "es/index.js", "sideEffects": false }',
+      // As a compiler writes it, where Bun cannot tell what is unused.
+      "src/node_modules/dual/lib/index.js": `
+        Object.defineProperty(exports, "__esModule", { value: true });
+        Object.defineProperty(exports, "used", { enumerable: true, get: () => parts.used });
+        Object.defineProperty(exports, "unused", { enumerable: true, get: () => parts.unused });
+        const parts = require("./parts.js");`,
+      "src/node_modules/dual/lib/parts.js": `
+        exports.used = () => "used, CommonJS";
+        exports.unused = () => "unused, CommonJS";`,
+      "src/node_modules/dual/es/index.js":
+        'export { used } from "./used.js"; export { unused } from "./unused.js";',
+      "src/node_modules/dual/es/used.js":
+        'globalThis.copies = (globalThis.copies ?? 0) + 1; export const used = () => "used, ES module";',
+      "src/node_modules/dual/es/unused.js":
+        'export const unused = () => "unused, ES module";',
+      "src/node_modules/old/package.json":
+        '{ "name": "old", "main": "index.js" }',
+      "src/node_modules/old/index.js":
+        'module.exports = () => require("dual").used();',
+      "src/main.ts": 'import { used } from "dual"; console.log(used());',
+    };
+    const server = (root: string, options: Partial<BunBundleOptions> = {}) =>
+      build(root, ["src/main.ts"], {
+        side: "server",
+        target: "node",
+        conditions: ["workerd", "worker", "module"],
+        publicPath: undefined,
+        ...options,
+      });
+
+    it("comes in as its ES module copy on the node target, without what is unused", async () => {
+      const root = await project(files);
+      const { read } = await server(root);
+
+      expect(await run(root, [join(root, "out/main.js")])).toBe(
+        "used, ES module\n",
+      );
+      expect(await read("main.js")).not.toContain("unused,");
+    });
+
+    it("comes in once, as CommonJS, when another package requires it", async () => {
+      const root = await project({
+        ...files,
+        "src/main.ts":
+          'import { used } from "dual"; import old from "old"; console.log(used(), old());',
+      });
+      const { bundle } = await server(root);
+
+      expect(await run(root, [join(root, "out/main.js")])).toBe(
+        "used, CommonJS used, CommonJS\n",
+      );
+      expect(
+        Object.keys(bundle.metafile.inputs).filter((it) =>
+          it.includes("/dual/es/"),
+        ),
+      ).toEqual([]);
+      // Nothing is left of the pass that had both copies.
+      expect(await readdir(join(root, "out"))).toEqual(["main.js"]);
+    });
+
+    it("stays out of the bundle when it is external", async () => {
+      const root = await project(files);
+      const { read } = await server(root, { external: ["dual"] });
+
+      expect(await read("main.js")).toContain('from "dual"');
+    });
   });
 
   it("names the file and the line of a syntax error", async () => {

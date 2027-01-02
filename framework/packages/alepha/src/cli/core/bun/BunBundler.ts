@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { basename, dirname, extname, join, resolve } from "node:path";
 
@@ -33,6 +34,44 @@ export class BunBundler {
    * Bundle, and throw Bun's own report, source frames included, when it fails.
    */
   public async build(opts: BunBundleOptions): Promise<BunBundle> {
+    // Bun's `bun` and `browser` targets read `module` by themselves.
+    if (opts.target !== "node") {
+      return await this.bundle(opts);
+    }
+    const required = new Set<string>();
+    for (;;) {
+      const copies: PackageCopies = {
+        imported: new Set(),
+        required: new Set(),
+        commonjs: required,
+      };
+      const bundle = await this.bundle(opts, copies);
+      const twice = [...copies.imported].filter((it) =>
+        copies.required.has(it),
+      );
+      if (twice.length === 0) {
+        return bundle;
+      }
+      this.log.debug(
+        `Bundling again: ${twice.length} packages are both imported and required`,
+        { packages: twice },
+      );
+      for (const it of twice) {
+        required.add(it);
+      }
+      // Named after their content: the next pass would not overwrite them.
+      if (opts.outDir) {
+        await Promise.all(
+          bundle.outputs.map((it) => rm(it.path, { force: true })),
+        );
+      }
+    }
+  }
+
+  protected async bundle(
+    opts: BunBundleOptions,
+    copies?: PackageCopies,
+  ): Promise<BunBundle> {
     await this.parser.load();
     this.warnIgnoredConfig(opts.root);
 
@@ -90,6 +129,7 @@ export class BunBundler {
         this.files({ ...opts, base, emitted }),
         this.sources({ ...opts, base, emitted, preloads }),
         server ? this.drizzlePostgres() : this.nodeBuiltins(),
+        ...(copies ? [this.esModules(copies, opts.external ?? [])] : []),
       ],
     };
     if (!server && (opts.splitting ?? true)) {
@@ -196,6 +236,89 @@ export class BunBundler {
   // ---------------------------------------------------------------------------------------------------------------
   // Plugins
   // ---------------------------------------------------------------------------------------------------------------
+
+  /**
+   * For the `node` target, Bun reads a package's `main` before its `module`,
+   * and has no option for it. A package with both and no `exports` came in as
+   * CommonJS, from which nothing unused is dropped.
+   *
+   * Only an `import` is sent to the ES module. A package something also
+   * requires is left to Bun in the next pass (`copies.commonjs`), as its other
+   * targets do: two copies would be two states.
+   */
+  protected esModules(
+    copies: PackageCopies,
+    external: string[],
+  ): Bun.BunPlugin {
+    return {
+      name: "alepha:es-modules",
+      setup: (build) => {
+        const known = new Map<string, ReturnType<typeof this.esModuleOf>>();
+        build.onResolve({ filter: /^[^./#\\][^:]*$/ }, async (args) => {
+          if (
+            args.pluginData === BunBundler.RESOLVING ||
+            external.some(
+              (it) => args.path === it || args.path.startsWith(`${it}/`),
+            )
+          ) {
+            return undefined;
+          }
+          const key = `${args.resolveDir}\0${args.path}`;
+          const found = known.has(key)
+            ? known.get(key)
+            : this.esModuleOf(args.path, args.resolveDir);
+          known.set(key, found);
+          if (!found || copies.commonjs.has(found.folder)) {
+            return undefined;
+          }
+          if (args.kind.startsWith("require")) {
+            copies.required.add(found.folder);
+            return undefined;
+          }
+          copies.imported.add(found.folder);
+          // Through Bun, which reads the package's `sideEffects`.
+          const resolved = await build.resolve(found.path, {
+            importer: args.importer,
+            resolveDir: args.resolveDir,
+            kind: args.kind,
+            pluginData: BunBundler.RESOLVING,
+          });
+          return { path: found.path, sideEffects: resolved.sideEffects };
+        });
+      },
+    };
+  }
+
+  /**
+   * The `module` file of the package a bare name leads to, when Bun would take
+   * its `main` instead: it has both, and no `exports`.
+   */
+  protected esModuleOf(
+    name: string,
+    from: string,
+  ): { folder: string; path: string } | undefined {
+    for (let dir = from; ; dir = dirname(dir)) {
+      const folder = join(dir, "node_modules", name);
+      const manifest = join(folder, "package.json");
+      if (existsSync(manifest)) {
+        const { main, module, exports } = JSON.parse(
+          readFileSync(manifest, "utf8"),
+        );
+        if (!main || typeof module !== "string" || exports) {
+          return undefined;
+        }
+        const path = [module, `${module}.js`, join(module, "index.js")]
+          .map((it) => join(folder, it))
+          .find((it) => statSync(it, { throwIfNoEntry: false })?.isFile());
+        return path
+          ? { folder: realpathSync(folder), path: realpathSync(path) }
+          : undefined;
+      }
+      if (dir === dirname(dir)) {
+        return undefined;
+      }
+    }
+  }
 
   /**
    * A Node module is empty in the browser, as Vite has it. Bun ships a polyfill
@@ -649,6 +772,18 @@ export interface BunBundleOptions {
    * More files for Tailwind to scan.
    */
   styleSources?: string[];
+}
+
+/**
+ * The packages with a CommonJS and an ES module copy, by folder.
+ */
+export interface PackageCopies {
+  imported: Set<string>;
+  required: Set<string>;
+  /**
+   * Left to Bun, which takes their CommonJS copy.
+   */
+  commonjs: Set<string>;
 }
 
 export interface BunBundle {
