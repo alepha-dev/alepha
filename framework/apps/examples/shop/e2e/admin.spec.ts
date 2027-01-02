@@ -619,12 +619,11 @@ test.describe("the admin sidebar", () => {
      * three built-ins parked at 1000 and up. Asserted as an exact list rather
      * than per-tile visibility, because that an application's cards come
      * first is the load-bearing half and a looser check would not see it.
+     *
+     * Retried until it holds: the shell and the dashboard are lazy chunks,
+     * and no tile is drawn yet when the URL already matches (#Q6931).
      */
-    const tiles = await page
-      .locator('[data-slot="card-title"]')
-      .allInnerTexts();
-
-    expect(tiles.map((tile) => tile.trim())).toEqual([
+    await expect(page.locator('[data-slot="card-title"]')).toHaveText([
       "Produits",
       "Commandes",
       // The built-in tile reads its label from the same key as the sidebar
