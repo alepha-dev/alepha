@@ -410,7 +410,6 @@ test.describe("Code browser", () => {
       const { tab } = opened[1]!;
       await tab.bringToFront();
       await tab.getByTestId("code-tags").hover();
-      // What is read already has its commits, however slow the index is.
       const placeholders = async (margin: number) =>
         tab
           .getByTestId("code-tag-loading")
@@ -422,13 +421,31 @@ test.describe("Code browser", () => {
               ).length,
             margin,
           );
-      await expect
-        .poll(async () => placeholders(400), { timeout: 60_000 })
-        .toBe(0);
+      // The page reads a tag from 400 px under the screen. Each step waits for
+      // the tags the next one could show, however slow the answer (#Q6921):
+      // a page that reads a tag only once it shows never gets there.
+      const step = 150;
+      const ahead = async (margin: number) =>
+        expect
+          .poll(async () => placeholders(margin), { timeout: 60_000 })
+          .toBe(0);
+      const position = async () =>
+        tab.getByTestId("code-tags").evaluate((it) => ({
+          top: it.scrollTop,
+          end: it.scrollTop + it.clientHeight >= it.scrollHeight - 1,
+        }));
+      await ahead(400);
       for (let turn = 0; turn < 30; turn++) {
-        await tab.mouse.wheel(0, 150);
-        await tab.waitForTimeout(100);
+        const before = await position();
+        await tab.mouse.wheel(0, step);
+        await expect
+          .poll(async () => {
+            const { top, end } = await position();
+            return end || top >= before.top + step - 1;
+          })
+          .toBe(true);
         expect(await placeholders(0)).toBe(0);
+        await ahead(step * 2);
       }
       await expect(
         tab.getByText("part 1 of version 1", { exact: true }),
