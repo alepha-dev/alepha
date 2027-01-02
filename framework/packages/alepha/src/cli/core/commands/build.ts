@@ -41,7 +41,7 @@ export class BuildCommand {
         // down; the key stays camelCase because that is what the schema and
         // `flags.ifStale` need.
         .describe(
-          "Build only when `dist/` is missing or older than the sources it was built from (the app's own src/public/migrations plus every workspace dependency it bundles). Use in a pipeline that builds and then runs the build, so the second invocation is a no-op instead of a full rebuild.",
+          "Build only when `dist/` is missing or older than the sources it was built from (src, public, migrations, package.json, index.html, alepha.config.*, tsconfig*.json, .env* and vite.config.*, of the app and of every workspace dependency it bundles), or was built for other runtimes or another `--inspect`. Use in a pipeline that builds and then runs the build, so the second invocation is a no-op instead of a full rebuild.",
         )
         .optional(),
     }),

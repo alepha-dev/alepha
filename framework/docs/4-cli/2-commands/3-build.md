@@ -108,13 +108,13 @@ The database is kept between runs, in `node_modules/.alepha/preview/`, apart fro
 
 ## Options
 
-| Flag              | Description                                                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--runtime`, `-r` | Runtimes to link the server for, comma-separated and in order: `node`, `bun`, `workerd`. The first is the primary. `static` declares an app with no server.         |
-| `--inspect`       | Bundle `alepha/inspector` so `alepha mcp` can inspect the production build. Off until started with `ALEPHA_INSPECT=1`. See [Inspector](/docs/guides-core-inspector) |
-| `--prebuilt`      | Skip the bundle steps; only regenerate the target-specific deploy config (e.g. `wrangler.jsonc`) when `dist/` is already built                                      |
-| `--if-stale`      | Build only when `dist/` is missing or older than its sources (the app's `src/`, `public/`, `migrations/`, `package.json`, and the workspace packages it bundles)    |
-| `--mode`, `-m`    | Environment mode, `production` by default: loads `.env`, `.env.<mode>` and `.env.<mode>.local`                                                                      |
+| Flag              | Description                                                                                                                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--runtime`, `-r` | Runtimes to link the server for, comma-separated and in order: `node`, `bun`, `workerd`. The first is the primary. `static` declares an app with no server.                                                                                                                                                                  |
+| `--inspect`       | Bundle `alepha/inspector` so `alepha mcp` can inspect the production build. Off until started with `ALEPHA_INSPECT=1`. See [Inspector](/docs/guides-core-inspector)                                                                                                                                                          |
+| `--prebuilt`      | Skip the bundle steps; only regenerate the target-specific deploy config (e.g. `wrangler.jsonc`) when `dist/` is already built                                                                                                                                                                                               |
+| `--if-stale`      | Build only when `dist/` is missing or older than its sources: `src/`, `public/`, `migrations/`, `package.json`, `index.html`, `alepha.config.*`, `tsconfig*.json`, `.env*` and `vite.config.*`, of the app and of the workspace packages it bundles. Other runtimes or another `--inspect` than the last build's rebuild too |
+| `--mode`, `-m`    | Environment mode, `production` by default: loads `.env`, `.env.<mode>` and `.env.<mode>.local`                                                                                                                                                                                                                               |
 
 Declaring a `workerd` slice is what writes the Cloudflare deploy config; `runtime: ["static"]` is what makes a static site. There is no `--target`: the build is described by what it produces.
 
