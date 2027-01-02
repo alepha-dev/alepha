@@ -106,6 +106,7 @@ export class InstallCommand {
           ? `Bay ${args} already runs`
           : `Bay is moving to ${args} (${answer.outcome})`,
       );
+      if (answer.warning) this.out.line(answer.warning);
     },
   });
 
@@ -222,6 +223,7 @@ export class InstallCommand {
           ? `Bay ${version} already runs`
           : `The running Bay is moving to ${version} (${answer.outcome})`,
       );
+      if (answer.warning) this.out.line(answer.warning);
       return;
     }
 

@@ -39,6 +39,8 @@ export const upgradeRequestSchema = z.object({
 
 export const upgradeResponseSchema = z.object({
   outcome: z.enum(["current", "handed-over", "restarting"]),
+  /** What did not go as it should in an upgrade that went through. */
+  warning: z.string().optional(),
 });
 
 export const handoffReadyRequestSchema = z.object({

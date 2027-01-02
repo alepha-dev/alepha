@@ -412,6 +412,9 @@ Whoever asks, an upgrade goes like this:
    so no connection is refused in between. A long-lived connection the old
    process held (a WebSocket, an MQTT client) is closed and reconnects to the
    new one. systemd follows the new process through the PID file.
+   When the symlinks cannot be moved (a full disk, a read-only folder), the new
+   Bay runs all the same. The answer to the upgrade says that the next restart
+   would start the old version, and gives the command that moves them.
 3. Under launchd (macOS), the symlinks move and the LaunchAgent restarts Bay.
    A new version that does not serve within 60 seconds is taken back: the
    symlinks move to the version that ran, and it is started again.

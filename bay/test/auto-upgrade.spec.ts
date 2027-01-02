@@ -15,12 +15,14 @@ import { BayInfo } from "../src/core/BayInfo.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayPaths } from "../src/core/BayPaths.ts";
 import { ServiceManager } from "../src/core/ServiceManager.ts";
+import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { Ledger, LedgerBusy } from "../src/daemon/Ledger.ts";
 import { AlephaBay } from "../src/index.ts";
 import { MachineInventory } from "../src/link/MachineInventory.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
 import { Runners } from "../src/runners/Runners.ts";
 import { AutoUpgrade } from "../src/upgrade/AutoUpgrade.ts";
+import { Handoff } from "../src/upgrade/Handoff.ts";
 import { InstallLayout } from "../src/upgrade/InstallLayout.ts";
 import { RestartWatch } from "../src/upgrade/RestartWatch.ts";
 import { UpgradeMemory } from "../src/upgrade/UpgradeMemory.ts";
@@ -302,6 +304,66 @@ describe("AutoUpgrade", () => {
     expect(frames[0]).toMatchObject({
       kind: "upgrade-failed",
       data: { from: RUNNING, to: "1.3.0", step: "handoff" },
+    });
+  });
+
+  describe("once the new Bay of a handoff is ready (#Q6928)", () => {
+    const handedOver = async () => {
+      const made = await create();
+      const { alepha } = made;
+      const frames: unknown[] = [];
+      alepha.inject(MachineLink).send = (frame) => void frames.push(frame);
+      alepha.inject(VersionInstaller).install = async () => ({
+        version: "1.3.0",
+        bun: "9.9.1",
+        dir: join(home, "missing"),
+      });
+      alepha.inject(ServiceManager).underLaunchd = () => false;
+      alepha.inject(Handoff).handOver = async () => {};
+      const left = Promise.withResolvers<void>();
+      alepha.inject(BayDaemon).stop = async () => left.resolve();
+      const layout = alepha.inject(InstallLayout);
+      const install = layout.resolve("user");
+      await layout.activate(install, RUNNING, "9.9.0");
+      const warnings: string[] = [];
+      const warn = (message: string) => void warnings.push(message);
+      return { ...made, frames, left, layout, install, warnings, warn };
+    };
+
+    it("leaves although older versions cannot be removed, and fails nothing", async () => {
+      const it = await handedOver();
+      it.alepha.inject(VersionInstaller).prune = async () => {
+        throw new Error("EACCES");
+      };
+      expect(await it.real("1.3.0", { warn: it.warn })).toBe("handed-over");
+      await it.left.promise;
+      expect(await it.layout.active(it.install)).toBe("1.3.0");
+      expect(it.warnings).toEqual([]);
+      expect(it.frames).toEqual([]);
+      expect(it.memory.skips("1.3.0")).toBe(false);
+      // No job nor deploy starts in the Bay that leaves.
+      expect(it.runners.closedFor).toBe(Upgrader.UPGRADING_REASON);
+      expect(it.ledger.isFrozen).toBe(true);
+    });
+
+    it("leaves although only the Bun's link moved, which goes back beside its version", async () => {
+      const it = await handedOver();
+      const activate = it.layout.activate.bind(it.layout);
+      it.layout.activate = async (install, version, bun) => {
+        if (version === RUNNING) return activate(install, version, bun);
+        await InstallLayout.swapLink(install.bunCurrent, bun);
+        throw new Error("ENOSPC");
+      };
+      expect(await it.real("1.3.0", { warn: it.warn })).toBe("handed-over");
+      await it.left.promise;
+      expect(await it.layout.active(it.install)).toBe(RUNNING);
+      expect(await it.layout.activeBun(it.install)).toBe("9.9.0");
+      expect(it.warnings).toHaveLength(1);
+      expect(it.warnings[0]).toContain(
+        `the next restart starts Bay ${RUNNING} again`,
+      );
+      expect(it.frames).toEqual([]);
+      expect(it.memory.skips("1.3.0")).toBe(false);
     });
   });
 

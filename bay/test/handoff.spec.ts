@@ -163,6 +163,49 @@ describe("the self-upgrade handoff", () => {
     expect((await status(box.socket)).pid).toBe(box.old.pid);
   }, 30_000);
 
+  // There is no way back once the new Bay is ready (#Q6928): the old one used
+  // to stay, its state frozen, until the new one killed it 90 s later.
+  it("goes through when the links cannot be moved, and says so", async () => {
+    const box = await startBay();
+    await layVersion(box.root, "9.0.0", `import ${JSON.stringify(FIXTURE)};\n`);
+    // A folder where the link goes: no rename replaces it.
+    await mkdir(join(box.root, "current", "taken"), { recursive: true });
+
+    const answer = await control.request(
+      box.socket,
+      "POST",
+      "/v1/upgrade",
+      { version: "9.0.0" },
+      20_000,
+    );
+    expect(answer.outcome).toBe("handed-over");
+    expect(answer.warning).toContain(
+      `Bay 9.0.0 runs, but ${join(box.root, "current")} could not be moved to it`,
+    );
+
+    // It left by itself: a kill would be its exit's signal.
+    expect(await box.old.exited).toBe(0);
+    expect(box.old.signalCode).toBeNull();
+    const deadline = Date.now() + 20_000;
+    let next: { pid: number } | undefined;
+    while (!next && Date.now() < deadline) {
+      await Bun.sleep(50);
+      next = await status(box.socket).catch(() => undefined);
+    }
+    expect(next?.pid).toBeGreaterThan(1);
+    expect(next?.pid).not.toBe(box.old.pid);
+
+    // Not frozen: what the one left changes reaches the disk. With no Lore
+    // link, it clears the upgrade once it is up.
+    const state = join(box.home, "data", "state.json");
+    let written = await Bun.file(state).json();
+    while (written.upgrade && Date.now() < deadline) {
+      await Bun.sleep(50);
+      written = await Bun.file(state).json();
+    }
+    expect(written.upgrade).toBeUndefined();
+  }, 60_000);
+
   // reusePort load-balances one port across two processes on Linux only.
   it.skipIf(process.platform !== "linux")(
     "hands over under load without refusing a connection",

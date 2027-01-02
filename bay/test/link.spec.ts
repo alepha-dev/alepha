@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,6 +13,7 @@ import { AlephaServerLinksClient } from "alepha/server/links";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
+import { BayInfo } from "../src/core/BayInfo.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { Ledger } from "../src/daemon/Ledger.ts";
@@ -568,6 +569,56 @@ describe("the Lore link", () => {
     }
     expect(welcomeWritten).toBe(true);
   });
+
+  for (const active of ["new", "old"] as const) {
+    it(`says an upgrade is done once its version runs, the links naming the ${active} one (#Q6928)`, async () => {
+      const UPGRADE_ID = "0193a9c2-6c55-7000-8000-0000000000c4";
+      const prefix = await mkdtemp(join(tmpdir(), "bay-link-install-"));
+      const before = process.env.BAY_PREFIX;
+      process.env.BAY_PREFIX = prefix;
+      const { version } = new BayInfo();
+      await symlink(
+        join("versions", active === "new" ? version : "0.0.1"),
+        join(prefix, "current"),
+      );
+      const ctx = await setup({
+        state: {
+          upgrade: {
+            from: "0.0.1",
+            to: version,
+            at: "2027-01-02T00:00:00.000Z",
+            commandId: UPGRADE_ID,
+            step: "handoff",
+          },
+        },
+      });
+      try {
+        const event = () =>
+          ctx.received.find(
+            (f) => f.type === "event" && String(f.kind).startsWith("upgrade"),
+          );
+        await ctx.until(() => event() !== undefined);
+        const ack = ctx.received.find((f) => f.id === UPGRADE_ID);
+        expect(ack?.status).toBe("done");
+        expect(event()?.kind).toBe("upgraded");
+        expect(event()?.data.running).toBe(version);
+        if (active === "new") {
+          expect(ack?.reason).toBeUndefined();
+          expect(event()?.data.warning).toBeUndefined();
+        } else {
+          expect(ack?.reason).toContain(
+            "the next restart starts Bay 0.0.1 again",
+          );
+          expect(event()?.data.warning).toBe(ack?.reason);
+        }
+      } finally {
+        await ctx.cleanup();
+        if (before === undefined) delete process.env.BAY_PREFIX;
+        else process.env.BAY_PREFIX = before;
+        await rm(prefix, { recursive: true, force: true });
+      }
+    });
+  }
 
   it("goes on when state.json cannot be written: a welcome settles the upgrade and the restart and runs its listeners, a push is applied, and a link that drops comes back (#Q6925)", async () => {
     const UPGRADE_ID = "0193a9c2-6c55-7000-8000-0000000000c2";

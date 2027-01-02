@@ -30,6 +30,8 @@ export interface UpgradeOptions {
    * than stop the read and chat ones: an upgrade nobody asked for (#Q6578).
    */
   onlyIdle?: boolean;
+  /** Told what did not go as it should in an upgrade that goes through. */
+  warn?: (message: string) => void;
 }
 
 /**
@@ -47,7 +49,9 @@ export interface UpgradeOptions {
  *
  * - **A handoff** ({@link Handoff}), under systemd or no supervisor: the
  *   links move to the new version only once it serves; a successor not ready
- *   within 60 s is stopped and the links never moved.
+ *   within 60 s is stopped and the links never moved. Once it is ready there
+ *   is no way back: links that cannot be moved then are reported, and this
+ *   Bay leaves all the same (#Q6928).
  * - **A restart**, under launchd (macOS runs no apps to keep serving, and
  *   launchd would not follow a successor): the links move and the agent
  *   restarts, watched from outside by a {@link RestartWatch} that moves them
@@ -59,7 +63,8 @@ export interface UpgradeOptions {
  *
  * Either way, every failure is reported to Lore as an `upgrade-failed`
  * event naming the step it failed at, and after a success everything older than the previous version
- * (and the Buns nobody pins any more) is removed.
+ * (and the Buns nobody pins any more) is removed; what cannot be removed is
+ * only logged.
  */
 export class Upgrader {
   /** Why a `job-run` sent while this Bay upgrades is refused (#Q5290). */
@@ -120,7 +125,13 @@ export class Upgrader {
           throw new ControlRefusal("version is required");
         }
         try {
-          return { outcome: await this.upgrade(version) };
+          let warning: string | undefined;
+          const outcome = await this.upgrade(version, {
+            warn: (message) => {
+              warning = message;
+            },
+          });
+          return { outcome, ...(warning ? { warning } : {}) };
         } catch (error) {
           if (error instanceof LedgerBusy) {
             throw error;
@@ -133,7 +144,12 @@ export class Upgrader {
 
   public async upgrade(
     version: string,
-    { commandId, progress = () => {}, onlyIdle }: UpgradeOptions = {},
+    {
+      commandId,
+      progress = () => {},
+      onlyIdle,
+      warn = () => {},
+    }: UpgradeOptions = {},
   ): Promise<UpgradeOutcome> {
     // The daemon's: the link may hand this command over before this part's
     // own start has run (a fresh boot, or right after a handoff).
@@ -217,7 +233,14 @@ export class Upgrader {
         "--foreground",
         ...(paths.mode === "user" ? ["--user"] : []),
       ]);
-      await this.layout.activate(install, version, target.bun);
+      // The new Bay serves and waits for this one to leave, then stops it by
+      // force: nothing from here on may keep this one (#Q6928).
+      const unmoved = await this.moveLinks(
+        install,
+        { version, bun: target.bun },
+        { version: previous, bun: previousBun },
+      );
+      if (unmoved) warn(unmoved);
       await this.prune(install, [version, previous]);
       // Answer first (the ack, the control reply), then drain and leave.
       setTimeout(() => void this.daemon.stop(), 50);
@@ -230,6 +253,33 @@ export class Upgrader {
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * Move the links to the version that now serves. Answers what to tell when
+   * they cannot be moved, the version and its Bun staying the pair they were.
+   * The new Bay finds the same out for itself, and tells Lore (`MachineLink`).
+   */
+  protected async moveLinks(
+    install: InstallPaths,
+    to: VersionPair,
+    from: Partial<VersionPair>,
+  ): Promise<string | undefined> {
+    try {
+      await this.layout.activate(install, to.version, to.bun);
+      return undefined;
+    } catch (error) {
+      this.log.error("The links could not be moved to the new Bay", error);
+    }
+    if (from.version && from.bun) {
+      // The Bun's link moves first: it may have, alone.
+      await this.layout
+        .activate(install, from.version, from.bun)
+        .catch((error) =>
+          this.log.error("The links could not be moved back", error),
+        );
+    }
+    return this.layout.unmoved(install, to.version, to.bun);
   }
 
   /**
@@ -319,12 +369,18 @@ export class Upgrader {
   }
 
   /**
-   * Remove every version but `keep`, and every Bun none of them pins.
+   * Remove every version but `keep`, and every Bun none of them pins. One
+   * that cannot be removed only takes disk: it is logged, and the next
+   * upgrade tries again.
    */
-  public prune(
+  public async prune(
     install: InstallPaths,
     keep: Array<string | undefined>,
   ): Promise<void> {
-    return this.installer.prune(install, keep);
+    try {
+      await this.installer.prune(install, keep);
+    } catch (error) {
+      this.log.warn("Older versions could not be removed", { error });
+    }
   }
 }

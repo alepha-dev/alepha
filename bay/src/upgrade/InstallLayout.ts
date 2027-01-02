@@ -120,6 +120,26 @@ export class InstallLayout {
   }
 
   /**
+   * What to tell when `version` runs and `current` does not name it: what the
+   * next restart does, and how to put it right. Undefined when it does.
+   */
+  public async unmoved(
+    paths: InstallPaths,
+    version: string,
+    bunVersion: string,
+  ): Promise<string | undefined> {
+    const active = await this.active(paths);
+    if (active === version) return undefined;
+    return [
+      `Bay ${version} runs, but ${paths.current} could not be moved to it:`,
+      active
+        ? `the next restart starts Bay ${active} again.`
+        : "the next restart may not start Bay.",
+      `Once the disk takes writes, run both: ln -sfn ${bunVersion} ${paths.bunCurrent} and: ln -sfn versions/${version} ${paths.current}`,
+    ].join(" ");
+  }
+
+  /**
    * The two-line launcher on PATH. Never `bunx`: a service that resolved the
    * package at every start would not start during a registry outage.
    */

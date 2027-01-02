@@ -28,6 +28,7 @@ import {
   type JsonObject,
   setPath,
 } from "../helpers/colonPath.ts";
+import { InstallLayout } from "../upgrade/InstallLayout.ts";
 
 /**
  * What a command handler is given: the machine API, and the one way to say
@@ -103,6 +104,7 @@ export class MachineLink {
   protected readonly config = $inject(ConfigStore);
   protected readonly state = $inject(StateStore);
   protected readonly info = $inject(BayInfo);
+  protected readonly layout = $inject(InstallLayout);
   protected readonly links = $inject(LinkProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly ledger = $inject(Ledger);
@@ -678,14 +680,31 @@ export class MachineLink {
   /**
    * After an upgrade, the Bay that comes up says how it went: the one at the
    * target version acknowledges Lore's command, any other reports a failure.
+   * One whose version the links do not name says so in both (#Q6928): the Bay
+   * it replaced could not move them, and left all the same.
    */
   protected async settleUpgrade(): Promise<void> {
     const upgrade = this.state.current.upgrade;
     if (!upgrade) return;
     const succeeded = upgrade.to === this.info.version;
+    const warning =
+      succeeded && this.paths
+        ? await this.layout.unmoved(
+            this.layout.resolve(this.paths.mode),
+            this.info.version,
+            this.info.pinnedBun,
+          )
+        : undefined;
+    // Another welcome may have settled it during that read.
+    if (this.state.current.upgrade !== upgrade) return;
     if (upgrade.commandId) {
       const frame: MachineClientFrame = succeeded
-        ? { type: "ack", id: upgrade.commandId, status: "done" }
+        ? {
+            type: "ack",
+            id: upgrade.commandId,
+            status: "done",
+            ...(warning ? { reason: warning.slice(0, 2000) } : {}),
+          }
         : {
             type: "ack",
             id: upgrade.commandId,
@@ -706,6 +725,7 @@ export class MachineLink {
         to: upgrade.to,
         running: this.info.version,
         ...(succeeded ? {} : { step: upgrade.step ?? "handoff" }),
+        ...(warning ? { warning } : {}),
       },
     });
     await this.state.record((state) => {
