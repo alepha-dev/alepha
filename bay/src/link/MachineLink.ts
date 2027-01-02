@@ -28,7 +28,6 @@ import {
   type JsonObject,
   setPath,
 } from "../helpers/colonPath.ts";
-import type { BayState } from "../schemas/stateSchema.ts";
 
 /**
  * What a command handler is given: the machine API, and the one way to say
@@ -327,7 +326,8 @@ export class MachineLink {
     // Written before anything else: a crash after this keeps the bearer,
     // and one before it enrols again with the same token.
     await this.config.set(this.paths.config, "lore:token", answer.token);
-    await this.state.update((state) => {
+    // The bearer is kept: a state that cannot be written stops nothing (#Q6926).
+    await this.state.record((state) => {
       // Enrolled as another machine (a new row in Lore): the revisions of
       // the old one mean nothing there, and Lore takes this machine's config
       // as its copy only at the revision it holds.
@@ -378,7 +378,7 @@ export class MachineLink {
       this.stopHeartbeat();
       this.socket = undefined;
       this.track(
-        this.record((state) => {
+        this.state.record((state) => {
           state.lore.connected = false;
         }),
       );
@@ -451,15 +451,6 @@ export class MachineLink {
       .finally(() => this.handling.delete(work));
   }
 
-  /**
-   * Change the state, going on when `state.json` cannot be written (a full
-   * disk, a read-only mount): the change holds in memory, the store logged
-   * the failure, and the next write carries it (#Q6925).
-   */
-  protected async record(change: (state: BayState) => void): Promise<void> {
-    await this.state.update(change).catch(() => {});
-  }
-
   protected reconnect(): void {
     if (this.stopped) return;
     const ceiling = Math.min(
@@ -510,7 +501,7 @@ export class MachineLink {
       const another =
         this.state.current.machineId !== undefined &&
         this.state.current.machineId !== message.machineId;
-      await this.record((state) => {
+      await this.state.record((state) => {
         if (another) {
           state.lore.configRevision = 0;
           state.lore.config = undefined;
@@ -632,7 +623,7 @@ export class MachineLink {
       );
       await this.config.replace(this.paths.config, next);
       await this.config.reload();
-      await this.record((state) => {
+      await this.state.record((state) => {
         state.lore.configRevision = frame.revision;
         state.lore.config = MachineLink.baselineOf(next);
         state.lore.lastConfigSyncAt = this.dateTime.nowISOString();
@@ -717,7 +708,7 @@ export class MachineLink {
         ...(succeeded ? {} : { step: upgrade.step ?? "handoff" }),
       },
     });
-    await this.record((state) => {
+    await this.state.record((state) => {
       state.upgrade = undefined;
     });
   }
@@ -738,7 +729,7 @@ export class MachineLink {
     this.settled.set(restart.commandId, frame);
     this.logAck(frame, "bay-restart");
     this.send(frame);
-    await this.record((state) => {
+    await this.state.record((state) => {
       state.restart = undefined;
     });
   }

@@ -584,16 +584,13 @@ describe("the Lore link", () => {
     // same state as they start, which is not what this is about.
     const refused: BayState[] = [];
     Object.assign(ctx.link, {
-      state: {
-        get current() {
-          return ctx.state.current;
-        },
+      state: Object.assign(Object.create(ctx.state), {
         update: async (change: (state: BayState) => void) => {
           change(ctx.state.current);
           refused.push(structuredClone(ctx.state.current));
           throw new Error("ENOSPC");
         },
-      },
+      }),
     });
     let welcomes = 0;
     ctx.link.onWelcome(() => {
@@ -797,6 +794,83 @@ describe("the Lore link", () => {
       expect(internal.stopped).toBe(true);
       expect(internal.enrolling).toBe(false);
     } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("connects with the bearer it enrolled for when state.json cannot be written (#Q6926)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bay-link-enrol-"));
+    const paths: BayPathSet = {
+      mode: "user",
+      config: join(dir, "config.json"),
+      state: join(dir, "state.json"),
+      socket: join(dir, "control.sock"),
+      pidFile: join(dir, "bay.pid"),
+      dataDir: dir,
+    };
+    const bearers: Array<string | null> = [];
+    const lore = Bun.serve({
+      port: 0,
+      fetch(request, server) {
+        bearers.push(request.headers.get("authorization"));
+        return server.upgrade(request)
+          ? undefined
+          : new Response("no", { status: 400 });
+      },
+      websocket: { message() {} },
+    });
+    await writeFile(
+      paths.config,
+      JSON.stringify({
+        lore: {
+          url: `http://localhost:${lore.port}`,
+          token: "mch_enr_once",
+        },
+        metrics: { enabled: false },
+      }),
+    );
+    const alepha = Alepha.create().with(AlephaServerLinksClient);
+    const link = alepha.inject(MachineLink);
+    const config = alepha.inject(ConfigStore);
+    const state = alepha.inject(StateStore);
+    await config.load(paths.config);
+    await state.load(paths.state);
+    let refused = 0;
+    Object.assign(link, {
+      links: {
+        client: () => ({
+          machineEnrol: async () => ({
+            machineId: MACHINE_ID,
+            token: "mch_live_new",
+          }),
+        }),
+      },
+      state: Object.assign(Object.create(state), {
+        update: async (change: (state: BayState) => void) => {
+          change(state.current);
+          refused += 1;
+          throw new Error("ENOSPC");
+        },
+      }),
+    });
+    const internal = link as unknown as {
+      start: (paths: BayPathSet) => Promise<void>;
+      stopAndDrain: () => Promise<void>;
+    };
+    try {
+      await internal.start(paths);
+      const deadline = Date.now() + 5000;
+      while (!link.connected) {
+        if (Date.now() > deadline) throw new Error("timed out");
+        await Bun.sleep(10);
+      }
+      expect(refused).toBe(1);
+      expect(bearers).toEqual(["Bearer mch_live_new"]);
+      expect(config.current.lore.token).toBe("mch_live_new");
+      expect(state.current.machineId).toBe(MACHINE_ID);
+    } finally {
+      await internal.stopAndDrain();
+      await lore.stop(true);
       await rm(dir, { recursive: true, force: true });
     }
   });

@@ -264,7 +264,15 @@ export class Upgrader {
       // Killed with this Bay: the restart did happen, and the watch follows it.
       if (this.daemon.isStopping) return;
       callOff();
-      await this.layout.activate(install, from.version, from.bun);
+      // The disk that refuses this refuses the state too: nobody awaits this
+      // handler, and Lore is still owed the failure (#Q6926).
+      let links = "";
+      try {
+        await this.layout.activate(install, from.version, from.bun);
+      } catch (cause) {
+        this.log.error("The links could not be moved back", cause);
+        links = `; the links could not be moved back to ${from.version}, so its next start may run ${to.version}`;
+      }
       this.runners.reopen(Upgrader.UPGRADING_REASON);
       this.ledger.unfreeze();
       await this.failed(to.version, "restart", error);
@@ -275,7 +283,7 @@ export class Upgrader {
             id: commandId,
             status: "failed",
             reason:
-              `launchd did not restart Bay: ${(error as Error).message}`.slice(
+              `launchd did not restart Bay: ${(error as Error).message}${links}`.slice(
                 0,
                 2000,
               ),
@@ -296,7 +304,7 @@ export class Upgrader {
     ).slice(0, 2000);
     this.log.error(`Upgrade to ${version} failed: ${reason}`);
     if (this.state.current.upgrade && !this.state.isFrozen) {
-      await this.state.update((state) => {
+      await this.state.record((state) => {
         state.upgrade = undefined;
       });
     }

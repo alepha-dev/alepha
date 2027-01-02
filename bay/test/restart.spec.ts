@@ -33,6 +33,8 @@ async function setup(
     restartCmd?: string[];
     state?: Record<string, unknown>;
     send?: boolean;
+    /** Which of the restarter's state writes fail, the first being 1. */
+    refuseWrite?: (write: number) => boolean;
   } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "bay-restart-"));
@@ -110,6 +112,18 @@ async function setup(
   const state = alepha.inject(StateStore);
   await alepha.inject(ConfigStore).load(paths.config);
   await state.load(paths.state);
+  // The restarter's own writes only: the link writes the same state.
+  let writes = 0;
+  Object.assign(restarter, {
+    state: Object.assign(Object.create(state), {
+      update: async (change: Parameters<StateStore["update"]>[0]) => {
+        writes += 1;
+        if (!options.refuseWrite?.(writes)) return state.update(change);
+        change(state.current);
+        throw new Error("ENOSPC");
+      },
+    }),
+  });
   const running = daemon.run(paths);
   const until = async (what: () => unknown) => {
     const deadline = Date.now() + 5000;
@@ -207,6 +221,46 @@ describe("bay-restart", () => {
       expect(ctx.state.current.restart).toBeUndefined();
       // It did not restart: jobs are taken again (#Q5290) and ledger is unfrozen (#Q5447).
       expect(ctx.runners.closedFor).toBeUndefined();
+      expect(ctx.ledger.isFrozen).toBe(false);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("still fails the command when the supervisor refuses and state.json cannot be written (#Q6926)", async () => {
+    const ctx = await setup({
+      supervised: true,
+      restartCmd: ["false"],
+      refuseWrite: (write) => write > 1,
+    });
+    try {
+      await ctx.until(ctx.final);
+      expect(ctx.final()).toEqual(
+        expect.objectContaining({
+          status: "failed",
+          reason: expect.stringContaining("false failed"),
+        }),
+      );
+      expect(ctx.state.current.restart).toBeUndefined();
+      expect(ctx.runners.closedFor).toBeUndefined();
+      expect(ctx.ledger.isFrozen).toBe(false);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("does not restart when it cannot write down that it does, and forgets the restart (#Q6926)", async () => {
+    const ctx = await setup({ supervised: true, refuseWrite: () => true });
+    try {
+      await ctx.until(ctx.final);
+      expect(ctx.final()).toEqual(
+        expect.objectContaining({
+          status: "failed",
+          reason: expect.stringContaining("ENOSPC"),
+        }),
+      );
+      expect(ctx.restarts()).toBe(0);
+      expect(ctx.state.current.restart).toBeUndefined();
       expect(ctx.ledger.isFrozen).toBe(false);
     } finally {
       await ctx.cleanup();

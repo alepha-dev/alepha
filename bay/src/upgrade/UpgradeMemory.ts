@@ -22,7 +22,7 @@ export class UpgradeMemory {
   protected readonly state = $inject(StateStore);
 
   public async failed(version: string, step: UpgradeStep): Promise<void> {
-    await this.state.update((state) => {
+    await this.state.record((state) => {
       const memory = state.autoUpgrade;
       if (step === "install") {
         const before = memory.installFailures;

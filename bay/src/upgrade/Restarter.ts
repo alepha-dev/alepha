@@ -66,6 +66,11 @@ export class Restarter {
         } catch (error) {
           this.runners.reopen(Restarter.RESTARTING_REASON);
           this.ledger.unfreeze();
+          // Still held in memory: a later write would keep it, and the next
+          // Bay to start would say this restart was done (#Q6926).
+          await this.state.record((state) => {
+            state.restart = undefined;
+          });
           throw error;
         }
         setTimeout(() => {
@@ -73,7 +78,7 @@ export class Restarter {
             this.log.warn("The supervisor did not restart Bay", { error });
             this.runners.reopen(Restarter.RESTARTING_REASON);
             this.ledger.unfreeze();
-            await this.state.update((state) => {
+            await this.state.record((state) => {
               state.restart = undefined;
             });
             ack("failed", {

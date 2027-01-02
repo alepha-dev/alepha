@@ -129,7 +129,7 @@ export class MetricsReporter {
     const previous = this.state.current.metrics.units;
     if (units.length === 0) {
       if (Object.keys(previous).length > 0) {
-        await this.state.update((state) => {
+        await this.state.record((state) => {
           state.metrics.units = {};
         });
       }
@@ -152,7 +152,7 @@ export class MetricsReporter {
         changes.length > 0 ||
         Object.keys(previous).length !== Object.keys(current).length
       ) {
-        await this.state.update((state) => {
+        await this.state.record((state) => {
           state.metrics.units = current;
         });
       }

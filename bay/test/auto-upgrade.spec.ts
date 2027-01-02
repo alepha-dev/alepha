@@ -14,12 +14,15 @@ import { StateStore } from "../src/config/StateStore.ts";
 import { BayInfo } from "../src/core/BayInfo.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayPaths } from "../src/core/BayPaths.ts";
+import { ServiceManager } from "../src/core/ServiceManager.ts";
 import { Ledger, LedgerBusy } from "../src/daemon/Ledger.ts";
 import { AlephaBay } from "../src/index.ts";
 import { MachineInventory } from "../src/link/MachineInventory.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
 import { Runners } from "../src/runners/Runners.ts";
 import { AutoUpgrade } from "../src/upgrade/AutoUpgrade.ts";
+import { InstallLayout } from "../src/upgrade/InstallLayout.ts";
+import { RestartWatch } from "../src/upgrade/RestartWatch.ts";
 import { UpgradeMemory } from "../src/upgrade/UpgradeMemory.ts";
 import { Upgrader } from "../src/upgrade/Upgrader.ts";
 import { VersionInstaller } from "../src/upgrade/VersionInstaller.ts";
@@ -300,6 +303,75 @@ describe("AutoUpgrade", () => {
       kind: "upgrade-failed",
       data: { from: RUNNING, to: "1.3.0", step: "handoff" },
     });
+  });
+
+  it("says a restart launchd refused failed, to the command and as an event, when neither state.json nor the links can be written (#Q6926)", async () => {
+    const { alepha, real, upgrader, memory, state, runners, ledger } =
+      await create();
+    const frames: any[] = [];
+    alepha.inject(MachineLink).send = (frame) => void frames.push(frame);
+    alepha.inject(VersionInstaller).install = async () => ({
+      version: "1.3.0",
+      bun: "9.9.1",
+      dir: join(home, "missing"),
+    });
+    const services = alepha.inject(ServiceManager);
+    services.underLaunchd = () => true;
+    services.command = () => ({ cmd: ["launchctl"] });
+    services.run = async () => {
+      throw new Error("launchctl failed");
+    };
+    let calledOff = 0;
+    alepha.inject(RestartWatch).start = () => () => {
+      calledOff += 1;
+    };
+    const layout = alepha.inject(InstallLayout);
+    await layout.activate(layout.resolve("user"), RUNNING, "9.9.0");
+    const activate = layout.activate.bind(layout);
+    layout.activate = async (install, version, bun) => {
+      if (version === RUNNING) throw new Error("ENOSPC");
+      await activate(install, version, bun);
+    };
+
+    // The write before the restart passes, the ones after it do not.
+    let writes = 0;
+    const refusing = Object.assign(Object.create(state), {
+      update: async (change: Parameters<StateStore["update"]>[0]) => {
+        writes += 1;
+        if (writes === 1) return state.update(change);
+        change(state.current);
+        throw new Error("ENOSPC");
+      },
+    });
+    Object.assign(upgrader, { state: refusing });
+    Object.assign(memory, { state: refusing });
+
+    const commandId = "0193a9c2-6c55-7000-8000-0000000000d1";
+    expect(await real("1.3.0", { commandId })).toBe("restarting");
+    const deadline = Date.now() + 5000;
+    while (!frames.some((it) => it.type === "ack")) {
+      if (Date.now() > deadline) throw new Error("timed out");
+      await Bun.sleep(10);
+    }
+    expect(frames).toEqual([
+      expect.objectContaining({
+        kind: "upgrade-failed",
+        data: expect.objectContaining({ to: "1.3.0", step: "restart" }),
+      }),
+      {
+        type: "ack",
+        id: commandId,
+        status: "failed",
+        reason:
+          "launchd did not restart Bay: launchctl failed; the links could not be moved back to 1.2.0, so its next start may run 1.3.0",
+      },
+    ]);
+    expect(writes).toBe(3);
+    expect(calledOff).toBe(1);
+    expect(state.current.upgrade).toBeUndefined();
+    expect(memory.skips("1.3.0")).toBe(true);
+    expect(runners.closedFor).toBeUndefined();
+    expect(ledger.isFrozen).toBe(false);
   });
 
   describe("what it remembers across a start", () => {

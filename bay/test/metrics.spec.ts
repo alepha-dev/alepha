@@ -11,6 +11,7 @@ import { BunShellProvider, ShellProvider } from "alepha/system";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
+import { ServiceManager } from "../src/core/ServiceManager.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import {
   cpuPercent,
@@ -296,6 +297,40 @@ describe("the metrics module", () => {
       const spool = (link as unknown as { spool: Array<{ type: string }> })
         .spool;
       expect(spool.map((f) => f.type)).toEqual(["event"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("forgets the units no longer watched even when state.json cannot be written (#Q6926)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bay-metrics-units-"));
+    try {
+      const alepha = Alepha.create().with(AlephaServerLinksClient);
+      const reporter = alepha.inject(MetricsReporter);
+      const state = alepha.inject(StateStore);
+      await alepha.inject(ConfigStore).load(join(dir, "config.json"));
+      await writeFile(
+        join(dir, "state.json"),
+        JSON.stringify({ metrics: { units: { "a.service": "active" } } }),
+      );
+      await state.load(join(dir, "state.json"));
+      alepha.inject(ServiceManager).supervisor = () => "systemd";
+      let refused = 0;
+      Object.assign(reporter, {
+        paths: { mode: "user" },
+        state: Object.assign(Object.create(state), {
+          update: async (change: Parameters<StateStore["update"]>[0]) => {
+            change(state.current);
+            refused += 1;
+            throw new Error("ENOSPC");
+          },
+        }),
+      });
+
+      // Its timer awaits nothing: a rejection here would end Bay.
+      await reporter.pollUnits();
+      expect(refused).toBe(1);
+      expect(state.current.metrics.units).toEqual({});
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

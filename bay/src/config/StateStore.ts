@@ -70,6 +70,18 @@ export class StateStore {
     return next;
   }
 
+  /**
+   * Change the state, going on when `state.json` cannot be written (a full
+   * disk, a read-only mount): the change holds in memory, the failure is
+   * logged, and the next write carries it (#Q6925). For a write nobody awaits,
+   * where a rejection would end Bay and the apps it serves with it, or one
+   * that must not stop what follows. What has to be on disk before the next
+   * step uses {@link update}.
+   */
+  public async record(change: (state: BayState) => void): Promise<void> {
+    await this.update(change).catch(() => {});
+  }
+
   protected async persist(snapshot: BayState = this.state): Promise<void> {
     if (this.frozen || !this.path) {
       return;
