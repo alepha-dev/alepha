@@ -149,7 +149,7 @@ Per deployed environment, set `ADMIN_EMAIL` where that environment's variables l
 
 ### What's on, and what isn't
 
-`Realm.ts` turns on one feature, `apiKeys`, which the database alone can back. Audits and the session purge are not features: they always run. The other features (`notifications`, `avatars`, `parameters`, `oauth`) need a mailer, a bucket or their own configuration, so they stay off until you have wired the provider.
+`Realm.ts` turns on one feature, `apiKeys`, which the database alone can back. Audits and the session purge are not features: they always run. The other features (`notifications`, `avatars`, `parameters`, `oauth`) need a mailer, a bucket or their own configuration, so they stay off until you have wired the provider. `testAccounts` needs none of these and is off too: turn it on where tests sign in, see [Test accounts](/docs/guides-security-test-accounts).
 
 That is also why `verifyEmailRequired` and `resetPasswordAllowed` are `false`: both can only complete by sending a code, and a realm that asks for either while `notifications` is off is refused at boot. Turn on `notifications`, configure a mail provider, then turn them on.
 
