@@ -77,13 +77,13 @@ history: nothing records new ones.
 
 ## Events and prompt triggers
 
-Once a project is connected, **Settings ▸ Notifications** offers GitHub's
-event **Workflow run failed** (a workflow run failed on the default branch),
-to subscribe a member, Discord or a webhook to.
+Once a project is connected, **Settings ▸ Notifications** offers the event
+**Workflow run failed on the default branch**, to subscribe a member, Discord or
+a webhook to.
 
 The same events can start a [prompt](/lore/docs/agents-prompts). For example,
-a prompt on **Workflow run failed** can read the failing run and propose a
-fix.
+a prompt on **Workflow run failed on the default branch** can read the failing
+run and propose a fix.
 
 ## Workflows
 
