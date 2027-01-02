@@ -389,7 +389,8 @@ lost; what differs by runtime is only how soon anything looks at the row.
 
 | Setup                          | Retry lands                       |
 | ------------------------------ | --------------------------------- |
-| Node, either dispatcher        | at the backoff, on a local timer  |
+| Node, direct mode              | at the backoff, on a local timer  |
+| Node + `AlephaApiJobsQueue`    | at the backoff, held by the queue |
 | Workers + `AlephaApiJobsQueue` | at the backoff, held by the queue |
 | Workers, direct mode           | **at the next `sweepCron` tick**  |
 

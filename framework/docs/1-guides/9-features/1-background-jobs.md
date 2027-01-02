@@ -125,8 +125,8 @@ Every job declares a `name` and a `description`.
 - The description is one sentence saying what the job does, shown to operators
   in the admin, at most 255 characters. Neither is translated.
 
-The name is checked at registration, and `yarn check:conventions` checks that
-`system.` is used exactly where it belongs.
+The name's form is checked at registration. [`alepha check`](/docs/guides-testing-conventions)
+checks it in the source, and refuses `system.` in an application's job.
 
 **The name is the job's identity in `job_executions`.** Renaming a job loses its
 rows: its history, and any work queued or scheduled under the old name, are
@@ -245,11 +245,15 @@ The row's `scheduledAt` is the truth and the sweep is the backstop, so nothing
 can lose a retry. What varies by runtime is only **how soon** something looks
 at it:
 
-| Runtime                                   | Dispatch        | Retry lands                       |
-| ----------------------------------------- | --------------- | --------------------------------- |
-| Node, any dispatcher                      | direct or queue | at the backoff, on a local timer  |
-| Cloudflare Workers + `AlephaApiJobsQueue` | queue           | at the backoff, held by the queue |
-| Cloudflare Workers, no queue              | direct          | **next sweep tick** (see below)   |
+| Runtime                                   | Dispatch | Retry lands                         |
+| ----------------------------------------- | -------- | ----------------------------------- |
+| Node or Bun, no queue                     | direct   | at the backoff, on a local timer    |
+| Node or Bun + `AlephaApiJobsQueue`        | queue    | at the backoff, held by the queue\* |
+| Cloudflare Workers + `AlephaApiJobsQueue` | queue    | at the backoff, held by the queue   |
+| Cloudflare Workers, no queue              | direct   | **next sweep tick** (see below)     |
+
+\* On a local timer when the queue's backend takes no delay (see
+[What a transport does with a delay](#what-a-transport-does-with-a-delay)).
 
 The last row is a real limit, not an oversight. A timer armed after the
 response never fires on Workers - the isolate freezes once `waitUntil`
