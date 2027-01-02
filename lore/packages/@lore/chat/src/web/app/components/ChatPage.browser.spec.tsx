@@ -13,7 +13,7 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
-import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import {
   AlephaReactRouter,
@@ -24,7 +24,12 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
-import { ChatFeedKind, type ChatRoomResource } from "../../../schemas/index.ts";
+import {
+  ChatFeedKind,
+  type ChatMessageResource,
+  type ChatRoomResource,
+  type ChatServerFrame,
+} from "../../../schemas/index.ts";
 import { clearLastRoomHistory } from "../hooks/useChatRooms.ts";
 import { BotUiRegistry } from "../services/BotUiRegistry.ts";
 import { ChatFeedHub } from "../services/ChatFeedHub.ts";
@@ -51,6 +56,22 @@ const SECRET_ROOM: ChatRoomResource = {
   private: true,
 };
 
+const messageIn = (
+  room: ChatRoomResource,
+  id: number,
+  body: string,
+): ChatMessageResource => ({
+  id: `00000000-0000-7000-8000-00000000000${id}`,
+  roomId: room.id,
+  createdAt: "2026-12-18T12:00:00.000Z",
+  authorId: "00000000-0000-4000-8000-0000000000a1",
+  body,
+  mentions: [],
+  references: [],
+  reactions: [],
+  attachments: [],
+});
+
 const GONE = "This room does not exist, or it is private.";
 
 class FakeLinkProvider extends LinkProvider {
@@ -59,6 +80,13 @@ class FakeLinkProvider extends LinkProvider {
    */
   public rooms: ChatRoomResource[] = [GENERAL_ROOM];
   public roomReads = 0;
+  /**
+   * How a room's messages are read: a spec holds the answer here.
+   */
+  public messages: () => Promise<{
+    items: ChatMessageResource[];
+    hasMore: boolean;
+  }> = async () => ({ items: [], hasMore: false });
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
@@ -69,7 +97,7 @@ class FakeLinkProvider extends LinkProvider {
       },
       getChatUnreadCounts: async () => ({ items: [] }),
       listChatRoomMembers: async () => ({ items: [], agents: [] }),
-      listChatMessages: async () => ({ items: [], hasMore: false }),
+      listChatMessages: () => this.messages(),
       listBots: async () => ({ items: [], enabled: false, tools: [] }),
       getProjectUsers: async () => [],
       markChatRoomRead: async () => ({}),
@@ -317,4 +345,139 @@ describe("ChatPage navigation (#Q5604)", () => {
     await view.findByText(GONE, undefined, { timeout: 5000 });
     expect(view.queryByTestId("chat-composer")).toBeNull();
   });
+
+  /**
+   * The member is in the private room, and its messages are read when the
+   * spec says: each read waits in `answers`, oldest first (#Q6929).
+   */
+  const readingSecret = async () => {
+    const { alepha: a } = await boot(
+      makeRouterState("projectChatRoom", "/acme/chat/secret", {
+        projectSlug: "acme",
+        room: "secret",
+      }),
+    );
+    const links = a.inject(LinkProvider) as FakeLinkProvider;
+    links.rooms = [GENERAL_ROOM, SECRET_ROOM];
+    const answers: Array<(items: ChatMessageResource[]) => void> = [];
+    links.messages = () =>
+      new Promise((resolve) => {
+        answers.push((items) => resolve({ items, hasMore: false }));
+      });
+    const view = render(
+      <AlephaContext.Provider value={a}>
+        <TooltipProvider>
+          <DialogProvider>
+            <ChatLiveConnection projectId={1} />
+            <ChatPage />
+          </DialogProvider>
+        </TooltipProvider>
+      </AlephaContext.Provider>,
+    );
+    const frame = (data: ChatServerFrame) =>
+      act(async () => {
+        a.inject(MemberFeedHub).publish({ kind: ChatFeedKind.CHAT, data });
+      });
+    const shown = () =>
+      view.queryAllByTestId("chat-message").map((it) => it.textContent ?? "");
+    await view.findByTestId("chat-composer");
+    return { a, view, answers, frame, shown };
+  };
+
+  const created = (message: ChatMessageResource): ChatServerFrame => ({
+    type: "message.created",
+    projectId: 1,
+    roomId: message.roomId,
+    message,
+  });
+
+  it("shows a message that arrived while the room's first read was in flight", async ({
+    expect,
+  }) => {
+    const { answers, frame, shown } = await readingSecret();
+    const before = messageIn(SECRET_ROOM, 1, "said before");
+    const during = messageIn(SECRET_ROOM, 2, "members only");
+
+    await frame(created(during));
+    // Another room's message stays out of this one.
+    await frame(created(messageIn(GENERAL_ROOM, 3, "elsewhere")));
+    await act(async () => answers[0]([before]));
+
+    await waitFor(() => expect(shown()).toHaveLength(2));
+    expect(shown()[0]).toContain("said before");
+    expect(shown()[1]).toContain("members only");
+  });
+
+  it("draws it once when that read already had it", async ({ expect }) => {
+    const { answers, frame, shown } = await readingSecret();
+    const during = messageIn(SECRET_ROOM, 2, "members only");
+
+    await frame(created(during));
+    await act(async () => answers[0]([during]));
+
+    await waitFor(() => expect(shown()).toHaveLength(1));
+    expect(shown()[0]).toContain("members only");
+  });
+
+  it("keeps every change that arrived during the read, in order", async ({
+    expect,
+  }) => {
+    const { answers, frame, shown } = await readingSecret();
+    const before = messageIn(SECRET_ROOM, 1, "said before");
+    const during = messageIn(SECRET_ROOM, 2, "members onl");
+
+    await frame(created(during));
+    await frame({
+      ...created({ ...during, body: "members only" }),
+      type: "message.updated",
+    } as ChatServerFrame);
+    await frame({
+      type: "message.deleted",
+      projectId: 1,
+      roomId: SECRET_ROOM.id,
+      messageId: before.id,
+    });
+    await act(async () => answers[0]([before]));
+
+    // A deleted message nobody answered is not drawn.
+    await waitFor(() => expect(shown()).toHaveLength(1));
+    expect(shown()[0]).toContain("members only");
+  });
+
+  for (const { when, again } of [
+    {
+      when: "the feed reconnected",
+      again: (a: Alepha) => a.inject(MemberFeedHub).resync(),
+    },
+    {
+      // The entry stays on screen while it is read, and the answer replaces
+      // it whole.
+      when: "the network came back",
+      again: (a: Alepha) => a.inject(QueryCache).refetchMounted("reconnect"),
+    },
+  ]) {
+    it(`shows a message that arrived while the room was read again because ${when}`, async ({
+      expect,
+    }) => {
+      const { a, answers, frame, shown } = await readingSecret();
+      const before = messageIn(SECRET_ROOM, 1, "said before");
+      const during = messageIn(SECRET_ROOM, 2, "members only");
+      await act(async () => answers[0]([before]));
+      await waitFor(() => expect(shown()).toHaveLength(1));
+
+      await act(async () => again(a));
+      await waitFor(() => expect(answers).toHaveLength(2));
+      await frame(created(during));
+      await act(async () => answers[1]([before]));
+
+      await waitFor(() => expect(shown()).toHaveLength(2));
+      expect(shown()[1]).toContain("members only");
+
+      // What a later read answers replaces it: nothing kept is put back.
+      await act(async () => again(a));
+      await waitFor(() => expect(answers).toHaveLength(3));
+      await act(async () => answers[2]([before]));
+      await waitFor(() => expect(shown()).toHaveLength(1));
+    });
+  }
 });
