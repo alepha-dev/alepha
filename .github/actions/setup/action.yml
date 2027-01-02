@@ -176,23 +176,31 @@ runs:
         folder="$(yarn config get cacheFolder)"
         [ -n "$folder" ] || { echo "could not resolve the Yarn cache folder"; exit 1; }
         echo "folder=$folder" >> "$GITHUB_OUTPUT"
+        # The ISO week and the year it belongs to (`%G`, never `%Y`: the first
+        # days of January can be in the last week of the year before).
+        echo "week=$(date -u +%G-w%V)" >> "$GITHUB_OUTPUT"
       shell: bash
 
-    # Keyed on the lockfile, with a prefix fallback so a dependency bump warms
-    # from the previous install rather than downloading the whole tree again.
+    # Keyed on the week, not on the lockfile (#Q6885). Only the newest copy is
+    # ever read, and one copy per lockfile left five of 0.74 GB on `main` in a
+    # day, in a repository over GitHub's 10 GB limit. What the lockfile gained
+    # since the copy was saved is downloaded by the install; the prefix falls
+    # back to an earlier week's copy until this week has one.
     #
-    # Restore only (#Q6679). A run on any branch reads the caches of `main`, so
-    # a copy saved from `lore/land` too was 0.7 GB per lockfile for nothing, in
-    # a repository over GitHub's 10 GB limit. "Save Yarn downloads" below
-    # writes this key's one copy per lockfile, from `main`.
+    # Restore only (#Q6679): "Save Yarn downloads" below writes the copy, from
+    # `main` alone. A run on any branch reads it only while its own branch has
+    # no copy under this prefix, because GitHub searches the run's branch
+    # first, prefixes included, and every read puts off the copy's expiry.
+    # Hence `v2`: `lore/land` kept reading the one it saved before #Q6679.
+    # Change the prefix again if a branch other than `main` ever saves one.
     - name: Restore Yarn downloads
       if: steps.modules.outputs.cache-hit != 'true'
       id: yarn-downloads
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.yarn-cache.outputs.folder }}
-        key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
-        restore-keys: ${{ runner.os }}-yarn-
+        key: ${{ runner.os }}-yarn-v2-${{ steps.yarn-cache.outputs.week }}
+        restore-keys: ${{ runner.os }}-yarn-v2-
 
     # Retried on exactly one failure: Yarn dying with "The `onCancel` handler
     # was attached after the promise settled". That is got's retry path inside
@@ -239,9 +247,12 @@ runs:
       shell: bash
 
     # From `main` only, and from the one job per workflow that saves: see
-    # "Restore Yarn downloads". An exact hit has nothing new to save; a hit by
-    # the prefix is not one, and saves the new lockfile's copy. Nightly's one
-    # Windows job saves no `node_modules`, so its downloads are all it keeps.
+    # "Restore Yarn downloads". An exact hit means this week's copy is already
+    # saved, and a cache is never rewritten; a hit by the prefix is not one, and
+    # saves this week's. So `main` gains at most one copy a week per system,
+    # however often the lockfile changes, and the older ones expire unread.
+    # Nightly's one Windows job saves no `node_modules`, so its downloads are
+    # all it keeps.
     - name: Save Yarn downloads
       if: >-
         steps.modules.outputs.cache-hit != 'true' &&
