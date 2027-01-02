@@ -28,6 +28,7 @@ import {
   type JsonObject,
   setPath,
 } from "../helpers/colonPath.ts";
+import type { BayState } from "../schemas/stateSchema.ts";
 
 /**
  * What a command handler is given: the machine API, and the one way to say
@@ -377,7 +378,7 @@ export class MachineLink {
       this.stopHeartbeat();
       this.socket = undefined;
       this.track(
-        this.state.update((state) => {
+        this.record((state) => {
           state.lore.connected = false;
         }),
       );
@@ -435,11 +436,28 @@ export class MachineLink {
   }
 
   /**
-   * Keep a state write the stop must wait for, until it settles.
+   * Keep a state write the stop must wait for, until it settles. Nobody else
+   * awaits `work`: a rejection left unhandled would end Bay, and the apps it
+   * serves with it (#Q6925).
    */
   protected track(work: Promise<void>): void {
     this.handling.add(work);
-    void work.finally(() => this.handling.delete(work));
+    void work
+      .catch((error) => {
+        this.log.warn("The Lore link could not finish what it was doing", {
+          error,
+        });
+      })
+      .finally(() => this.handling.delete(work));
+  }
+
+  /**
+   * Change the state, going on when `state.json` cannot be written (a full
+   * disk, a read-only mount): the change holds in memory, the store logged
+   * the failure, and the next write carries it (#Q6925).
+   */
+  protected async record(change: (state: BayState) => void): Promise<void> {
+    await this.state.update(change).catch(() => {});
   }
 
   protected reconnect(): void {
@@ -492,7 +510,7 @@ export class MachineLink {
       const another =
         this.state.current.machineId !== undefined &&
         this.state.current.machineId !== message.machineId;
-      await this.state.update((state) => {
+      await this.record((state) => {
         if (another) {
           state.lore.configRevision = 0;
           state.lore.config = undefined;
@@ -614,7 +632,7 @@ export class MachineLink {
       );
       await this.config.replace(this.paths.config, next);
       await this.config.reload();
-      await this.state.update((state) => {
+      await this.record((state) => {
         state.lore.configRevision = frame.revision;
         state.lore.config = MachineLink.baselineOf(next);
         state.lore.lastConfigSyncAt = this.dateTime.nowISOString();
@@ -699,7 +717,7 @@ export class MachineLink {
         ...(succeeded ? {} : { step: upgrade.step ?? "handoff" }),
       },
     });
-    await this.state.update((state) => {
+    await this.record((state) => {
       state.upgrade = undefined;
     });
   }
@@ -720,7 +738,7 @@ export class MachineLink {
     this.settled.set(restart.commandId, frame);
     this.logAck(frame, "bay-restart");
     this.send(frame);
-    await this.state.update((state) => {
+    await this.record((state) => {
       state.restart = undefined;
     });
   }

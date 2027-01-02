@@ -17,6 +17,7 @@ import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { Ledger } from "../src/daemon/Ledger.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
+import type { BayState } from "../src/schemas/stateSchema.ts";
 
 /**
  * The Bay half of the link, against a socket that speaks Lore's frames: the
@@ -188,6 +189,7 @@ async function setup(
     held,
     state,
     config,
+    link,
     cleanup,
   };
 }
@@ -565,6 +567,76 @@ describe("the Lore link", () => {
       await ctx.cleanup();
     }
     expect(welcomeWritten).toBe(true);
+  });
+
+  it("goes on when state.json cannot be written: a welcome settles the upgrade and the restart and runs its listeners, a push is applied, and a link that drops comes back (#Q6925)", async () => {
+    const UPGRADE_ID = "0193a9c2-6c55-7000-8000-0000000000c2";
+    const RESTART_ID = "0193a9c2-6c55-7000-8000-0000000000c3";
+    const at = "2027-01-02T00:00:00.000Z";
+    const ctx = await setup({
+      push: { metrics: { interval: "30s" } },
+      state: {
+        upgrade: { from: "0.0.1", to: "0.0.2", at, commandId: UPGRADE_ID },
+        restart: { commandId: RESTART_ID, at, pid: process.pid + 1 },
+      },
+    });
+    // The link's own writes only: in a whole run, other modules write the
+    // same state as they start, which is not what this is about.
+    const refused: BayState[] = [];
+    Object.assign(ctx.link, {
+      state: {
+        get current() {
+          return ctx.state.current;
+        },
+        update: async (change: (state: BayState) => void) => {
+          change(ctx.state.current);
+          refused.push(structuredClone(ctx.state.current));
+          throw new Error("ENOSPC");
+        },
+      },
+    });
+    let welcomes = 0;
+    ctx.link.onWelcome(() => {
+      welcomes += 1;
+    });
+    const acked = (id: string) =>
+      ctx.received.some(
+        (f) => f.type === "ack" && f.id === id && f.status !== "running",
+      );
+    try {
+      await ctx.until(() => welcomes > 0);
+      await ctx.until(() => acked(UPGRADE_ID) && acked(RESTART_ID));
+      expect(ctx.state.current.upgrade).toBeUndefined();
+      expect(ctx.state.current.restart).toBeUndefined();
+
+      // The daemon runs the config pushed: it is never said to be refused.
+      await ctx.until(() => ctx.received.some((f) => f.type === "config-ack"));
+      expect(ctx.received.find((f) => f.type === "config-ack")).toEqual({
+        type: "config-ack",
+        revision: 3,
+        status: "applied",
+      });
+      expect(ctx.config.current.metrics.interval).toBe("30s");
+      expect(ctx.state.current.lore.configRevision).toBe(3);
+
+      // The write made as the link closes fails too. A rejection nobody
+      // handles, here or above, fails the run.
+      const before = refused.length;
+      (ctx.link as unknown as { socket: WebSocket }).socket.close();
+      await ctx.until(() =>
+        refused.slice(before).some((state) => !state.lore.connected),
+      );
+      await ctx.until(() => ctx.state.current.lore.connected);
+
+      // Whatever else may fail in what the stop waits for ends Bay no more.
+      const link = ctx.link as unknown as {
+        track: (work: Promise<void>) => void;
+      };
+      link.track(Promise.reject(new Error("EIO")));
+      await Bun.sleep(20);
+    } finally {
+      await ctx.cleanup();
+    }
   });
 
   it("strips apps:backup:signingKey from hello and preserves a host-pinned key across Lore pushes (#Q5440)", () => {
