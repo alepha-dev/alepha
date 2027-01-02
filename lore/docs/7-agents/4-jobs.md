@@ -144,6 +144,14 @@ run it again after you install a tool somewhere new.
 There is no sandbox: the app a job starts and the browser it opens reach
 whatever the jobs user reaches, on this machine and on the network.
 
+Docker is the exception: a job cannot use it until you turn on **Docker
+access**, under **Runners** on the machine's **Settings** tab (`runners:docker`,
+off by default).
+
+⚠️ **Docker access** is for every job on the machine, AI jobs included, and a job
+that uses Docker can become root on the machine. See
+[Docker in jobs](/bay/docs/guides-lore-connector#docker-in-jobs).
+
 **3. Turn runners on.**
 
 ```bash
@@ -169,7 +177,9 @@ project with no repository, where its job finds no code prepared and clones it
 as the project says. Jobs that only read the code share a workspace; a job that
 changes code has its workspace to itself. A triage or a review never waits
 behind a job that works a quest, and a chat session stays warm for 3 minutes of
-idle time between turns.
+idle time between turns. A CI job marked **Exclusive** takes every write slot of
+its machine, so jobs that change code wait there until it ends: see
+[A job that runs alone](/lore/docs/build-ci#a-job-that-runs-alone).
 
 **Check the machine.** `sudo bay doctor` checks the jobs user, that an agent CLI
 is installed, that the tools only the machine signs in are signed in, and that
@@ -1017,6 +1027,7 @@ agent reads it until a member trusts it.**
   Lore holds the agent account's secret, sealed, to send it with jobs, and
   never shows it again.
 
-What Lore does keep: the prompt it sent and the job's log, up to a size cap.
-Past the cap, the log keeps the run's start and its latest part, and says how
-much it left out between them: the page still follows a long run to its end.
+What Lore does keep, for a time: the prompt it sent, for 90 days after the job
+ends, and the job's log, for 30 days and up to a size cap. Past the cap, the log
+keeps the run's start and its latest part, and says how much it left out between
+them: the page still follows a long run to its end.

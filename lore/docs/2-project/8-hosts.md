@@ -122,6 +122,13 @@ was offline), the machine logs the keys and sends them to Lore as a
 `config.overridden` event, listed with the machine's events in its details
 (`lore machine get`, `machine_get`).
 
+**Docker access**, under **Runners**, lets the machine's jobs use Docker
+(`runners:docker`, off by default).
+
+⚠️ It is for every job on the machine, AI jobs included, and a job that uses
+Docker can become root on the machine. See
+[Docker in jobs](/bay/docs/guides-lore-connector#docker-in-jobs).
+
 Deploys go to a machine that reports the `apps` module, turned on either way:
 
 ```json
