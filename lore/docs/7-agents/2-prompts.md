@@ -146,10 +146,14 @@ Lore never holds a password, and nobody answers a run. So the tests and
 **Explore as a persona** never play a deployed copy: the agent builds the app
 and starts it on `127.0.0.1` with the environment the prompt carries
 (throwaway secrets and the personas it plays), then signs in on its login
-page, by the persona picker or the form it posts, with no password and no
-sign-up. What it cannot reach that way is recorded as not run, with the
-reason. See [Tests and runs](/lore/docs/plan-verify). They need the **Prompts**
-capability, like every prompt.
+page, with **Use a test account** or the form it posts, with no password and no
+sign-up. The app's realm must take test accounts
+(`features: { testAccounts: true }`, see
+[Signing in as a persona](/lore/docs/plan-personas#signing-in-as-a-persona)):
+without them, every criterion that needs a role is recorded as not run. So is
+anything else the agent cannot reach that way, with the reason. See
+[Tests and runs](/lore/docs/plan-verify). They need the **Prompts** capability,
+like every prompt.
 
 **Dependency update** is written to run unattended, every day if you schedule
 it. It uses the package manager the lockfile at the repository's root names,
