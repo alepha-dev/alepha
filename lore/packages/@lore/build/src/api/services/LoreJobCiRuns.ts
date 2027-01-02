@@ -20,6 +20,7 @@ import { NotFoundError } from "alepha/server";
 import { type CodeCiJobRow, codeCiJobs } from "../entities/codeCiJobs.ts";
 import { type CodeCiRunRow, codeCiRuns } from "../entities/codeCiRuns.ts";
 import { CI_JOB_TERMINAL, type CiJobStatus } from "../schemas/ciRunValues.ts";
+import { CiJobOrder } from "./CiJobOrder.ts";
 import type { CiLogEntry, CiLogStep } from "./CiLogFold.ts";
 import { CiLogFollower } from "./CiLogFollower.ts";
 
@@ -89,7 +90,7 @@ export class LoreJobCiRuns {
     if (rows.length === 0) return [];
     const jobs = await this.ciJobs.findMany({
       where: { runId: { inArray: rows.map((it) => it.id) } },
-      orderBy: [{ column: "createdAt", direction: "asc" }],
+      orderBy: CiJobOrder.BY_INSERTION,
     });
     const machineIds = [
       ...new Set(jobs.flatMap((it) => (it.machineId ? [it.machineId] : []))),
@@ -109,10 +110,7 @@ export class LoreJobCiRuns {
       rows.map((row) =>
         this.toRun(
           row,
-          this.inOrder(
-            row,
-            jobs.filter((it) => it.runId === row.id),
-          ),
+          jobs.filter((it) => it.runId === row.id),
           usual.get(LoreJobCiRuns.pipelineKey(row)),
           slugs,
         ),
@@ -144,17 +142,6 @@ export class LoreJobCiRuns {
 
   protected static pipelineKey(run: CodeCiRunRow): string {
     return `${run.repositoryId}:${run.pipelineSlug}`;
-  }
-
-  /**
-   * The jobs as the pipeline declares them: they were created at once, so
-   * their dates say nothing of their order.
-   */
-  protected inOrder(run: CodeCiRunRow, jobs: CodeCiJobRow[]): CodeCiJobRow[] {
-    const keys = Object.keys(run.snapshot);
-    return jobs.toSorted(
-      (a, b) => keys.indexOf(a.jobKey) - keys.indexOf(b.jobKey),
-    );
   }
 
   /**

@@ -354,6 +354,7 @@ export { CiOrchestratorService } from "./services/CiOrchestratorService.ts";
 export { CiPipelineService } from "./services/CiPipelineService.ts";
 export { CiPipelineValidator } from "./services/CiPipelineValidator.ts";
 export { CiSchedule } from "./services/CiSchedule.ts";
+export { CiJobOrder } from "./services/CiJobOrder.ts";
 export { CiExclusiveLine } from "./services/CiExclusiveLine.ts";
 export { CiRunnerPoolService } from "./services/CiRunnerPoolService.ts";
 export { CiSchedulerService } from "./services/CiSchedulerService.ts";

@@ -26,6 +26,7 @@ import { type CodeCiRunRow, codeCiRuns } from "../entities/codeCiRuns.ts";
 import { codeRepositories } from "../entities/codeRepositories.ts";
 import { CI_RUN_TERMINAL } from "../schemas/ciRunValues.ts";
 import { CiExclusiveLine } from "./CiExclusiveLine.ts";
+import { CiJobOrder } from "./CiJobOrder.ts";
 import { CiOrchestratorService } from "./CiOrchestratorService.ts";
 import { CiRunnerPoolService } from "./CiRunnerPoolService.ts";
 import { CiSecretService } from "./CiSecretService.ts";
@@ -812,10 +813,7 @@ export class CiSchedulerService {
       where: ranked as never,
       // The jobs of a run share their `createdAt`: their ids, which grow in the
       // order they were inserted, tell them apart (#Q6889).
-      orderBy: [
-        { column: "createdAt", direction: "asc" },
-        { column: "id", direction: "asc" },
-      ],
+      orderBy: CiJobOrder.BY_INSERTION,
     });
   }
 

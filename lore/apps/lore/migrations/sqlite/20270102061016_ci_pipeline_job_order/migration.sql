@@ -1,0 +1,1 @@
+ALTER TABLE `code_ci_pipelines` ADD `job_order` text;

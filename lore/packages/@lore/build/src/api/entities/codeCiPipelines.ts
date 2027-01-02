@@ -30,6 +30,9 @@ export const codeCiPipelines = $entity({
     enabled: db.default(z.boolean(), true),
     triggers: ciPipelineTriggersSchema,
     jobs: z.record(z.string(), ciPipelineJobSchema),
+    // The keys of `jobs` as they were written, which `jsonb` does not keep
+    // (`CiJobOrder`). None on a pipeline last saved before it.
+    jobOrder: z.array(z.string()).optional(),
     // When its `schedule` trigger runs it next, in UTC (#Q6613). None without
     // that trigger, or while it is disabled.
     nextRunAt: z.string().optional(),

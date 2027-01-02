@@ -30,6 +30,7 @@ import type { CiPipelinePreset } from "../schemas/ciPipelinePresetSchema.ts";
 import type { CiPipeline } from "../schemas/ciPipelineSchema.ts";
 import type { CiPipelineUpdate } from "../schemas/ciPipelineUpdateSchema.ts";
 import { BuildAudits } from "./BuildAudits.ts";
+import { CiJobOrder } from "./CiJobOrder.ts";
 import { CiPipelineValidator } from "./CiPipelineValidator.ts";
 import { CiSchedule } from "./CiSchedule.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
@@ -230,6 +231,7 @@ export class CiPipelineService {
       triggers: body.triggers,
       ...(nextRunAt ? { nextRunAt } : {}),
       jobs: body.jobs,
+      jobOrder: Object.keys(body.jobs),
       ...(user?.id ? { updatedBy: user.id } : {}),
     });
     await this.audits.ci.logSuccess("pipeline-create", {
@@ -280,6 +282,7 @@ export class CiPipelineService {
         existing,
       ),
       jobs: nextJobs,
+      ...(body.jobs ? { jobOrder: Object.keys(body.jobs) } : {}),
       ...(user?.id ? { updatedBy: user.id } : {}),
     });
     await this.audits.ci.logSuccess("pipeline-update", {
@@ -399,7 +402,7 @@ export class CiPipelineService {
       name: row.name,
       enabled: row.enabled,
       triggers: row.triggers,
-      jobs: row.jobs,
+      jobs: CiJobOrder.restore(row.jobs, row.jobOrder),
       updatedBy: row.updatedBy ?? null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,

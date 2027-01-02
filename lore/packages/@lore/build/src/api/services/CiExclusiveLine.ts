@@ -7,6 +7,7 @@ import { $repository } from "alepha/orm";
 import { type CodeCiJobRow, codeCiJobs } from "../entities/codeCiJobs.ts";
 import { type CodeCiRunRow, codeCiRuns } from "../entities/codeCiRuns.ts";
 import { CI_RUN_TERMINAL } from "../schemas/ciRunValues.ts";
+import { CiJobOrder } from "./CiJobOrder.ts";
 import { type CiRunner, CiRunnerPoolService } from "./CiRunnerPoolService.ts";
 import { CiSchedulerService } from "./CiSchedulerService.ts";
 
@@ -97,10 +98,7 @@ export class CiExclusiveLine {
         exclusive: { eq: true },
         status: { inArray: ["queued", "running"] },
       },
-      orderBy: [
-        { column: "createdAt", direction: "asc" },
-        { column: "id", direction: "asc" },
-      ],
+      orderBy: CiJobOrder.BY_INSERTION,
     });
     if (rows.length === 0) return { lines, aside };
 

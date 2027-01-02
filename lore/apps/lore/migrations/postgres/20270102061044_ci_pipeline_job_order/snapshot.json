@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "03eaa4af-6bc0-4dfd-92c1-b391401dd4a4",
+  "prevIds": ["24a5016a-6f30-41fc-bc22-98ab4d5fad17"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "code_ci_pipelines", "job_order"],
+      "writes": [
+        "s|col|public.code_ci_pipelines.job_order",
+        "n|col|public.code_ci_pipelines.job_order",
+        "e|col|public.code_ci_pipelines.job_order"
+      ],
+      "reads": ["n|tbl|public.code_ci_pipelines", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_pipelines",
+        "name": "job_order",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

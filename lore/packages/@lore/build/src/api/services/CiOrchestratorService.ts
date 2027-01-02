@@ -52,6 +52,7 @@ import {
 import { BuildAudits } from "./BuildAudits.ts";
 import { type CiExclusiveJob, CiExclusiveLine } from "./CiExclusiveLine.ts";
 import { CiGlobMatcher } from "./CiGlobMatcher.ts";
+import { CiJobOrder } from "./CiJobOrder.ts";
 import { CiPipelineService } from "./CiPipelineService.ts";
 import { type CiRunner, CiRunnerPoolService } from "./CiRunnerPoolService.ts";
 import { CiSchedule } from "./CiSchedule.ts";
@@ -337,7 +338,7 @@ export class CiOrchestratorService {
             this.pools.runnersOf(projectId),
             this.ciJobs.findMany({
               where: { runId: { inArray: waiting.map((row) => row.id) } },
-              orderBy: [{ column: "createdAt", direction: "asc" }],
+              orderBy: CiJobOrder.BY_INSERTION,
             }),
           ])
         : [[], []];
@@ -950,7 +951,12 @@ export class CiOrchestratorService {
     const original = await this.resolveRunRow(projectId, repo.id, runRef);
     const originalJobs = await this.ciJobs.findMany({
       where: { runId: { eq: original.id } },
+      orderBy: CiJobOrder.BY_INSERTION,
     });
+    const snapshot = CiJobOrder.restore(
+      original.snapshot,
+      originalJobs.map((job) => job.jobKey),
+    );
 
     const startedByJobId = await this.callingJob(user);
     const runNumber = await this.codeCiRunNumber.next(String(repo.id));
@@ -972,45 +978,41 @@ export class CiOrchestratorService {
             ? { pullRequestNumber: original.pullRequestNumber }
             : {}),
           ...(original.inputs ? { inputs: original.inputs } : {}),
-          snapshot: original.snapshot,
+          snapshot,
           status: "queued",
           ...(startedByJobId ? { startedByJobId } : {}),
           ...(user?.id ? { triggeredBy: user.id } : {}),
         });
 
-        const jobPayloads = Object.entries(original.snapshot).map(
-          ([jobKey, jobDef]) => {
-            const prev = originalByKey.get(jobKey);
-            if (options.failedOnly && prev && prev.status === "succeeded") {
-              // Intentionally omit `hostJobId` so `ciRunTargetsForJobs` never
-              // sees duplicate `hostJobId` rows across runs (#Q5728).
-              return {
-                runId: createdRun.id,
-                jobKey,
-                name: jobDef.name ?? jobKey,
-                ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
-                status: "succeeded" as const,
-                ...(prev.machineId ? { machineId: prev.machineId } : {}),
-                ...(prev.startedAt ? { startedAt: prev.startedAt } : {}),
-                ...(prev.endedAt ? { endedAt: prev.endedAt } : {}),
-                ...(prev.exitCode !== undefined
-                  ? { exitCode: prev.exitCode }
-                  : {}),
-                ...(prev.stepsSummary
-                  ? { stepsSummary: prev.stepsSummary }
-                  : {}),
-              };
-            }
+        const jobPayloads = Object.entries(snapshot).map(([jobKey, jobDef]) => {
+          const prev = originalByKey.get(jobKey);
+          if (options.failedOnly && prev && prev.status === "succeeded") {
+            // Intentionally omit `hostJobId` so `ciRunTargetsForJobs` never
+            // sees duplicate `hostJobId` rows across runs (#Q5728).
             return {
               runId: createdRun.id,
               jobKey,
               name: jobDef.name ?? jobKey,
               ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
-              status: "queued" as const,
-              ...(jobDef.exclusive ? { exclusive: true } : {}),
+              status: "succeeded" as const,
+              ...(prev.machineId ? { machineId: prev.machineId } : {}),
+              ...(prev.startedAt ? { startedAt: prev.startedAt } : {}),
+              ...(prev.endedAt ? { endedAt: prev.endedAt } : {}),
+              ...(prev.exitCode !== undefined
+                ? { exitCode: prev.exitCode }
+                : {}),
+              ...(prev.stepsSummary ? { stepsSummary: prev.stepsSummary } : {}),
             };
-          },
-        );
+          }
+          return {
+            runId: createdRun.id,
+            jobKey,
+            name: jobDef.name ?? jobKey,
+            ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
+            status: "queued" as const,
+            ...(jobDef.exclusive ? { exclusive: true } : {}),
+          };
+        });
         const jobs =
           jobPayloads.length > 0
             ? await this.ciJobs.createMany(jobPayloads)
@@ -1204,6 +1206,10 @@ export class CiOrchestratorService {
     inputs?: Record<string, string | boolean>;
     triggeredBy?: string;
   }): Promise<CodeCiRunRow> {
+    const definitions = CiJobOrder.restore(
+      input.pipeline.jobs,
+      "jobOrder" in input.pipeline ? input.pipeline.jobOrder : undefined,
+    );
     const runNumber = await this.codeCiRunNumber.next(String(input.repo.id));
     const { run, createdJobs } = await this.database.transactional(async () => {
       const createdRun = await this.runs.create({
@@ -1221,12 +1227,12 @@ export class CiOrchestratorService {
           ? { startedByJobId: input.startedByJobId }
           : {}),
         ...(input.inputs ? { inputs: input.inputs } : {}),
-        snapshot: input.pipeline.jobs,
+        snapshot: definitions,
         status: "queued",
         ...(input.triggeredBy ? { triggeredBy: input.triggeredBy } : {}),
       });
 
-      const jobPayloads = Object.entries(input.pipeline.jobs).map(
+      const jobPayloads = Object.entries(definitions).map(
         ([jobKey, jobDef]) => ({
           runId: createdRun.id,
           jobKey,
@@ -1937,7 +1943,7 @@ export class CiOrchestratorService {
   protected async toDetail(row: CodeCiRunRow): Promise<CiRunDetail> {
     const jobs = await this.ciJobs.findMany({
       where: { runId: { eq: row.id } },
-      orderBy: [{ column: "createdAt", direction: "asc" }],
+      orderBy: CiJobOrder.BY_INSERTION,
     });
     const machineIds = [
       ...new Set(jobs.map((j) => j.machineId).filter(Boolean) as string[]),

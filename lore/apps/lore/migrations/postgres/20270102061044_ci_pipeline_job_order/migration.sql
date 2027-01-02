@@ -1,0 +1,1 @@
+ALTER TABLE "code_ci_pipelines" ADD COLUMN "job_order" text[];
