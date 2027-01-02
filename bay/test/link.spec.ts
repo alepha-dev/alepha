@@ -26,6 +26,22 @@ import { MachineLink } from "../src/link/MachineLink.ts";
 const MACHINE_ID = "0193a9c2-6c55-7000-8000-000000000001";
 const COMMAND_ID = "0193a9c2-6c55-7000-8000-0000000000c1";
 
+/**
+ * A link whose reads of `config.json` for Lore, after the one at start, wait
+ * on or fail by `reread` before they give what they read.
+ */
+class HeldReadLink extends MachineLink {
+  public reread: () => Promise<void> = async () => {};
+  protected reads = 0;
+
+  protected override async readReported() {
+    const read = await super.readReported();
+    this.reads += 1;
+    if (this.reads > 1) await this.reread();
+    return read;
+  }
+}
+
 async function setup(
   options: {
     quiet?: boolean;
@@ -37,6 +53,8 @@ async function setup(
     state?: Record<string, unknown>;
     /** Called with the state store before the daemon starts. */
     prepare?: (state: StateStore) => void;
+    /** Awaited after each read of `config.json` for Lore but the first. */
+    reread?: () => Promise<void>;
     /** The command Lore sends holds the ledger, frozen from the start. */
     duringUpgrade?: boolean;
   } = {},
@@ -51,6 +69,7 @@ async function setup(
     dataDir: dir,
   };
   const received: Array<Record<string, any>> = [];
+  const sockets = new Set<Bun.ServerWebSocket<undefined>>();
   const lore = Bun.serve({
     port: 0,
     fetch(request, server) {
@@ -66,6 +85,8 @@ async function setup(
         : new Response("no", { status: 400 });
     },
     websocket: {
+      open: (ws) => void sockets.add(ws),
+      close: (ws) => void sockets.delete(ws),
       message(ws, raw) {
         const frame = JSON.parse(String(raw));
         received.push(frame);
@@ -105,8 +126,11 @@ async function setup(
   if (options.state) {
     await writeFile(paths.state, JSON.stringify(options.state));
   }
-  const alepha = Alepha.create().with(AlephaServerLinksClient);
-  const link = alepha.inject(MachineLink);
+  const alepha = Alepha.create()
+    .with({ provide: MachineLink, use: HeldReadLink })
+    .with(AlephaServerLinksClient);
+  const link = alepha.inject(HeldReadLink);
+  if (options.reread) link.reread = options.reread;
   const daemon = alepha.inject(BayDaemon);
   const config = alepha.inject(ConfigStore);
   const state = alepha.inject(StateStore);
@@ -128,10 +152,16 @@ async function setup(
   );
   if (options.duringUpgrade) ledger.freeze();
   const running = daemon.run(paths);
+  // Catches a hang, within the 30 s of the test: a runner whose disk or event
+  // loop stalled for 3 s is late, not wrong (#Q6924).
   const until = async (what: () => boolean) => {
-    const deadline = Date.now() + 3000;
+    const deadline = Date.now() + 20_000;
     while (!what()) {
-      if (Date.now() > deadline) throw new Error("timed out");
+      if (Date.now() > deadline) {
+        throw new Error(
+          `timed out, having received ${JSON.stringify(received)}`,
+        );
+      }
       await Bun.sleep(20);
     }
   };
@@ -143,6 +173,14 @@ async function setup(
   };
   return {
     paths,
+    /** Send a frame from Lore's side. */
+    say: (frame: Record<string, unknown>) => {
+      for (const ws of sockets) ws.send(JSON.stringify(frame));
+    },
+    /** Cut the link from Lore's side, as a network that drops. */
+    drop: () => {
+      for (const ws of sockets) ws.terminate();
+    },
     received,
     until,
     runs: () => runs,
@@ -287,6 +325,115 @@ describe("the Lore link", () => {
       expect(written.apps.ingress.cloudflare.tunnelToken).toBe("tok");
       // The hello after the push names the revision it applied, with what
       // the file holds now.
+      await ctx.until(() =>
+        ctx.received.some((f) => f.type === "hello" && f.configRevision === 3),
+      );
+      expect(
+        ctx.received.find((f) => f.type === "hello" && f.configRevision === 3)
+          ?.config,
+      ).toEqual({ metrics: { interval: "30s" } });
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("says hello with the config it applied when config.json cannot be read after the push (#Q6924)", async () => {
+    const ctx = await setup({
+      push: { metrics: { interval: "30s" } },
+      reread: async () => {
+        throw new Error("EIO");
+      },
+    });
+    try {
+      await ctx.until(() =>
+        ctx.received.some((f) => f.type === "hello" && f.configRevision === 3),
+      );
+      expect(
+        ctx.received.find((f) => f.type === "hello" && f.configRevision === 3)
+          ?.config,
+      ).toEqual({ metrics: { interval: "30s" } });
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("never names a revision with the config before it, on a link that drops right after a push (#Q6924)", async () => {
+    const held = Promise.withResolvers<void>();
+    const ctx = await setup({
+      push: { metrics: { interval: "30s" } },
+      reread: () => held.promise,
+    });
+    try {
+      await ctx.until(() => ctx.received.some((f) => f.type === "config-ack"));
+      ctx.drop();
+      await ctx.until(() =>
+        ctx.received.some((f) => f.type === "hello" && f.configRevision === 3),
+      );
+      // Lore takes the config of a hello at its revision as its copy.
+      expect(
+        ctx.received.find((f) => f.type === "hello" && f.configRevision === 3)
+          ?.config,
+      ).toEqual({ metrics: { interval: "30s" } });
+    } finally {
+      held.resolve();
+      await ctx.cleanup();
+    }
+  });
+
+  it("drops a read begun before a push that ends after it (#Q6924)", async () => {
+    const slow = Promise.withResolvers<void>();
+    let rereads = 0;
+    const ctx = await setup({
+      quiet: true,
+      // The first is the local change's; the push's own read is not held.
+      reread: async () => {
+        rereads += 1;
+        if (rereads === 1) await slow.promise;
+      },
+    });
+    const hellos = () => ctx.received.filter((f) => f.type === "hello");
+    try {
+      await ctx.until(() => hellos().length === 1);
+      await ctx.config.set(ctx.paths.config, "metrics:interval", "1m");
+      await ctx.config.reload();
+      await ctx.until(() => rereads === 1);
+      ctx.say({
+        type: "config",
+        revision: 3,
+        config: { metrics: { interval: "30s" } },
+      });
+      await ctx.until(() => hellos().length === 2);
+      slow.resolve();
+      await Bun.sleep(100);
+      expect(hellos().map((f) => [f.configRevision, f.config])).toEqual([
+        [0, { metrics: { interval: "5m" } }],
+        [3, { metrics: { interval: "30s" } }],
+      ]);
+    } finally {
+      slow.resolve();
+      await ctx.cleanup();
+    }
+  });
+
+  it("says hello after a push whose revision state.json could not take (#Q6924)", async () => {
+    const ctx = await setup({
+      push: { metrics: { interval: "30s" } },
+      prepare: (state) => {
+        const store = state as unknown as {
+          persist: (snapshot: any) => Promise<void>;
+        };
+        const persist = store.persist.bind(store);
+        let failed = false;
+        store.persist = async (snapshot) => {
+          if (snapshot.lore.configRevision === 3 && !failed) {
+            failed = true;
+            throw new Error("ENOSPC");
+          }
+          await persist(snapshot);
+        };
+      },
+    });
+    try {
       await ctx.until(() =>
         ctx.received.some((f) => f.type === "hello" && f.configRevision === 3),
       );

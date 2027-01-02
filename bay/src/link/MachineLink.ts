@@ -129,6 +129,8 @@ export class MachineLink {
   protected helloConfig?: string;
   /** What `config.json` holds for Lore to copy, read at each change. */
   protected reported?: JsonObject;
+  /** Counts the changes of `reported`, so a read begun before one is dropped. */
+  protected reportedVersion = 0;
   /** Lore's configs being written, each of which says hello itself after. */
   protected applying = 0;
   /**
@@ -616,6 +618,11 @@ export class MachineLink {
         state.lore.configRevision = frame.revision;
         state.lore.config = MachineLink.baselineOf(next);
         state.lore.lastConfigSyncAt = this.dateTime.nowISOString();
+        // With the revision, never after it: a hello at this revision (a
+        // reconnect, or a read below that fails) carrying the config before
+        // it would have Lore take the old one as its copy (#Q6924).
+        this.reported = MachineLink.reportedConfig(next);
+        this.reportedVersion += 1;
       });
       this.send({
         type: "config-ack",
@@ -648,12 +655,12 @@ export class MachineLink {
           2000,
         ),
       });
-      return;
     } finally {
       this.applying -= 1;
     }
     // The hello names the revision now applied, so Lore takes the config as
-    // its copy rather than sending it again.
+    // its copy rather than sending it again. After a refusal too: a key set
+    // here meanwhile left its hello to this one.
     if (this.applying === 0) {
       await this.helloIfChanged();
     }
@@ -741,15 +748,23 @@ export class MachineLink {
 
   /**
    * Reads `config.json` again and says hello when its modules or what Lore
-   * copies of it changed since the last one.
+   * copies of it changed since the last one. A read that fails does not lose
+   * the hello: it says what is already known, a push just applied or a module
+   * turned on (#Q6924).
    */
   protected async helloIfChanged(): Promise<void> {
+    this.reportedVersion += 1;
+    const version = this.reportedVersion;
+    let read = this.reported;
     try {
-      this.reported = await this.readReported();
+      read = await this.readReported();
     } catch (error) {
       this.log.warn("config.json could not be read for Lore", { error });
-      return;
     }
+    // A push being applied, or a later read, says hello itself: what this one
+    // read may be older, and would be named with the newer revision.
+    if (this.applying > 0 || version !== this.reportedVersion) return;
+    this.reported = read;
     if (
       this.modules().join() !== this.helloModules?.join() ||
       JSON.stringify(this.reported ?? {}) !== this.helloConfig
