@@ -26,8 +26,9 @@ The other ingress modes, `caddy` and `none`, are in
 
 ## Turning it on
 
-In Lore, on the machine's **Ingress** tab, pick **Cloudflare tunnel** and a
-Cloudflare account serving `ingress`, or from a shell:
+In Lore, on the machine's **Settings** tab, under **Ingress**, pick
+**Cloudflare tunnel** and a Cloudflare account serving `ingress`, or from a
+shell:
 
 ```bash
 lore machine ingress set <machine> --mode cloudflare --account <id>
