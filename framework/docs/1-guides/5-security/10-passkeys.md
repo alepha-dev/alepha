@@ -18,7 +18,7 @@ class AuthService {
 
 `signIn` lists the ways a person signs in, as a set whose order changes nothing; `"passkey"` in it turns passkeys on. The default is `["password"]`, so an upgrade changes nothing. A project made with `alepha init --preset saas` starts with `["password", "passkey"]`.
 
-Nothing else is needed: the account page, the login page and the second-factor step of `@alepha/ui` pick it up from the realm config.
+Nothing else is needed: the account page, the login page, the registration page and the second-factor step of `@alepha/ui` pick it up from the realm config.
 
 ### The relying party is the hostname
 
@@ -51,9 +51,10 @@ An explicit `origins` list is compared whole, scheme included. `name` is what th
 
 - **The account page** gains a Passkeys card: each passkey with its name, when it was added and last used, and a "Synced" badge when it is copied to the user's other devices. The user adds one (and names it), renames one, or removes one.
 - **The login page** gains a "Sign in with a passkey" button under the form, and the browser offers the user's passkeys in the autofill of the identifier field. No username is typed and no password.
+- **The registration page** ends on an offer to add a passkey to the account just created: "Add a passkey" or "Not now".
 - **The second-factor step** offers "Use a passkey" beside the code field, when the user holds one.
 
-All three are hidden when the realm does not offer passkeys or the browser cannot use them. A passkey added before the realm turned them off stays listed, so the user can still remove it.
+All of them are hidden when the realm does not offer passkeys or the browser cannot use them. A passkey added before the realm turned them off stays listed, so the user can still remove it.
 
 ## Adding or removing a passkey asks for proof
 
@@ -93,6 +94,7 @@ Verification uses WebCrypto alone (ES256, RS256 and EdDSA) and runs on Node, Bun
 
 ## Limits
 
+- An account holds at most 10 passkeys. Adding one more is refused with `PasskeyLimitError`.
 - Attestation is not verified: the realm asks for `attestation: "none"` and trusts no manufacturer chain.
 - A realm cannot require every account to enroll a passkey. `signIn: ["passkey"]` alone is refused at startup unless an OAuth provider can create the account, since nothing else could make the first one.
 - A passkey does not work inside a native app's WebView. Sign in through the phone's browser instead, where the website's own sign-in page works, passkeys included: see [Sign-in through the phone's browser](/docs/guides-deployment-capacitor#sign-in-through-the-phones-browser).
