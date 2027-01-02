@@ -7,7 +7,7 @@ import {
   useInject,
   useQueryClient,
 } from "alepha/react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { ChatMessageController } from "../../../api/controllers/ChatMessageController.ts";
 import {
@@ -34,8 +34,9 @@ type MessagePages = InfiniteQueryData<MessagePage, string | undefined>;
 type MessageChange = (pages: MessagePage[]) => MessagePage[];
 
 /**
- * A read of the room, from its first page being asked for until what it
- * answered is in the cache.
+ * A read of one page of the room, from its being asked for until what it
+ * answered is in the cache. The newest page's covers the older ones read
+ * again after it, which are written with it.
  */
 interface RoomRead {
   roomId: string | undefined;
@@ -46,10 +47,9 @@ interface RoomRead {
    */
   changes: Map<string, MessageChange>;
   /**
-   * The newest page as answered, which tells this read's entry in the cache
-   * from the one it replaces.
+   * The page as answered: once the cache holds it, this read is over.
    */
-  newest?: MessagePage;
+  page?: MessagePage;
 }
 
 /**
@@ -111,10 +111,11 @@ export const requoted = (
  * feed connects late or anew, and what was sent while no socket was open is
  * read from the database, never replayed.
  *
- * ⚠️ A frame can arrive while the newest page is being read, and the answer
- * replaces the whole entry, or is the first one: what changed meanwhile is
- * kept and written again over the answer, which may have been read before it
- * (#Q6929).
+ * ⚠️ A frame can arrive while a page is being read. The newest page's answer
+ * replaces the whole entry, or is the first one (#Q6929); an older page's is
+ * appended, and the frame found its message on no page held (#Q6934). What
+ * changed meanwhile is kept and written again over the answer, which may have
+ * been read before it.
  */
 export const useRoomMessages = (projectId: number, roomId?: string) => {
   const api = useClient<ChatMessageController>();
@@ -123,22 +124,28 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
   const dateTime = useInject(DateTimeProvider);
   const key = ["chat-messages", projectId, roomId];
 
-  const reading = useRef<RoomRead | undefined>(undefined);
+  // The reads in flight, by room and by the page asked for (`before`): the
+  // newest page and an older one can be read at once, and a room that was
+  // left goes on asking for the pages it had.
+  const reads = useRef(new Map<string, RoomRead>());
+  useEffect(() => {
+    for (const [id, read] of reads.current) {
+      if (read.roomId !== roomId) reads.current.delete(id);
+    }
+  }, [roomId]);
 
   const query = useInfiniteQuery<MessagePage, string | undefined>(
     {
       key,
       enabled: !!roomId,
       handler: async (_context, before) => {
-        const read: RoomRead | undefined = before
-          ? undefined
-          : { roomId, changes: new Map() };
-        if (read) reading.current = read;
+        const read: RoomRead = { roomId, changes: new Map() };
+        reads.current.set(`${roomId}:${before ?? ""}`, read);
         const page = await api.listChatMessages({
           params: { projectId, roomId: roomId! },
           query: before ? { before } : {},
         });
-        if (read) read.newest = page;
+        read.page = page;
         return page;
       },
       initialPageParam: undefined,
@@ -165,33 +172,34 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
   );
 
   /**
-   * Write what changed during the read that just answered over its answer.
+   * Write what changed during the reads that just answered over their answers.
    */
-  const settleRead = () => {
-    const read = reading.current;
+  const settleReads = () => {
     const held = queries.get<MessagePages>(key);
-    if (!read?.newest || !held || held.pages[0] !== read.newest) return;
-    reading.current = undefined;
-    if (!read.changes.size) return;
+    if (!held) return;
+    const changes: MessageChange[] = [];
+    for (const [id, read] of reads.current) {
+      if (!read.page || !held.pages.includes(read.page)) continue;
+      reads.current.delete(id);
+      changes.push(...read.changes.values());
+    }
+    if (!changes.length) return;
     queries.setData<MessagePages>(key, {
       ...held,
-      pages: [...read.changes.values()].reduce(
-        (pages, change) => change(pages),
-        held.pages,
-      ),
+      pages: changes.reduce((pages, change) => change(pages), held.pages),
     });
   };
 
   // Before the answer is painted, so a message already shown never blinks.
-  useLayoutEffect(settleRead, [query.pages]);
+  useLayoutEffect(settleReads, [query.pages]);
 
   /**
    * Write into the newest page, or change a message wherever it is held.
    */
   const write = (messageId: string, change: MessageChange) => {
-    settleRead();
-    const read = reading.current;
-    if (read && read.roomId === roomId) {
+    settleReads();
+    for (const read of reads.current.values()) {
+      if (read.roomId !== roomId) continue;
       // Set anew, so it comes after what changed before it.
       read.changes.delete(messageId);
       read.changes.set(messageId, change);

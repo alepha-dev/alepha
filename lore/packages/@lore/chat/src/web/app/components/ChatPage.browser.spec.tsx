@@ -83,7 +83,7 @@ class FakeLinkProvider extends LinkProvider {
   /**
    * How a room's messages are read: a spec holds the answer here.
    */
-  public messages: () => Promise<{
+  public messages: (roomId: string) => Promise<{
     items: ChatMessageResource[];
     hasMore: boolean;
   }> = async () => ({ items: [], hasMore: false });
@@ -97,7 +97,8 @@ class FakeLinkProvider extends LinkProvider {
       },
       getChatUnreadCounts: async () => ({ items: [] }),
       listChatRoomMembers: async () => ({ items: [], agents: [] }),
-      listChatMessages: () => this.messages(),
+      listChatMessages: (request: { params: { roomId: string } }) =>
+        this.messages(request.params.roomId),
       listBots: async () => ({ items: [], enabled: false, tools: [] }),
       getProjectUsers: async () => [],
       markChatRoomRead: async () => ({}),
@@ -359,10 +360,12 @@ describe("ChatPage navigation (#Q5604)", () => {
     );
     const links = a.inject(LinkProvider) as FakeLinkProvider;
     links.rooms = [GENERAL_ROOM, SECRET_ROOM];
-    const answers: Array<(items: ChatMessageResource[]) => void> = [];
+    const answers: Array<
+      (items: ChatMessageResource[], hasMore?: boolean) => void
+    > = [];
     links.messages = () =>
       new Promise((resolve) => {
-        answers.push((items) => resolve({ items, hasMore: false }));
+        answers.push((items, hasMore = false) => resolve({ items, hasMore }));
       });
     const view = render(
       <AlephaContext.Provider value={a}>
@@ -482,4 +485,150 @@ describe("ChatPage navigation (#Q5604)", () => {
       await waitFor(() => expect(shown()).toHaveLength(1));
     });
   }
+
+  /**
+   * The member scrolled up: the page that holds the old message was read on
+   * the server, and its answer waits while the message changes (#Q6934).
+   */
+  const loadingOlder = async () => {
+    const original = globalThis.IntersectionObserver;
+    const reachTop: Array<() => void> = [];
+    class TopObserver {
+      constructor(callback: IntersectionObserverCallback) {
+        reachTop.push(() =>
+          callback(
+            [{ isIntersecting: true } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          ),
+        );
+      }
+      public observe() {}
+      public unobserve() {}
+      public disconnect() {}
+    }
+    globalThis.IntersectionObserver =
+      TopObserver as unknown as typeof IntersectionObserver;
+    restoreObserver = () => {
+      globalThis.IntersectionObserver = original;
+    };
+
+    const reading = await readingSecret();
+    const links = reading.a.inject(LinkProvider) as FakeLinkProvider;
+    const old = messageIn(SECRET_ROOM, 1, "the old text");
+    const recent = messageIn(SECRET_ROOM, 5, "said lately");
+    let answer: () => void = () => {};
+    links.messages = () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ items: [old], hasMore: false });
+      });
+    await act(async () => reading.answers[0]([recent], true));
+    await reading.view.findByTestId("chat-message");
+    await act(async () => reachTop.at(-1)?.());
+    return { ...reading, old, land: () => act(async () => answer()) };
+  };
+  let restoreObserver: (() => void) | undefined;
+  afterEach(() => {
+    restoreObserver?.();
+    restoreObserver = undefined;
+  });
+
+  const updated = (message: ChatMessageResource): ChatServerFrame => ({
+    type: "message.updated",
+    projectId: 1,
+    roomId: message.roomId,
+    message,
+  });
+
+  it("shows an edit that arrived while the page of its message was loading", async ({
+    expect,
+  }) => {
+    const { old, frame, land, shown } = await loadingOlder();
+
+    await frame(updated({ ...old, body: "the new text" }));
+    await land();
+
+    await waitFor(() => expect(shown()).toHaveLength(2));
+    expect(shown()[0]).toContain("the new text");
+    expect(shown()[1]).toContain("said lately");
+  });
+
+  it("shows a reaction that arrived while the page of its message was loading", async ({
+    expect,
+  }) => {
+    const { old, frame, land, shown, view } = await loadingOlder();
+
+    await frame(
+      updated({ ...old, reactions: [{ emoji: "👍", userIds: ["someone"] }] }),
+    );
+    await land();
+
+    await waitFor(() => expect(shown()).toHaveLength(2));
+    expect(view.getByTestId("chat-reactions").textContent).toContain("👍");
+  });
+
+  it("drops a message deleted while its page was loading", async ({
+    expect,
+  }) => {
+    const { old, frame, land, shown, view } = await loadingOlder();
+
+    await frame({
+      type: "message.deleted",
+      projectId: 1,
+      roomId: SECRET_ROOM.id,
+      messageId: old.id,
+    });
+    await land();
+
+    await waitFor(() => expect(view.queryByText("said lately")).not.toBeNull());
+    expect(shown()).toHaveLength(1);
+    expect(view.container.textContent).not.toContain("the old text");
+  });
+
+  it("shows a message that arrived while its room was being read, after leaving one still reading its pages", async ({
+    expect,
+  }) => {
+    const { a, old, frame, land, shown, view } = await loadingOlder();
+    await land();
+    await waitFor(() => expect(shown()).toHaveLength(2));
+
+    // The room is read again, its two pages one after the other, and left
+    // before the first one is answered.
+    const links = a.inject(LinkProvider) as FakeLinkProvider;
+    const asked: Array<{
+      roomId: string;
+      answer: (items: ChatMessageResource[], hasMore: boolean) => void;
+    }> = [];
+    links.messages = (roomId) =>
+      new Promise((resolve) => {
+        asked.push({
+          roomId,
+          answer: (items, hasMore) => resolve({ items, hasMore }),
+        });
+      });
+    await act(async () => a.inject(QueryCache).refetchMounted("reconnect"));
+    await act(async () =>
+      a.store.set(
+        "alepha.react.router.state",
+        makeRouterState("projectChatRoom", "/acme/chat/general", {
+          projectSlug: "acme",
+          room: "general",
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(asked.map((it) => it.roomId)).toEqual([
+        SECRET_ROOM.id,
+        GENERAL_ROOM.id,
+      ]),
+    );
+    await act(async () => asked[0].answer([old], true));
+    await waitFor(() => expect(asked).toHaveLength(3));
+
+    await frame(created(messageIn(GENERAL_ROOM, 7, "said meanwhile")));
+    await act(async () => asked[1].answer([], false));
+
+    await waitFor(() =>
+      expect(view.queryByText("said meanwhile")).not.toBeNull(),
+    );
+  });
 });
