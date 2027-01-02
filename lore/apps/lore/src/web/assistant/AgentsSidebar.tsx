@@ -46,6 +46,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -106,7 +107,14 @@ const SILENT = {
  * one the list leaves out included: past the first page, or an automated run.
  */
 const AgentsSidebar = () => {
-  const { tr, lang } = useI18n();
+  const { tr, l, lang } = useI18n();
+  // False on the server and through hydration, true after: a row's exact
+  // date is formatted in the reader's zone, which the server cannot know.
+  const isClient = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
   const [project] = useStore(currentProjectAtom);
   const runtime = useAssistantRuntime();
   const api = useClient<ChatAssistantController>();
@@ -982,6 +990,14 @@ const AgentsSidebar = () => {
               type="button"
               isActive={selected}
               aria-current={selected ? "page" : undefined}
+              // The exact date of the row's age (#Q5759, #Q6941): the age
+              // itself gives way to the menu under the pointer, so the row
+              // carries it.
+              title={
+                isClient
+                  ? l(conversation.updatedAt, { date: "lll" })
+                  : undefined
+              }
               data-testid="assistant-rail-conversation"
               data-conversation-id={conversation.id}
               data-status={conversation.status}
@@ -1400,3 +1416,9 @@ const AgentsSidebar = () => {
 };
 
 export default AgentsSidebar;
+
+/**
+ * `useSyncExternalStore`'s subscription for a value that never changes once
+ * read: nothing to listen to.
+ */
+const noSubscription = () => () => {};

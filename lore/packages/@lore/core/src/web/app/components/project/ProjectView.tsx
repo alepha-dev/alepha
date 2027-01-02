@@ -331,15 +331,19 @@ const ProjectView = () => {
   };
   // Each mode's link (#Q5775), behind the same `isClient` guard as the
   // others: the remembered paths live in `sessionStorage`, so SSR and the
-  // first hydration render the landing pages.
+  // first hydration render the landing pages. The active mode links to the
+  // page on screen: what is remembered for it is written after this render,
+  // so it still names the page before this one.
   const modeHrefs = Object.fromEntries(
     offeredModes.map((mode) => [
       mode.key,
-      isClient
-        ? resolveModeHref(mode)
-        : mode.key === PROJECT_MODE_KEY
-          ? dashboardHref
-          : router.path(mode.landingRoute, { params: { projectSlug } }),
+      mode.key === activeMode.key
+        ? currentPath
+        : isClient
+          ? resolveModeHref(mode)
+          : mode.key === PROJECT_MODE_KEY
+            ? dashboardHref
+            : router.path(mode.landingRoute, { params: { projectSlug } }),
     ]),
   );
   const handleSelectMode = (mode: ProjectModeContribution) => {

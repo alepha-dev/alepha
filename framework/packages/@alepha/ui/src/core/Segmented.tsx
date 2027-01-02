@@ -50,7 +50,8 @@ export interface SegmentedOption {
    * navigates in place (the browser's own navigation is prevented); without
    * an `onChange`, the browser follows the link. A plain click on the active
    * segment does nothing. Each link is its own Tab stop and the arrow keys do
-   * not move between them, as in any navigation.
+   * not move between them, as in any navigation. The control is then a
+   * `group` rather than a `radiogroup`, still named by its `aria-label`.
    */
   href?: string;
 }
@@ -602,7 +603,9 @@ export const Segmented = (props: SegmentedProps) => {
   return (
     <div
       ref={containerRef}
-      role={links ? undefined : "radiogroup"}
+      // A set of links is a `group`, not a radio group: a role all the same,
+      // so the `aria-label` a caller names the control with still lands.
+      role={links ? "group" : "radiogroup"}
       aria-disabled={disabled || undefined}
       data-slot="segmented"
       data-compact={compact ? "" : undefined}
@@ -791,6 +794,9 @@ export const Segmented = (props: SegmentedProps) => {
               itemRefs.current[index] = el;
             }}
             href={itemDisabled ? undefined : opt.href}
+            // An `<a>` with no `href` is no link at all: the role keeps a
+            // disabled segment announced as one, and disabled.
+            role={itemDisabled ? "link" : undefined}
             aria-current={active ? "page" : undefined}
             aria-disabled={itemDisabled || undefined}
             data-state={active ? "active" : "inactive"}

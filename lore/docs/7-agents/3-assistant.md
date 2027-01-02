@@ -94,7 +94,8 @@ two panes beside the project sidebar:
   queued, pulsing while it runs, amber when it waits on a person, gray once done,
   red and split when it failed; a cancelled job's bot is faded. Hover the bot to
   read it. Your own session shows a live status dot instead (`running`,
-  `paused`, `warm`). Each row has a **`...`** menu to
+  `paused`, `warm`). A row ends with how long ago its session was last active
+  (`5m`, `23h`, `3d`); hover the row for the exact date. Each row has a **`...`** menu to
   **Rename**, **Pin** or **Unpin** it, which on a job's session takes
   `machine:update`. A collapsed group carries a dot whenever a session inside it
   is running or waiting on confirmation.
@@ -103,8 +104,9 @@ two panes beside the project sidebar:
   over project** (on `Lore` and custom bots) or operational job actions (**Run
   again**, **Start fresh**, **Move to…**, **Download log**, **Prompt**, **Copy
   prompt**, and **Cancel** on job sessions).
-- **Conversation column**: centered at a readable measure, with per-answer
-  **Copy** (raw Markdown) actions under every completed reply. What the bot
+- **Conversation column**: centered at a readable measure, with a **Copy**
+  icon (raw Markdown) and the reply's age (`2 minutes ago`, the exact date on
+  hover) under every completed reply. What the bot
   writes in Lore shows as [cards](#what-the-bot-writes-in-lore). On job
   sessions, a CI run the job starts renders as a card under the call that
   started it, the same for a Lore CI pipeline and a GitHub workflow: its steps

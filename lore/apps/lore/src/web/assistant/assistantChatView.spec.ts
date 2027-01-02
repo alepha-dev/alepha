@@ -318,3 +318,37 @@ describe("deriveView, a chat session in order (#Q5914)", () => {
     expect(read(view)).toEqual(["card 0", "card 1", "All of it."]);
   });
 });
+
+describe("deriveView, when a line is dated (#Q5756, #Q6941)", () => {
+  it("dates a reply by when its run finished, and by its message until then", ({
+    expect,
+  }) => {
+    const reply = (id: string, finishedAt?: string) =>
+      stored({
+        id,
+        authorId: undefined,
+        agent: "lore",
+        body: "Done.",
+        agentRun: {
+          status: finishedAt ? "done" : "failed",
+          mentionerId: "u1",
+          tools: [],
+          ...(finishedAt ? { finishedAt } : {}),
+        },
+      });
+    const { items } = deriveView([
+      stored({ id: "asked" }),
+      reply("finished", "2026-12-20T18:04:00Z"),
+      reply("undated"),
+      stored({ id: "next" }),
+    ]);
+    expect(
+      items.map((it) => [it.id, (it as { createdAt?: string }).createdAt]),
+    ).toEqual([
+      ["asked", "2026-12-20T18:00:00Z"],
+      ["finished", "2026-12-20T18:04:00Z"],
+      ["undated", "2026-12-20T18:00:00Z"],
+      ["next", "2026-12-20T18:00:00Z"],
+    ]);
+  });
+});

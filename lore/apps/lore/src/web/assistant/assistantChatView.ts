@@ -105,6 +105,9 @@ export const deriveView = (
     if (run?.jobId) {
       jobIdByMessageId[msg.id] = run.jobId;
     }
+    // A reply is dated by when its run finished, not when its message was
+    // opened at the start of the turn (#Q5756, #Q6941).
+    const answeredAt = run?.finishedAt ?? msg.createdAt;
     const isLast = index === messages.length - 1;
     const tools = run?.tools ?? [];
     // The cards the answer showed (#E249), each drawn under the `card_show`
@@ -204,7 +207,7 @@ export const deriveView = (
         id: `${msg.id}-text-${piece}`,
         role: "assistant",
         content: text,
-        createdAt: msg.createdAt,
+        createdAt: answeredAt,
       });
       lastPiece = items.length - 1;
       piece += 1;
@@ -270,7 +273,7 @@ export const deriveView = (
         id: msg.id,
         role: "assistant",
         content: last,
-        createdAt: msg.createdAt,
+        createdAt: answeredAt,
       });
     } else if (lastPiece >= 0) {
       // An answer that ends on its steps: its last piece of text carries the

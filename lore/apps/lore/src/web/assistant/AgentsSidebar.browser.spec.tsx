@@ -2581,6 +2581,13 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(earlier.querySelector("[title]")?.getAttribute("title")).toMatch(
       /\d{4}/,
     );
+    // On the row too, which the pointer reaches while the age gives way to
+    // the menu (#Q6941).
+    expect(
+      within(rowOf("Earlier"))
+        .getByTestId("assistant-rail-conversation")
+        .getAttribute("title"),
+    ).toMatch(/\d{4}/);
     // The status dot stays beside the slot.
     expect(
       within(rowOf("Earlier")).getByTestId("assistant-rail-dot"),

@@ -2152,7 +2152,11 @@ test.describe("Quest", () => {
       await page.reload();
       // The table that stays, not the placeholder drawn until the saved
       // table state arrives (#Q5763): hidden passes on the placeholder at
-      // once, and the status filter below would open on it.
+      // once, and the status filter below would open on it. Present first,
+      // or "not busy" would pass on a page that has drawn no table yet.
+      await expect(page.getByTestId("quests-table")).toHaveCount(1, {
+        timeout: 10_000,
+      });
       await expect(page.getByTestId("quests-table")).not.toHaveAttribute(
         "aria-busy",
         "true",

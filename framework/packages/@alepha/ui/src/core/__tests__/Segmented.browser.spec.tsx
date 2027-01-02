@@ -809,6 +809,8 @@ describe("Segmented as links", () => {
     );
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    // Still a named control: a group, which an `aria-label` can name.
+    expect(screen.getByRole("group", { name: "Modes" })).toBeTruthy();
     const links = screen.getAllByRole("link");
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
       "/alpha",
@@ -822,6 +824,18 @@ describe("Segmented as links", () => {
     ]);
     expect(links[1]!.getAttribute("data-state")).toBe("active");
     await expectAccessible(container);
+  });
+
+  it("announces a disabled segment as a disabled link, though it leads nowhere", () => {
+    render(
+      <Segmented
+        options={[LINKS[0]!, { ...LINKS[1]!, disabled: true }]}
+        value="a"
+      />,
+    );
+    const disabled = screen.getByRole("link", { name: "Bravo" });
+    expect(disabled.getAttribute("href")).toBeNull();
+    expect(disabled.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("navigates a plain click through onChange and leaves modified clicks to the browser", () => {
