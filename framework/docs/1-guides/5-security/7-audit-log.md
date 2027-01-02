@@ -58,11 +58,25 @@ class OrderAudits {
 
 ## Logging an event
 
-| Method                                       | Records                                 |
-| -------------------------------------------- | --------------------------------------- |
-| `.log(action, options)`                      | An event, with whatever `options` says. |
-| `.logSuccess(action, options)`               | A success.                              |
-| `.logFailure(action, errorMessage, options)` | A failure, with its message.            |
+| Method                                       | Records                                               |
+| -------------------------------------------- | ----------------------------------------------------- |
+| `.log(action, options)`                      | An event, with whatever `options` says.               |
+| `.logSuccess(action, options)`               | A success.                                            |
+| `.logFailure(action, errorMessage, options)` | A failure, with its message.                          |
+| `.logMany(action, entries)`                  | The same action on several resources, one event each. |
+
+For a bulk change, `.logMany` inserts the rows together, where a loop over `.log`
+runs one query per row. Each entry takes the `options` of `.log`, and counts as a
+success unless it says `success: false`. An empty list writes nothing. The
+successes of an action that [merges bursts](#merging-bursts) are still written one
+at a time.
+
+```typescript
+await this.order.logMany(
+  "cancel",
+  orderIds.map((id) => ({ resourceType: "order", resourceId: id })),
+);
+```
 
 ⚠️ An action the type does not declare throws. The admin filters are built from
 that list, so a typo would otherwise be recorded and never found.
