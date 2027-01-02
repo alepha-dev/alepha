@@ -810,7 +810,12 @@ export class CiSchedulerService {
     )`;
     return this.ciJobs.findMany({
       where: ranked as never,
-      orderBy: [{ column: "createdAt", direction: "asc" }],
+      // The jobs of a run share their `createdAt`: their ids, which grow in the
+      // order they were inserted, tell them apart (#Q6889).
+      orderBy: [
+        { column: "createdAt", direction: "asc" },
+        { column: "id", direction: "asc" },
+      ],
     });
   }
 

@@ -22,6 +22,7 @@ import {
   setTestRunners,
 } from "@lore/core/testing/machines";
 import { AuditService } from "alepha/api/audits";
+import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
@@ -1749,6 +1750,60 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(answered.jobs.map((job) => job.status)).toEqual([
       "succeeded",
       "succeeded",
+    ]);
+  });
+
+  it("starts the jobs queued at the same instant in the order of their ids (#Q6889)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const scheduler = ctx.alepha.inject(CiSchedulerService);
+    const crypto = ctx.alepha.inject(CryptoProvider);
+    const now = ctx.alepha.inject(DateTimeProvider).now();
+    const keys = ["one", "two", "three", "four", "five", "six"];
+    const run = await ctx.probe.runs.create({
+      projectId: ctx.projectId,
+      repositoryId: ctx.repository.id,
+      runNumber: 1000,
+      pipelineSlug: "verify",
+      pipelineName: "Verify",
+      event: "dispatch",
+      ref: "main",
+      sha: "a".repeat(40),
+      snapshot: Object.fromEntries(
+        keys.map((key) => [key, { steps: [{ name: "Run", run: "echo 1" }] }]),
+      ),
+    });
+    // Written last to first, so the order of the rows is not the answer. Only
+    // Postgres can fail this one: SQLite reads the rows through their ids.
+    await ctx.probe.ciJobs.createMany(
+      keys
+        .map((key) => ({
+          id: crypto.randomUUIDv7(now.valueOf()),
+          createdAt: now.toISOString(),
+          runId: run.id,
+          jobKey: key,
+          name: key,
+        }))
+        .toReversed(),
+    );
+    const machine = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner",
+    });
+    await setTestRunners(ctx.alepha, machine.id, {
+      lanes: { write: 3, read: 1, chat: 1 },
+    });
+
+    expect(await scheduler.schedule()).toBe(3);
+
+    const started = await ctx.probe.ciJobs.findMany({
+      where: { runId: { eq: run.id }, status: { eq: "running" } },
+    });
+    expect(started.map((job) => job.jobKey).sort()).toEqual([
+      "one",
+      "three",
+      "two",
     ]);
   });
 
