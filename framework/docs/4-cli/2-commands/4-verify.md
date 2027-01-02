@@ -36,6 +36,7 @@ Every app goes through a step before the next step starts, and each line names i
 
 - The tests run as one `alepha test` at the root, with the root's test config: an app's `test` options are not read there. When the apps need different environments, list them under `test.projects` there. The browser tests of the apps are left out of it.
 - The root's `verify` key applies to every app. `false` on a step in an app's own `verify` key skips it in that app; an app's `before`, `after` and `steps` are not read.
+- Vendored packages (`.vendor/`, or the `dir` of [`vendor()`](/docs/cli-plugins-vendor)) are left out: no typecheck, and their specs do not count. They are checked where they are developed.
 - With no `alepha.config.ts` in any workspace, the steps are those of a single app, run at the root.
 
 ## Changing the pipeline
@@ -118,9 +119,9 @@ export class RepositoryCommands {
 
 ## This repository's inner loop
 
-The Alepha monorepo overrides verification: `yarn v` installs dependencies, runs the docs generators (`yarn gen`) and lint, then typecheck and the four `check:*` audits in parallel, then the Node and Bun test lanes, then the MQTT contract suite against a Mosquitto broker (`test:broker`). It neither cleans nor builds. Docker test services must be running, and a shared lock serializes runs across worktrees. Generated docs must be reviewed and staged before `check:docs` passes.
+The Alepha monorepo overrides verification: `yarn v` installs dependencies, runs the docs generators (`yarn gen`) and lint, then typecheck and the four `check:*` audits in parallel, then `yarn test` (every spec on Bun, then the `*.node.spec` ones on Vitest), then the MQTT contract suite against a Mosquitto broker (`test:broker`). It neither cleans nor builds. Docker test services must be running, and a shared lock serializes runs across worktrees. Generated docs must be reviewed and staged before `check:docs` passes.
 
-The repository's branch CI is the release gate: checks, six test jobs, app e2e and CLI e2e. A green local pipeline cannot catch every build, SSR or browser regression. Follow the repository's `AGENTS.md`, push the branch, and read the complete CI result before landing it.
+The release gate is the repository's Verify workflow. It runs on the `lore/land` branch, where changes are stacked before they reach `main`, and on pull requests, not on a plain branch push: checks, the test shards, the MQTT contract, app e2e, the accessibility scan and CLI e2e. A green local pipeline cannot catch every build, SSR or browser regression. Follow the repository's `AGENTS.md` to land a change.
 
 ## Local feedback and deployment
 

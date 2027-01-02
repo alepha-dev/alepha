@@ -85,12 +85,14 @@ export class AlephaCommands {
    * building at once on one machine that is ~30 minutes of contended wall
    * clock for an answer CI now gives in about five, in parallel, for free.
    *
-   * So: push the branch. Every branch triggers the full graph (checks, test
-   * x6, e2e-apps, e2e-cli), and that graph - not a green terminal here - is
-   * what says the work is sound.
+   * So: push the branch. Verify runs the full graph (checks, the test shards,
+   * mqtt-broker, e2e-apps, e2e-a11y, e2e-cli) on `lore/land`, where the
+   * landing job stacks it, and on a pull request, never on a plain branch
+   * push. That graph - not a green terminal here - is what says the work is
+   * sound.
    *
    * What survives is worth about three minutes, measured: ~146s of it is
-   * `yarn test`, and lint plus the six parallel audits are under 30s
+   * `yarn test`, and lint plus the parallel audits are under 30s
    * together. `gen` in front of the lint adds ~20s of generators (#Q2358).
    * It catches a typo, a bad import, a broken unit test, a missing i18n key,
    * a JSDoc that breaks a docs rule. It cannot catch a build failure, an SSR

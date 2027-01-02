@@ -29,10 +29,9 @@ About three minutes, most of it the unit suite. It needs
 Mosquitto containers the integration tests use.
 
 **It is the inner loop, not the gate.** It does not build, and it runs no e2e.
-What proves a change is **pushing the branch**: every branch triggers the full
-CI graph (`checks`, `test`, `e2e-apps`, `e2e-cli`), which runs in parallel
-on GitHub's runners in about five minutes. Push early, keep working, read the
-result when it lands.
+What proves a change is **its pull request**: Verify runs the full CI graph on it
+(`checks`, the `test` shards, `mqtt-broker`, `e2e-apps`, `e2e-a11y`, `e2e-cli`),
+in parallel on GitHub's runners. Pushing a branch alone runs nothing.
 
 ## Making Changes
 
