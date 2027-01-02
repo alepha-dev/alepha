@@ -4,7 +4,7 @@ import {
   ProjectController,
 } from "@lore/core/api";
 import { ProjectAnalytics } from "@lore/core/api";
-import { Alepha, z } from "alepha";
+import { AbortedError, Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $tool, AlephaMcp, McpServerProvider } from "alepha/mcp";
@@ -50,6 +50,23 @@ class BrokenTool {
   });
 }
 
+/**
+ * A tool whose client leaves while it runs: it ends with its call's abort.
+ */
+class DisconnectedTool {
+  public readonly client = new AbortController();
+
+  disconnected = $tool({
+    name: "disconnected_tool",
+    description: "Loses its client",
+    schema: { params: z.object({}), result: z.string() },
+    handler: async () => {
+      this.client.abort(new AbortedError("Client disconnected"));
+      throw this.client.signal.reason;
+    },
+  });
+}
+
 interface TestContext {
   alepha: Alepha;
   mcp: McpServerProvider;
@@ -72,6 +89,7 @@ const setup = async (): Promise<TestContext> => {
   alepha.with(LoreCoreApi);
   alepha.with(LoreCoreMcp);
   alepha.with(BrokenTool);
+  alepha.with(DisconnectedTool);
   await alepha.start();
 
   const admins = alepha.inject(AdminUserController);
@@ -231,6 +249,31 @@ describe("MCP call rates", () => {
       expect(
         points.find((point) => point.tool === "broken_tool")?.outcome,
       ).toBe("error");
+    });
+
+    it("records a call its client left as aborted, not as an error (#Q6937)", async ({
+      expect,
+    }) => {
+      const { client } = ctx.alepha.inject(DisconnectedTool);
+      await ctx.alepha.context.run(() =>
+        ctx.alepha.context.withSignal(client.signal, () =>
+          call(ctx, "disconnected_tool", {}),
+        ),
+      );
+
+      const points = await readCalls(ctx);
+      expect(
+        points.find((point) => point.tool === "disconnected_tool")?.outcome,
+      ).toBe("aborted");
+
+      // On the admin page: in the total, and no fault of the tool.
+      const page = await ctx.admin.readMcpCalls.fetch(
+        { query: { outcome: "aborted" } },
+        { user: adminUser },
+      );
+      expect(page.data.leaderboard).toEqual([
+        { tool: "disconnected_tool", total: 1, ok: 0, refused: 0, errors: 0 },
+      ]);
     });
 
     // ⚠️ A `tools/call` whose `name` is missing or not a string is rejected by

@@ -91,7 +91,7 @@ export class AdminMcpController {
         /**
          * Only the calls that ended this way.
          */
-        outcome: z.enum(["ok", "refused", "error"]).optional(),
+        outcome: z.enum(["ok", "refused", "error", "aborted"]).optional(),
         /**
          * Only the tools whose name contains this, case-insensitive.
          */
@@ -226,9 +226,10 @@ export class AdminMcpController {
       };
       const count = Number(row.count) || 0;
       entry.total += count;
-      // An outcome the dataset does not know about is counted in the total
-      // and nowhere else, rather than folded into one of the three: a new
-      // value added later should read as unclassified, not as a fault.
+      // An `aborted` call (the client left before the tool answered), or an
+      // outcome the dataset does not know about, is counted in the total and
+      // nowhere else, rather than folded into one of the three: it says
+      // nothing about the tool, and is not a fault.
       if (row.outcome === "ok") entry.ok += count;
       else if (row.outcome === "refused") entry.refused += count;
       else if (row.outcome === "error") entry.errors += count;

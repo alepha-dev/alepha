@@ -72,13 +72,14 @@ export const AdminMcp = () => {
       control: { inputProps: { "aria-label": "Search tools by name" } },
     },
     outcome: {
-      schema: z.enum(["ok", "refused", "error"]),
+      schema: z.enum(["ok", "refused", "error", "aborted"]),
       label: "Outcome",
       icon: CircleDot,
       items: [
         { value: "ok", label: "OK" },
         { value: "refused", label: "Refused" },
         { value: "error", label: "Error" },
+        { value: "aborted", label: "Cut short" },
       ],
       control: { clearLabel: "Any outcome" },
     },

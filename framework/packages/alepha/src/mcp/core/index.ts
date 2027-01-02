@@ -222,13 +222,15 @@ declare module "alepha" {
      * through and vanishes, and reads are most of the traffic on a server
      * whose primary consumer is an agent.
      *
-     * `outcome` keeps the two failure kinds apart, because they mean
+     * `outcome` keeps the failure kinds apart, because they mean
      * different things to whoever wrote the tool. `refused` is the server
      * working - a schema the arguments did not satisfy, a row that is not
      * there, a caller who may not - and points at a description or a schema
-     * that misleads the model. `error` is a fault. It is the same split
-     * `handleToolsCall` already makes when it decides between `log.warn` and
-     * `log.error`.
+     * that misleads the model. `error` is a fault. `aborted` is neither: the
+     * client left or cancelled before the tool answered, or the worker
+     * running it as a task stopped. It is the same split
+     * `handleToolsCall` already makes when it decides between `log.warn`,
+     * `log.error` and `log.debug`.
      *
      * `name` is what the client asked for, whether or not a tool by that
      * name is registered: a client calling something that does not exist is
@@ -239,7 +241,7 @@ declare module "alepha" {
      */
     "mcp:tool:call:end": {
       name: string;
-      outcome: "ok" | "refused" | "error";
+      outcome: "ok" | "refused" | "error" | "aborted";
       context?: McpContext;
     };
 

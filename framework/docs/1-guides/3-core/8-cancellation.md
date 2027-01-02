@@ -194,6 +194,8 @@ the framework never reports it as one:
   and is not retried. One aborted by the drain at stop is
   [retried](/docs/guides-features-background-jobs#when-the-app-stops) while the
   job has attempts left, and is `cancelled` otherwise.
+- An MCP tool call aborted by its client is logged at debug, and
+  `mcp:tool:call:end` announces it `aborted`.
 - An aborted outbound call or child process is logged at debug.
 
 Classify an error the same way in your own code with `isAbortError`:

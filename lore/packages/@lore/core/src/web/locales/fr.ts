@@ -2513,6 +2513,7 @@ export default {
   "analytics.mcp_calls.values.outcome.ok": "Répondu",
   "analytics.mcp_calls.values.outcome.refused": "Refusés",
   "analytics.mcp_calls.values.outcome.error": "En échec",
+  "analytics.mcp_calls.values.outcome.aborted": "Interrompus",
   "analytics.machine_gauges.title": "Machines",
   "analytics.machine_gauges.unit": "CPU",
   "analytics.machine_gauges.metrics.cpu": "CPU",

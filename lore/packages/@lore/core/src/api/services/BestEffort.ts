@@ -1,4 +1,4 @@
-import { $inject, AlephaError } from "alepha";
+import { $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 import { DatabaseProvider } from "alepha/orm";
 
@@ -12,6 +12,10 @@ import { DatabaseProvider } from "alepha/orm";
  * the `Error` itself as data, so the sigil reports it as an error with its
  * stack, and the action carries on.
  *
+ * A step cut short with the work it ran in (the client left, the job was
+ * cancelled) is logged as a warning instead (#Q6937): nothing is broken, so
+ * the sigil is not told, and the line still says which step did not run.
+ *
  * Audits do not come through here: `LoreAuditService.record` is best effort
  * on its own (and defers to `DatabaseProvider.afterCommit()` inside a
  * transaction).
@@ -23,12 +27,14 @@ import { DatabaseProvider } from "alepha/orm";
  * `DatabaseProvider.afterCommit()`.
  */
 export class BestEffort {
+  protected readonly alepha = $inject(Alepha);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly log = $logger();
 
   /**
    * Run `step` and answer its value; on a throw, log it at error level
-   * under `label` and answer `undefined`. Throws immediately if a database
+   * under `label` (see {@link report}) and answer
+   * `undefined`. Throws immediately if a database
    * transaction is currently open.
    */
   public async run<T>(
@@ -43,13 +49,34 @@ export class BestEffort {
     try {
       return await step();
     } catch (error) {
-      this.log.error(
-        label,
-        error instanceof Error
-          ? error
-          : new AlephaError(String(error), { cause: error }),
-      );
+      this.report(label, error);
       return undefined;
     }
+  }
+
+  /**
+   * Log a step that failed and was swallowed, for a caller with a `catch` of
+   * its own: at error level with the `Error`, or as a warning when the error
+   * is the abort of the request or job the step ran in. `data` travels with
+   * either.
+   */
+  public report(
+    label: string,
+    error: unknown,
+    data?: Record<string, unknown>,
+  ): void {
+    const { signal } = this.alepha.context;
+    if (signal.aborted && this.alepha.context.isAbortError(error, signal)) {
+      this.log.warn(`${label}: cut short`, {
+        ...data,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    const failure =
+      error instanceof Error
+        ? error
+        : new AlephaError(String(error), { cause: error });
+    this.log.error(label, data ? { ...data, error: failure } : failure);
   }
 }

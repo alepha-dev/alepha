@@ -273,13 +273,14 @@ export class ProjectAnalytics {
    * so a hot tool cannot starve a rare one out of the sample, and per-tool is
    * the granularity every read here groups by.
    *
-   * `outcome` is `ok`, `refused` or `error`, which is what makes the chart
+   * `outcome` is `ok`, `refused`, `error` or `aborted`, which is what makes the chart
    * diagnostic rather than decorative. A tool that is called constantly and
    * refuses half those calls has a description or a schema that misleads, and
    * that is invisible in a total. `refused` is a status under 500 or an
    * `McpError` the caller cannot fix by retrying - the same split
    * `McpServerProvider` already makes when it decides whether to log at
-   * `warn` or at `error`.
+   * `warn` or at `error`. `aborted` is a client that left before the tool
+   * answered, which says nothing about the tool.
    *
    * `actor` is the calling user's id, or `anon`. Bounded by the instance's
    * accounts.
@@ -311,7 +312,7 @@ export class ProjectAnalytics {
        */
       tool: z.string(),
       /**
-       * `ok` | `refused` | `error`. Defaulted for the same SQLite reason
+       * `ok` | `refused` | `error` | `aborted`. Defaulted for the same SQLite reason
        * every dimension on `views` carries one.
        */
       outcome: z.string().default("ok"),
@@ -363,7 +364,12 @@ export class ProjectAnalytics {
         },
         outcome: {
           label: "Result",
-          values: { ok: "Answered", refused: "Refused", error: "Failed" },
+          values: {
+            ok: "Answered",
+            refused: "Refused",
+            error: "Failed",
+            aborted: "Cut short",
+          },
         },
       },
       top: "tool",

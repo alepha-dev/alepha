@@ -1324,7 +1324,7 @@ of the answer, so a subscriber must be quick.
 
 ### Observing tool calls
 
-Every `tools/call` emits `mcp:tool:call:end` once, with `{ name, outcome, context }`. `outcome` is `"ok"`, `"refused"` (bad arguments, a missing row, a caller who may not: usually a misleading description or schema) or `"error"` (a fault). `name` is what the client asked for, registered or not. It is awaited inside the call, so a subscriber must be fast and must not throw.
+Every `tools/call` emits `mcp:tool:call:end` once, with `{ name, outcome, context }`. `outcome` is `"ok"`, `"refused"` (bad arguments, a missing row, a caller who may not: usually a misleading description or schema), `"error"` (a fault, a timeout included) or `"aborted"` (the client left or cancelled before the tool answered, or the worker running it as a task stopped; logged at debug, never as an error). `name` is what the client asked for, registered or not. It is awaited inside the call, so a subscriber must be fast and must not throw.
 
 ```typescript
 toolUsage = $hook({

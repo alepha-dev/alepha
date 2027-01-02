@@ -1,10 +1,10 @@
 import { $inject } from "alepha";
-import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
 import { outsideProtected } from "../../schemas/commentReferences.ts";
 import { matchMentions } from "../../schemas/mentions.ts";
 import { comments } from "../entities/comments.ts";
+import { BestEffort } from "./BestEffort.ts";
 import { BotSignatures } from "./BotSignatures.ts";
 import { MentionEvents } from "./MentionEvents.ts";
 import { ProjectRoster, type ProjectRosterEntry } from "./ProjectRoster.ts";
@@ -82,7 +82,7 @@ export interface MentionSubject {
  * is told nothing.
  */
 export class MentionNotifier {
-  protected readonly log = $logger();
+  protected readonly bestEffort = $inject(BestEffort);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly events = $inject(MentionEvents);
   protected readonly signatures = $inject(BotSignatures);
@@ -177,11 +177,14 @@ export class MentionNotifier {
 
       return added.map((it) => it.userId);
     } catch (error) {
-      this.log.error("Failed to deliver mentions for a comment", {
-        projectId: options.subject.projectId,
-        reference: options.subject.reference,
+      this.bestEffort.report(
+        "Failed to deliver mentions for a comment",
         error,
-      });
+        {
+          projectId: options.subject.projectId,
+          reference: options.subject.reference,
+        },
+      );
       return [];
     }
   }

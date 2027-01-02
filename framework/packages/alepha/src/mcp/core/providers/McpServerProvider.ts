@@ -1996,6 +1996,10 @@ export class McpServerProvider {
       if (error instanceof McpInputRequiredSignal) {
         throw error;
       }
+      if (this.isCallAborted(error, context)) {
+        await this.endAbortedCall(name, context);
+        throw error;
+      }
       // Not everything that escapes a tool is the model's problem. An McpError
       // carries a JSON-RPC code precisely because it is NOT self-correctable:
       // McpToolOutputError (the tool broke its own output contract),
@@ -2112,6 +2116,7 @@ export class McpServerProvider {
    *   `TimeoutError` is a tool error, `<name>: <message>`, as
    *   `$ai` reports it to the model. Below 500 it is a refusal, logged at
    *   warn like a `$tool`'s.
+   * - The call's own abort is no fault: see {@link isCallAborted}.
    * - Anything else is a fault: logged with its chain, answered as a JSON-RPC
    *   internal error whose message says nothing of it.
    */
@@ -2145,6 +2150,10 @@ export class McpServerProvider {
         const shortCircuitResult = error.data.result as McpToolCallResult;
         await this.announceToolEnd(tool.name, "ok", context);
         return shortCircuitResult;
+      }
+      if (this.isCallAborted(error, context)) {
+        await this.endAbortedCall(tool.name, context);
+        throw error;
       }
       // A malformed argument is the caller's to correct, answered as a
       // `$tool`'s is, with every path. `run()` refuses it as a 400
@@ -2333,7 +2342,8 @@ export class McpServerProvider {
    * answered, as an MRTR retry is.
    *
    * Answers what `tools/call` would: a result, an `isError` result, or a
-   * thrown `McpError`.
+   * thrown `McpError`. A run whose `signal` aborted throws that abort, by
+   * which the worker tells a cancelled task from a failed one.
    */
   public async runTask(task: McpTaskRun): Promise<McpToolCallResult> {
     this.materialize();
@@ -2369,6 +2379,33 @@ export class McpServerProvider {
   }
 
   /**
+   * Whether `error` is this call's own abort: its signal fired (the client
+   * left, or cancelled the request) and the error is that abort, not a
+   * failure that happened to follow it.
+   *
+   * A timeout is never one, nor is an abort that comes from elsewhere (a
+   * fetch with its own signal) while the client is still there: both are
+   * failures.
+   */
+  protected isCallAborted(error: unknown, context?: McpContext): boolean {
+    const signal = context?.signal ?? this.alepha.context.signal;
+    return signal.aborted && this.alepha.context.isAbortError(error, signal);
+  }
+
+  /**
+   * The end of a call cut short by its client: one debug line, and `aborted`
+   * to whoever counts the calls. Never logged as an error: nobody is
+   * listening, and a disconnect is not a failure to report.
+   */
+  protected async endAbortedCall(
+    name: string,
+    context?: McpContext,
+  ): Promise<void> {
+    this.log.debug(`MCP tool "${name}" aborted`);
+    await this.announceToolEnd(name, "aborted", context);
+  }
+
+  /**
    * Say that a `tools/call` finished, and how.
    *
    * Emitted exactly once per call, on every path out of
@@ -2386,7 +2423,7 @@ export class McpServerProvider {
    */
   protected async announceToolEnd(
     name: string,
-    outcome: "ok" | "refused" | "error",
+    outcome: "ok" | "refused" | "error" | "aborted",
     context?: McpContext,
   ): Promise<void> {
     try {
