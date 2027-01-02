@@ -577,9 +577,9 @@ not land them, and merging one is a person's call on GitHub.
 
 ## A job's session
 
-On desktop, **Jobs** (the terminal button in the project footer status bar)
-follows the agent jobs you are waiting for from any page of the project: the count of
-jobs in flight (`0 jobs` when idle), and in its upward popover the jobs queued,
+**Jobs** (the terminal button in the project footer status bar) follows the
+agent jobs you are waiting for from any page of the project: the count of jobs
+in flight (`0 jobs` when idle; the number alone on a phone), and in its upward popover the jobs queued,
 running or ended in the last 15 minutes, a running one with its time and the
 last line of its transcript. A row opens the job's session in **Bots**
 mode. A middle or Ctrl/Cmd click opens it
@@ -638,7 +638,7 @@ Any other command keeps its line, and its card once it fails.
 
 A running job that says how far it is shows it without being opened, as
 **test 43%**: in the sidebar of **Bots**, in the jobs list of the status bar, on
-the status bar itself and in the title of its browser tab. It turns red as soon
+the status bar itself (not on a phone) and in the title of its browser tab. It turns red as soon
 as a test fails.
 
 The right pane of a session has an **Activity** bar: how long the agent spent

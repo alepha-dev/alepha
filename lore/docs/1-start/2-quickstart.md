@@ -56,8 +56,13 @@ and also when Prompts is on, for a member whose rank can see the machines. Click
 project name to open **Settings** in its own sidebar mode, listing **Back to
 project** and each visible settings section. **Project** and
 **Chat** go back to the last page you visited there; **Bots** opens a new
-session. On desktop, the footer status bar tracks what is landing, running agent
-jobs, quota, and machines.
+session.
+
+The status bar at the bottom of a project shows, on the left, the active
+release, the health of the apps and the test coverage, and on the right the
+agent jobs, the agent quota and the machines. Each part shows only where the
+project uses it and your rank may see it. Click the jobs to see what is landing
+too. A phone shows the right part only.
 
 ## 3. File a first quest
 

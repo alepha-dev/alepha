@@ -374,10 +374,10 @@ chosen machine, or on Auto any Auto or Spare one, offers a signed-in
 links to Settings and offers no Run. The code the run finds is the prompt's own
 setting.
 
-The run leaves you on the page you were on. On desktop, **Jobs** (the terminal
-button in the project footer status bar) briefly announces the queued job,
-counts the jobs in flight (`1 job`, `2 jobs`, or `0 jobs` when idle) with a
-live running dot, and announces the job's name again when it ends. Clicking it
+The run leaves you on the page you were on. **Jobs** (the terminal button in
+the project footer status bar) briefly announces the queued job, counts the
+jobs in flight (`1 job`, `2 jobs`, or `0 jobs` when idle; the number alone on a
+phone) with a live running dot, and announces the job's name again when it ends. Clicking it
 opens an upward list of the project's jobs in flight and those that ended in
 the last 15 minutes, each with its host, its time and, while it runs, the last
 line of its transcript; a row opens its job session in **Bots** mode
