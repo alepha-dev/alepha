@@ -498,3 +498,37 @@ describe("HttpClient trace redaction", () => {
     expect(counting.redactions).toBe(1);
   });
 });
+
+/**
+ * Bun's `fetch` sends a text body that names no content type with none at
+ * all, where Node.js adds the one the fetch standard says (#Q6939).
+ */
+describe("HttpClient text body", () => {
+  class Echo {
+    type = $route({
+      method: "POST",
+      path: "/type",
+      handler: ({ headers }) => headers["content-type"] ?? "none",
+    });
+  }
+
+  it("names the type of a text body that has none, and keeps the one it has", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create().with(Echo);
+    await alepha.start();
+    const url = `${alepha.inject(ServerProvider).hostname}/type`;
+    const typeOf = async (headers?: HeadersInit) => {
+      const response = await alepha
+        .inject(HttpClient)
+        .fetch(url, { method: "POST", body: "x", headers });
+      return String(response.data);
+    };
+
+    expect((await typeOf()).toLowerCase()).toBe("text/plain;charset=utf-8");
+    expect(await typeOf({ "Content-Type": "text/csv" })).toBe("text/csv");
+    expect(await typeOf(new Headers({ "content-type": "text/csv" }))).toBe(
+      "text/csv",
+    );
+  });
+});

@@ -1098,6 +1098,8 @@ export class HttpClient {
       return this.transport(url, request);
     }
 
+    request = this.withTextType(request);
+
     this.runtimeRules.recordSubrequest("http");
     const startedAt = this.runtimeRules.now();
     const method = (request.method ?? "GET").toUpperCase();
@@ -1126,6 +1128,19 @@ export class HttpClient {
         done.catch(() => undefined);
       }
     }
+  }
+
+  /**
+   * Names the type of a text body that has none, as the fetch standard says:
+   * Bun's `fetch` sends such a body with no content type at all, where
+   * Node.js adds this one.
+   */
+  protected withTextType(request: RequestInit): RequestInit {
+    if (typeof request.body !== "string") return request;
+    const headers = new Headers(request.headers);
+    if (headers.has("content-type")) return request;
+    headers.set("content-type", "text/plain;charset=UTF-8");
+    return { ...request, headers: Object.fromEntries(headers) };
   }
 
   /**
