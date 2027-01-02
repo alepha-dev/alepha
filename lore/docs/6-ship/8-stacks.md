@@ -83,8 +83,11 @@ reason is listed at once:
   `pre_stop` included;
 - no key that reaches the server or another container: `use_api_socket`,
   `provider`, `external_links`, `devices`, `device_cgroup_rules`, `cap_add`,
-  `security_opt`, `sysctls` and `cgroup_parent`. A key Bay does not know is
-  refused too, so a typo is; keys starting with `x-` are yours;
+  `security_opt`, `sysctls`, `cgroup_parent`, `gpus`, `runtime` and
+  `annotations`, and no `devices` under `deploy.resources.reservations` either.
+  A key Bay does not know is refused too, so a typo is; keys starting with `x-`
+  are yours;
+- no `logging` driver other than `json-file` and `local`;
 - `network_mode`, `pid`, `ipc`, `userns_mode`, `uts` and `cgroup` with the
   [values Bay accepts](/bay/docs/guides-stacks#namespaces) only: not `host`, not
   `container:<name>`, and not the name of a network. `service:<name>` names one
@@ -93,9 +96,12 @@ reason is listed at once:
 - no Docker socket;
 - no bind mount, `env_file`, `label_file`, or `file:` under `secrets` or `configs`
   outside the bundle, and no variable in an `env_file` or `label_file` path;
+- no bind mount, or `file:` under `secrets` or `configs`, inside another bind
+  mount, such as `./data/conf` beside `./data`: mount one or the other;
 - no `include`, and no `extends` from another file: a stack is one Compose
   file;
 - no named volume with `driver_opts`, which could bind any host path;
+- no network with a `driver` other than `bridge`, or with `driver_opts`;
 - no named volume or network marked `external`, or with a `name` of its own;
 - a plain service cannot depend on an app service.
 
