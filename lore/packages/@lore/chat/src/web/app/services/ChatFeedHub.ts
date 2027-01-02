@@ -21,7 +21,7 @@ export class ChatFeedHub {
   }
 
   /**
-   * Every reconnection after the first: what the page shows is read again.
+   * Every resync of the member feed: what the page shows is read again.
    */
   public onResync(listener: () => void): () => void {
     this.resyncs.add(listener);

@@ -5,8 +5,8 @@ import { MemberFeedHub } from "../../services/MemberFeedHub.ts";
 
 /**
  * Listen to one `kind` of the member's live feed (#Q4759), and to its
- * resyncs: `onResync` runs on every reconnection after the first, when what
- * the page shows must be read again.
+ * resyncs: `onResync` runs on every reconnection, and on a first connection
+ * that was slow to come, when what the page shows must be read again.
  *
  * The socket is the shell's, held once per tab: this opens none. A handler
  * that wants fresh data calls `refresh(key)` (the hub's), which waits for a

@@ -13,9 +13,10 @@ import {
  * #Q4759): the socket is the shell's, one per signed-in tab, and chat reads
  * the frames of kind `chat` from it.
  *
- * A frame is a hint. `onResync` runs on every reconnection after the first,
- * and the page refetches what it shows: whatever was sent while the socket
- * was down is read from the database, never replayed.
+ * A frame is a hint. `onResync` runs on every reconnection, and on a first
+ * connection that was slow to come, and the page refetches what it shows:
+ * whatever was sent while no socket was open is read from the database, never
+ * replayed.
  */
 export const useChatFeed = (options: {
   onFrame: (frame: ChatServerFrame) => void;

@@ -532,6 +532,68 @@ test.describe("Chat", () => {
     }
   });
 
+  // #Q6933: no frame reaches a page whose socket is not open yet, and none is
+  // replayed once it is.
+  test("a message sent before the live feed's first connection shows once it connects", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+    await registerAndVerify(
+      page,
+      `chat-owner-${crypto.randomUUID()}@example.com`,
+      "GoodPassw0rd",
+    );
+    const { slug } = await createProjectViaWizard(page, "Chat late feed", {
+      capabilities: ["chat"],
+    });
+    const member = await newUserContext(browser, baseURL!, "chat-member");
+    try {
+      await inviteAndAccept(page, member, slug);
+      await page.goto(`/${slug}/chat/general`);
+      const send = async (body: string) => {
+        await page.getByTestId("chat-composer").fill(body);
+        await page.getByTestId("chat-composer").press("Enter");
+        await expect(page.getByTestId("chat-composer")).toHaveValue("");
+      };
+      await send("said before");
+
+      // The member's socket stays connecting until the spec lets it through.
+      let connect: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        connect = resolve;
+      });
+      await member.page.routeWebSocket(/\/ws\/feed/, async (socket) => {
+        await held;
+        socket.connectToServer();
+      });
+      await member.page.goto(`/${slug}/chat/general`);
+      const messages = member.page.getByTestId("chat-message");
+      await expect(messages.filter({ hasText: "said before" })).toBeVisible();
+
+      await send("said too early");
+      // Longer than a prompt connection takes, and nothing came.
+      await member.page.waitForTimeout(1_000);
+      await expect(messages.filter({ hasText: "said too early" })).toHaveCount(
+        0,
+      );
+
+      connect();
+      await expect(messages.filter({ hasText: "said too early" })).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // And the feed is live from there.
+      await send("said live");
+      await expect(messages.filter({ hasText: "said live" })).toBeVisible({
+        timeout: 15_000,
+      });
+    } finally {
+      await member.ctx.close();
+    }
+  });
+
   test("a mention reaches the member's bell, linking to the room", async ({
     page,
     browser,

@@ -467,6 +467,8 @@ describe("ChatPage navigation (#Q5604)", () => {
 
       await act(async () => again(a));
       await waitFor(() => expect(answers).toHaveLength(2));
+      // What was read stays on screen meanwhile (#Q6933).
+      expect(shown()).toHaveLength(1);
       await frame(created(during));
       await act(async () => answers[1]([before]));
 

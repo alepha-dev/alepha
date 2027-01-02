@@ -66,8 +66,9 @@ export class MemberFeedHub {
   }
 
   /**
-   * Every reconnection after the first: what the page shows is read again,
-   * since a frame sent while the socket was down is never replayed.
+   * Every reconnection, and a first connection that was slow to come: what
+   * the page shows is read again, since a frame sent while no socket was open
+   * is never replayed.
    */
   public onResync(listener: () => void): () => void {
     this.resyncs.add(listener);

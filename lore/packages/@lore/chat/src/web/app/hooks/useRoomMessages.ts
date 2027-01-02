@@ -107,9 +107,9 @@ export const requoted = (
  * Read page by page under one key, newest page first, each next page older
  * than the last (`before` the oldest id held). A live frame for this room is
  * written into that same cache entry, so a refetch and a frame never draw
- * two versions of one message; `resync` invalidates the key after a
- * reconnection, and what was sent while the socket was down is read from the
- * database, never replayed.
+ * two versions of one message; `resync` reads the key again when the
+ * feed connects late or anew, and what was sent while no socket was open is
+ * read from the database, never replayed.
  *
  * ⚠️ A frame can arrive while the newest page is being read, and the answer
  * replaces the whole entry, or is the first one: what changed meanwhile is
@@ -263,10 +263,15 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
     hasMore: query.hasMore,
     loading: query.loading || query.loadingMore,
     loadOlder: query.loadMore,
-    // Through the member feed, which waits for a hidden tab (#Q4759).
+    // A hidden tab waits to be seen, through the member feed (#Q4759). In a
+    // visible one the entry is kept while it is read again: dropped, it
+    // blanked the room just opened when the first connection was slow
+    // (#Q6933).
     resync: () => {
       setRevision((current) => current + 1);
-      feed.refresh(key);
+      if (!roomId) return;
+      if (document.hidden) feed.refresh(key);
+      else void query.refetch();
     },
     /**
      * Changes on each `resync`: an answer it brings further shows at once,
