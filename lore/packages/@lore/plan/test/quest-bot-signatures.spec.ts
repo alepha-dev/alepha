@@ -230,6 +230,44 @@ describe("a quest's bot signatures", () => {
     }
   });
 
+  it("forgets the branch of a quest whose work starts over, and keeps it on one that goes on (#Q6940)", async ({
+    expect,
+  }) => {
+    const report = async () =>
+      alepha
+        .inject(UnfinishedJobQuests)
+        .report((await repos.hostJobs.getById(worker.jobId)) as never);
+    const ends: Record<string, (params: { id: number }) => Promise<unknown>> = {
+      unassign: (params) => quests.unassignQuest({ params, query: {} }),
+      stop: (params) =>
+        quests.unassignQuest({ params, query: { keepAssignee: true } }),
+      shelve: (params) => quests.shelveQuest({ params }),
+      "job end": report,
+      "member removed": async () =>
+        alepha.events.emit("organization:member:removed", {
+          organizationId: project.organizationId!,
+          userId: owner.id,
+          actor: owner,
+        } as never),
+      review: (params) => quests.requestQuestReview({ params, body: {} }),
+    };
+    const left: Record<string, string | null> = {};
+    for (const [name, end] of Object.entries(ends)) {
+      const { params } = await accepted();
+      await repos.quests.updateById(params.id, { branch: "b/28ae8ade" });
+      await worker.run(() => end(params));
+      left[name] = (await repos.quests.getById(params.id)).branch ?? null;
+    }
+    expect(left).toEqual({
+      unassign: null,
+      stop: null,
+      shelve: null,
+      "job end": null,
+      "member removed": null,
+      review: "b/28ae8ade",
+    });
+  });
+
   it("leaves what Lore writes itself unsigned, even inside a bot's request", async ({
     expect,
   }) => {

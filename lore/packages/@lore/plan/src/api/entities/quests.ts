@@ -349,7 +349,9 @@ export const quests = $entity({
      * a run's `b/<job>`), so the Lander groups landing quests by where their
      * commits are rather than by a name it infers. A member's accept leaves
      * it alone; a later job's accept overwrites it, and clears it when that
-     * job's branch is never a landing source (`scratch/*`, `lore/land`).
+     * job's branch is never a landing source (`scratch/*`, `lore/land`). An
+     * unassign, a shelve, its assignee's removal or the hand back when its
+     * job ends unfinished clears it: the work starts over (#Q6940).
      * Absent: the Lander falls back to the Quest Flow name.
      */
     branch: z.string().max(200).optional(),

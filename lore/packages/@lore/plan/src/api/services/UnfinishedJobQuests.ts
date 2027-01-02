@@ -189,6 +189,9 @@ export class UnfinishedJobQuests {
           agentJobId: null,
           agentName: null,
           agentBot: null,
+          // Its work starts over: not on that job's branch any more
+          // (#Q5815, #Q6940). Continuing the job records it again.
+          branch: null,
           kanbanColumn: null,
           timerSessions,
           history: by

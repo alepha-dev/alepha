@@ -165,6 +165,9 @@ export class QuestLifecycleService {
       quest.agentJobId = undefined;
       quest.agentName = undefined;
       quest.agentBot = undefined;
+      // Its work starts over: the branch it was recorded on is not its own
+      // any more (#Q5815, #Q6940).
+      quest.branch = undefined;
       quest.kanbanColumn = undefined;
       const running = quest.timerSessions?.[quest.timerSessions.length - 1];
       if (running && !running.stoppedAt) running.stoppedAt = at;
@@ -184,6 +187,7 @@ export class QuestLifecycleService {
     quest.agentJobId = undefined;
     quest.agentName = undefined;
     quest.agentBot = undefined;
+    quest.branch = undefined;
     quest.kanbanColumn = undefined;
     quest.reminderInterval = undefined;
     quest.reminderNextAt = undefined;
@@ -580,7 +584,12 @@ export class QuestLifecycleService {
       quest.agentJobId = stamp.jobId;
       quest.agentName = stamp.agent;
       quest.agentBot = stamp.bot;
-      if (stamp.jobId) quest.workedByJobId = stamp.jobId;
+      if (stamp.jobId) {
+        quest.workedByJobId = stamp.jobId;
+        quest.branch = isRecordableQuestBranch(stamp.branch)
+          ? stamp.branch
+          : undefined;
+      }
     } else {
       quest.agentJobId = undefined;
       quest.agentName = undefined;

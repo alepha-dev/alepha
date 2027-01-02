@@ -993,8 +993,7 @@ export class PlanPrompts {
     return {
       epicNumber: number,
       after,
-      source: { ...context.source, mode: "write", branch },
-      ...this.fixWorkspaceOf(branch),
+      ...this.fixOf(branch, context.source),
     };
   }
 
@@ -1021,13 +1020,25 @@ export class PlanPrompts {
   }
 
   /**
-   * The workspace of a landing fix on a run's `b/<job>` (#Q5820): the run's
-   * own, `job-<8>`, so two fixes of one branch queue on its lock instead of
-   * racing on one remote, and Bay never checks the branch out twice.
+   * The source and workspace of a landing fix on `branch` (#Q5820). On a
+   * run's `b/<job>`, the run's own workspace, `job-<8>`, resumed: two fixes
+   * of one branch queue on its lock instead of racing on one remote, Bay
+   * never checks the branch out twice, and a worktree the run kept with
+   * leftovers never wedges the fix (#Q6940). The shared queue sends it to
+   * the machine that kept the worktree, and anywhere when none did.
    */
-  protected fixWorkspaceOf(branch: string): { workspace?: string } {
+  protected fixOf(
+    branch: string,
+    source: PromptRunContext["source"],
+  ): Pick<PromptRunPlan, "source" | "workspace"> {
     const target = parseQuestFlowBranch(branch);
-    return target?.kind === "batch" ? { workspace: `job-${target.job}` } : {};
+    if (target?.kind !== "batch") {
+      return { source: { ...source, mode: "write", branch } };
+    }
+    return {
+      source: { ...source, mode: "write", branch, resume: true },
+      workspace: `job-${target.job}`,
+    };
   }
 
   /**
@@ -1074,8 +1085,7 @@ export class PlanPrompts {
         : questFlowBranchOf({ kind: "quest", shortId: quest.shortId }));
     return {
       questNumber: number,
-      source: { ...context.source, mode: "write", branch },
-      ...this.fixWorkspaceOf(branch),
+      ...this.fixOf(branch, context.source),
     };
   }
 

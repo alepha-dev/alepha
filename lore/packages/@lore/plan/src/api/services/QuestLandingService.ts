@@ -129,13 +129,13 @@ export class QuestLandingService {
    * (its epic's `e/<n>`, its own `q/<id>`). A quest with neither on the
    * remote is landed from its recorded commits (#Q5793, the land prompt).
    *
-   * An epic's quests wait for their epic to be `landing`. A source is not
-   * listed while:
-   * - one of its landing quests is tagged needs-answer: a landing run left
-   *   it out and it waits on its fix (#Q5102, #E246);
-   * - a write job of the project still works on its branch (queued or
-   *   running): a run pushing one quest after another onto one branch is
-   *   landed once it ends, never half-way.
+   * An epic's quests wait for their epic to be `landing`. A quest tagged
+   * needs-answer is left out: a landing run dropped it and it waits on its
+   * fix (#Q5102, #E246), while the other quests of its branch land without
+   * it (#Q5817, #Q6940). A source is not listed while a write job of the
+   * project still works on its branch (queued or running): a run pushing one
+   * quest after another onto one branch is landed once it ends, never
+   * half-way.
    *
    * Epics' branches come first, by epic number, then the others by their
    * first quest; a source's quests are in the order they were completed,
@@ -169,40 +169,32 @@ export class QuestLandingService {
     if (landingQuests.length === 0) return [];
     const worked = await this.lander.workedBranches(projectId);
     const epicById = new Map(landingEpics.map((it) => [it.id, it]));
-    const sources = new Map<
-      string,
-      { quests: Quest[]; epic?: Epic; held: boolean }
-    >();
+    const sources = new Map<string, { quests: Quest[]; epic?: Epic }>();
     for (const quest of landingQuests) {
       const epic =
         quest.epicId == null ? undefined : epicById.get(quest.epicId);
       // An epic's quest lands with its epic, once the epic is landing.
       if (quest.epicId != null && !epic) continue;
+      if ((quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)) continue;
       const branch =
         quest.branch ??
         (epic
           ? questFlowBranchOf({ kind: "epic", number: epic.number })
           : questFlowBranchOf({ kind: "quest", shortId: quest.shortId }));
-      const source = sources.get(branch) ?? { quests: [], held: false };
+      const source = sources.get(branch) ?? { quests: [] };
       source.quests.push(quest);
       if (epic && !source.epic) source.epic = epic;
-      if ((quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)) {
-        source.held = true;
-      }
       sources.set(branch, source);
     }
     const gone = new Set<string>();
     if (options.onRemote) {
       for (const [branch, source] of sources) {
-        if (source.held || worked.has(branch)) continue;
+        if (worked.has(branch)) continue;
         if (await this.isGone(projectId, branch, source)) gone.add(branch);
       }
     }
     return [...sources.entries()]
-      .filter(
-        ([branch, source]) =>
-          !source.held && !worked.has(branch) && !gone.has(branch),
-      )
+      .filter(([branch]) => !worked.has(branch) && !gone.has(branch))
       .sort(
         ([, a], [, b]) =>
           (a.epic ? 0 : 1) - (b.epic ? 0 : 1) ||
@@ -225,16 +217,16 @@ export class QuestLandingService {
   /**
    * What each Quest Flow branch's loose quest or epic says of its landing
    * (#Q5792), keyed by branch: `landing` since `landingAt`, `held` when a
-   * landing run left it out (a quest tagged needs-answer, or an epic one of
-   * whose landing quests is), `landed` once it completed with nothing left
-   * to land, `other` otherwise.
+   * landing run left it out (a quest tagged needs-answer, or an epic whose
+   * landing quests all are: the others land without it, #Q5817), `landed`
+   * once it completed with nothing left to land, `other` otherwise.
    *
    * A run's `b/<job>` branch (#Q5831) is read from the quests that recorded
    * it (#Q5815): `landing` while one of them lands and is not held, since
    * the earliest; `held` when every one still landing is (the landing run
    * drops a held quest's commit and lands the rest, #Q5817); `landed` once
-   * one of them completed and none is left to land, a quest the run handed
-   * back open keeping its recorded branch but nothing on it; `other`
+   * one of them completed and none is left to land, an open quest recorded
+   * on it having nothing there to land; `other`
    * otherwise, or when no quest recorded it.
    */
   async branchStates(
@@ -292,10 +284,13 @@ export class QuestLandingService {
         },
         limit: 2000,
       });
+      const isHeld = (quest: Quest) =>
+        (quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG);
       for (const quest of waiting) {
-        if ((quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG)) {
-          heldEpics.add(quest.epicId!);
-        }
+        if (isHeld(quest)) heldEpics.add(quest.epicId!);
+      }
+      for (const quest of waiting) {
+        if (!isHeld(quest)) heldEpics.delete(quest.epicId!);
       }
     }
     const out = new Map<string, QuestFlowBranchPlanState>();

@@ -1112,6 +1112,8 @@ describe("prompts", () => {
       expect(text).not.toContain("lore/job-");
     }
     expect(loose.text).toContain("**One branch, one commit per quest**");
+    // A fix is squashed into its quest's commit (#Q6940).
+    expect(loose.text).toContain("git rebase -i --autosquash origin/main");
     expect(loose.text).not.toContain("q/<id>");
     expect(feedback).not.toContain("git switch -c q/<questNumber>");
     // Pasted into a primary checkout, it cuts a branch and names it as it

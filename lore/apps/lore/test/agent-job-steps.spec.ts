@@ -195,7 +195,7 @@ describe("an agent job's steps", () => {
     { id: 1, title: "two", completed: false },
   ];
 
-  it("records the branch of the job that accepted a quest, never a scratch nor the landing branch (#Q5815)", async ({
+  it("records the branch of the job that accepted a quest, never a scratch nor the landing branch, and forgets it when the quest is handed back (#Q5815)", async ({
     expect,
   }) => {
     const quest = await createTestQuest(alepha, project);
@@ -210,15 +210,17 @@ describe("an agent job's steps", () => {
     )) as { branch?: string };
     expect(read.branch).toBe("b/28ae8ade");
 
-    // A member's accept leaves it.
+    // Handed back, its work starts over: the branch goes, and a member's
+    // accept records none (#Q6940).
     await as(undefined, () =>
       tools.quest_unassign.execute({
         project: project.id,
         shortId: quest.shortId,
       }),
     );
+    expect((await row()).branch).toBeUndefined();
     await accept(quest.shortId);
-    expect((await row()).branch).toBe("b/28ae8ade");
+    expect((await row()).branch).toBeUndefined();
 
     // A later job's accept overwrites it, and a scratch or landing branch
     // clears it, so the Lander falls back to the quest's own name.

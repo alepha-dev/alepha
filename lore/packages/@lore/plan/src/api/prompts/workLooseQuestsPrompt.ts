@@ -58,11 +58,11 @@ That list is the whole run. A quest filed while you work is not part of it: it w
 1. \`quest_get\` it. Its objectives and its discussion are the contract. Stay on the run's branch. Check its premise against the code before changing anything: if it is already done or no longer applies, complete it with those objectives waived and say why.
 2. Do the work. Tick each objective with \`quest_objective_set\` as it is met, not at the end.
 3. Run ${verifyWords(context)} and fix everything red. A skipped check is a failure, not a pass. A change the user sees also gets a look ("A look at what the user sees", below).
-4. Commit it as one commit, naming the quest in its message. One quest is one commit: a later fix to this quest goes into its commit (a fixup, squashed into it before you push), never into another quest's.
+4. Commit it as one commit, naming the quest in its message. One quest is one commit: a later fix to a quest goes into its commit, never into another quest's (\`git commit --fixup <its sha>\`, then \`GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash origin/main\`, and push with \`--force-with-lease\`).
 5. Push the branch. Do **not** open a pull request.
 6. \`quest_complete\` it with a short note: what shipped and what was left out. A quest on the list that depends on it can then start, on the same branch, above its commit.
 
-If main moves and the branch conflicts, leave the conflict: Lore's landing run rebases it with the other ready branches in view. Never merge main into it, and never rebase it: a merge commit breaks one commit per quest, and the quests already completed are landing from the commits you pushed.
+In a Lore job the branch is this run's alone while it runs: Lore lands it only once the run ended, so squashing a fix into an earlier quest's commit and force-pushing is safe until then. A local run has no such hold, and a quest it completed may land within minutes: before squashing into its commit, check that the quest is still \`landing\`, and file the fix as a quest once it landed. If main moves and the branch conflicts, leave the conflict: Lore's landing run rebases it with the other ready branches in view. Never merge main into it: a merge commit breaks one commit per quest.
 
 When a quest cannot be done as written, say so in a comment on it (\`quest_comment_add\`) and move on to the next on the list. Do not guess at a decision that is the owner's to make.
 

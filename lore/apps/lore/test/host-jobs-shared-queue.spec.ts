@@ -547,9 +547,6 @@ describe("the shared queue", () => {
     expect(named.shared).toBeUndefined();
 
     for (const jobInput of [
-      write("q2", {
-        source: { mode: "write", branch: "lore/q2", resume: true },
-      }),
       { ...input, workspace: "q3", session: { id: "s-1", resume: true } },
       { ...input, workspace: "chat", lane: "chat" },
     ]) {
@@ -581,6 +578,32 @@ describe("the shared queue", () => {
       machineId: w.ids.b,
     });
     expect(next.shared).toBeUndefined();
+  });
+
+  it("sends a source that resumes to the machine that kept its worktree, and runs it afresh on any machine when none did (#Q6940)", async ({
+    expect,
+  }) => {
+    const source = { mode: "write" as const, branch: "b/28ae8ade" };
+    const fix = () =>
+      write("job-28ae8ade", { source: { ...source, resume: true } });
+
+    const fresh = await startShared(w, fix());
+    expect(await placed(w, fresh.id)).toMatchObject({ on: "b" });
+    expect((await row(w, fresh.id)).input.source).toEqual(source);
+    await finish(w, fresh.id, {
+      status: "done",
+      exitCode: 0,
+      warning: "Its worktree was kept with work not pushed",
+    });
+
+    const busy = await startShared(w, write("q0"));
+    expect(await placed(w, busy.id)).toMatchObject({ on: "b" });
+    const resumed = await startShared(w, fix());
+    expect(await row(w, resumed.id)).toMatchObject({
+      status: "queued",
+      machineId: w.ids.b,
+      input: { source: { ...source, resume: true } },
+    });
   });
 
   it("fails a job whose account refuses it when its turn comes, rather than wait for a machine", async ({

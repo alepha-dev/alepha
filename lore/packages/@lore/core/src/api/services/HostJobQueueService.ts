@@ -246,43 +246,51 @@ export class HostJobQueueService {
    * machine names that machine instead, whatever its New runs value, so its
    * refusal shows the work to somebody. A landing run is not concerned: its
    * worktree is rebuilt every time.
+   *
+   * A source that resumes (a landing fix on a run's branch, #Q6940) goes to
+   * that machine too, and runs there in the worktree it kept. With none kept
+   * there is nothing to resume: it starts from the branch as it was pushed,
+   * on any machine.
    */
   protected async startShared(
     request: HostJobRequest,
   ): Promise<HostJobSummary> {
-    const { input } = request;
     if (
       request.parentJobId ||
-      this.state.lane({ kind: request.kind, input }) === "chat" ||
-      input.session?.resume ||
-      (input.source?.resume && !input.source.disposable)
+      this.state.lane({ kind: request.kind, input: request.input }) ===
+        "chat" ||
+      request.input.session?.resume
     ) {
       throw new BadRequestError(
         "This job continues work kept on one machine: it must name that machine",
       );
     }
     await this.assertNotFrozen(request);
-    const job = { projectId: request.projectId, kind: request.kind, input };
     const snapshot = await this.placement.snapshot(request.projectId);
     // The workspace's last job, read once: for unpushed work, and for the
     // machine the chooser prefers.
     const last =
       request.kind === "agent"
-        ? await this.placement.lastJobOf(request.projectId, input.workspace)
+        ? await this.placement.lastJobOf(
+            request.projectId,
+            request.input.workspace,
+          )
         : undefined;
     if (
-      !input.source?.disposable &&
+      !request.input.source?.disposable &&
       last?.warning &&
       last.machineId &&
       snapshot.hosts.some((host) => host.machine.id === last.machineId)
     ) {
       return this.start({ ...request, machineId: last.machineId });
     }
+    const input = HostJobQueueService.unresumed(request.input);
+    const job = { projectId: request.projectId, kind: request.kind, input };
     const fits = await this.placement.survey(job, snapshot);
     const never = HostJobPlacement.never(fits);
     if (never) throw new BadRequestError(never);
     const created = await this.jobs.create({
-      ...this.rowOf(request),
+      ...this.rowOf({ ...request, input }),
       shared: true,
     });
     this.state.announce(created, created.status);
@@ -308,6 +316,19 @@ export class HostJobQueueService {
         ? { machine: taken.machine.slug }
         : { waits: HostJobPlacement.waitReason(fits) }),
     };
+  }
+
+  /**
+   * A shared job's input once no machine kept its worktree (#Q6940): its
+   * source resumes nothing, so the job stays free to move. A landing run's
+   * disposable source is left as it is.
+   */
+  protected static unresumed(
+    input: HostJobRequest["input"],
+  ): HostJobRequest["input"] {
+    if (!input.source?.resume || input.source.disposable) return input;
+    const { resume: _resume, ...source } = input.source;
+    return { ...input, source };
   }
 
   /**

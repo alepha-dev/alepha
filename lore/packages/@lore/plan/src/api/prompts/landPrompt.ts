@@ -76,7 +76,7 @@ ${baseCheck}
 Work quest by quest, never source by source: one quest too hard to land never holds back the others of its branch. A quest's commit too hard to land in this run (a conflict beyond a plain resolution, or a red whose fix is not plain from its log) is dropped, never forced:
 
 1. Drop its commit from \`${QuestLandingService.LANDING_BRANCH}\`, and with it the later commits of the same branch that need it: a cherry-pick that no longer applies without it, or a red the missing commit causes. Keep every other commit of the branch.
-2. Write one comment on each dropped quest with \`quest_comment_add\`: which branch and commit, why it was dropped (or which dropped quest it needs), and what it would take. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to it with \`quest_update\`, keeping its other tags.
+2. Write one comment on each dropped quest with \`quest_comment_add\`: which branch and commit, why it was dropped, and what it would take. A quest dropped because it needs another names that quest (\`needs #Q<id>\`), so the fix of that one clears it too. Add the tag \`${QUEST_NEEDS_ANSWER_TAG}\` to it with \`quest_update\`, keeping its other tags.
 3. Never rewrite, rebase or push the source branch: it stays on the remote as it is, so a later fix finds the dropped commits there. An epic stays \`landing\` while any of its quests is.
 
 Then land the rest. If every quest is dropped, do not touch the base branch and say so in your reply.

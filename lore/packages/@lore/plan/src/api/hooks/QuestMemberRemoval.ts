@@ -60,6 +60,7 @@ export class QuestMemberRemoval {
           agentJobId: null,
           agentName: null,
           agentBot: null,
+          branch: null,
           kanbanColumn: null,
           reminderInterval: null,
           reminderNextAt: null,

@@ -104,6 +104,7 @@ export class QuestShelvingService {
       quest.agentJobId = undefined;
       quest.agentName = undefined;
       quest.agentBot = undefined;
+      quest.branch = undefined;
       quest.kanbanColumn = undefined;
       // Reminders are tied to the assignee, as in `unassignQuest`.
       quest.reminderInterval = undefined;

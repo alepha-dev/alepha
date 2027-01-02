@@ -346,6 +346,8 @@ export class QuestCommand {
           ["Agent job", quest.agentJobId],
           ["Agent", quest.agentJobId ? quest.agentName : undefined],
           ["Bot", quest.agentJobId ? quest.agentBot?.name : undefined],
+          // The branch recorded on it, where its commits are (#Q5815).
+          ["Branch", quest.metadata.branch],
           ["Completed", quest.completedAt],
           [
             "Objectives",

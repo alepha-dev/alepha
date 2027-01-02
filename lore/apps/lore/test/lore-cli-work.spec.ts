@@ -324,6 +324,7 @@ describe("lore project, quest and folio, against Lore", () => {
       JSON.parse(await lore.run("quest get", [ref, "--output", "json"]))
         .metadata.branch,
     ).toBe("b/a29fd8c1");
+    expect(await lore.run("quest get", [ref])).toMatch(/Branch:\s+b\/a29fd8c1/);
 
     // Ticking needs an in-progress quest, and an unknown id is refused with
     // the ids the quest has.

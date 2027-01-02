@@ -949,6 +949,16 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       ),
     ).toEqual([`e/${epic.number}`, "b/28ae8ade", `q/${bare.shortId}`]);
 
+    // A quest a landing run dropped waits on its fix alone: the others of
+    // its branch are still listed (#Q5817, #Q6940).
+    await repos.quests.updateById(second.id, { tags: ["needs-answer"] });
+    expect(
+      (await landing.discoverLandingBranches(project.id)).find(
+        (it) => it.branch === "b/28ae8ade",
+      )?.quests,
+    ).toEqual([{ shortId: first.shortId, title: "First of the run" }]);
+    await repos.quests.updateById(second.id, { tags: [] });
+
     // landsOnComplete asks the recorded branch first, then the name.
     await repos.projects.updateById(project.id, { repositoryProvider: "lore" });
     const asked: string[] = [];
@@ -1029,6 +1039,17 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
 
     // The landing run drops one quest and tags it; the other two reach main.
     await repos.quests.updateById(dropped.id, { tags: ["needs-answer"] });
+    // The others still wait to land: the epic's branch is not the held one
+    // (#Q6940), and it is once only the dropped quest is left.
+    const target = {
+      kind: "epic" as const,
+      number: epic.number,
+      branch: `e/${epic.number}`,
+    };
+    const stateOf = async () =>
+      (await landing.branchStates(project.id, [target])).get(target.branch)
+        ?.state;
+    expect(await stateOf()).toBe("landing");
     await commitRefs.landed({
       projectId: project.id,
       commitSha: "f".repeat(40),
@@ -1043,6 +1064,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
         )
       ).status;
     expect(await status()).toBe("landing");
+    expect(await stateOf()).toBe("held");
     // Held on its fix, then listed alone once the fix removes the tag.
     expect(await landing.discoverLandingBranches(project.id)).toEqual([]);
     await repos.quests.updateById(dropped.id, { tags: [] });
@@ -1072,6 +1094,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       "Delete on the remote each source branch whose quests all landed",
     );
     expect(landPromptText).toContain("- **Dropped**, one line per quest");
+    expect(landPromptText).toContain("(`needs #Q<id>`)");
     expect(landPromptText).not.toContain("Skipping a source");
   });
   it("fixes a quest dropped from a b/<job> batch on b/<job>, in the run's workspace, and lists it alone in the next batch (#Q5820)", async ({
@@ -1132,7 +1155,12 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       options: {},
       source: { mode: "write" },
     } as never);
-    expect(plan.source).toEqual({ mode: "write", branch: "b/28ae8ade" });
+    // Resumed, so leftovers the run kept there never wedge the fix (#Q6940).
+    expect(plan.source).toEqual({
+      mode: "write",
+      branch: "b/28ae8ade",
+      resume: true,
+    });
     expect(plan.workspace).toBe("job-28ae8ade");
 
     // Once the fix removed the tag, the branch lands with that quest alone:
@@ -1148,6 +1176,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     expect(workQuest).toContain(
       "keeping **only the commits of quests still `landing`**",
     );
+    expect(workQuest).toContain("dropped only because it needed this one");
   });
 
   it("tells each pushed branch's Verify and Landed from the landing state: waiting, verifying, failed, landed (#Q5792)", async ({
