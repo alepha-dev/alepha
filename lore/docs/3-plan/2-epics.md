@@ -29,8 +29,14 @@ An epic's page is split into tabs:
   a spec or an outcome note. They can be attached and detached in every status.
 - **Activity**: what happened to it.
 
-The side panel shows its number, name and status, its release, its progress and
-the areas it touches. When a **Work on epic** run works it, the **Job** row
+The side panel shows its number, name and status, the epic it depends on, its
+release, its progress and the areas it touches. **Up next** counts
+its quests, finished ones included: the roots, which wait on no other quest of
+the epic, and those downstream, which depend on one. **Timeline** says when the
+epic was created and when it last changed. In a project with a repository,
+**Branch** names the epic's branch and opens its comparison with `main`. A
+completed epic also lists the **Pull requests** it shipped through, if it had
+any. When a **Work on epic** run works it, the **Job** row
 says whether that job is queued, running or ended, and opens it. An epic is written `#E4`, and `[[#E4]]` links to it from any Markdown.
 
 ## Creating an epic
