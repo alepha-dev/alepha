@@ -396,15 +396,17 @@ describe("the vendored source (#Q6827)", () => {
     expect(clones()).toEqual([]);
 
     remote.maxBytes = VendorRemote.MAX_BYTES;
-    remote.timeoutMs = 1;
+    remote.stalledMs = 50;
     await clock().travel([11, "minutes"]);
     expect(await vendor({ commit })).toMatchObject({ unknown: "unanswered" });
     expect(clones()).toEqual([]);
+    // One fetch too big, one too long.
+    expect(remote.asked).toHaveLength(2);
 
     // Left alone for ten minutes, then read again.
-    remote.timeoutMs = VendorRemote.TIMEOUT_MS;
+    remote.stalledMs = undefined;
     expect(await vendor({ commit })).toMatchObject({ unknown: "unanswered" });
-    expect(remote.asked).toHaveLength(1);
+    expect(remote.asked).toHaveLength(2);
     await clock().travel([11, "minutes"]);
     expect(await vendor({ commit })).toMatchObject({ update: "same" });
   });

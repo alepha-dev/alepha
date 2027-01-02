@@ -17,6 +17,12 @@ export class LocalVendorRemote extends VendorRemote {
    */
   public readonly asked: string[] = [];
 
+  /**
+   * Set, the remote never answers a fetch, which is given this many
+   * milliseconds. Every other git command keeps the limit it has.
+   */
+  public stalledMs?: number;
+
   protected override readonly protocols = "file";
 
   /**
@@ -40,7 +46,18 @@ export class LocalVendorRemote extends VendorRemote {
   protected override async git(
     ...args: Parameters<VendorRemote["git"]>
   ): ReturnType<VendorRemote["git"]> {
-    if (args[2]?.fetch) this.asked.push(args[0]);
-    return await super.git(...args);
+    const [dir, command, options] = args;
+    if (!options?.fetch) return await super.git(...args);
+    this.asked.push(dir);
+    if (this.stalledMs === undefined) return await super.git(...args);
+    const { timeoutMs } = this;
+    this.timeoutMs = this.stalledMs;
+    try {
+      // What git runs to read the folder, followed by the folder's path.
+      const stalled = "remote.origin.uploadpack=sleep 600; :";
+      return await super.git(dir, ["-c", stalled, ...command], options);
+    } finally {
+      this.timeoutMs = timeoutMs;
+    }
   }
 }
