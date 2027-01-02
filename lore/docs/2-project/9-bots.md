@@ -41,7 +41,7 @@ holds:
 | **Agent host**           | Which Agent host runs this bot's sessions. Empty is **Auto**: a new session starts on the least busy machine that can chat, Auto before Spare, and stays on it.                                                                                                |
 | **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses, or a host-signed-in runner (such as Antigravity or Codex, signed in on the host with no Lore account). Empty uses the project's default chat-capable runner.                        |
 | **Model**                | The model it runs on. Empty uses the CLI's default model.                                                                                                                                                                                                      |
-| **Source**               | **Read-only** (default when the project has a repository) checks out the repository read-only at `./src`; **No repository** works from Lore MCP tools only.                                                                                                    |
+| **Source**               | **Read-only repository (./src)** (default when the project has a repository) checks out the repository read-only at `./src`; **None (Lore tools only)** works from Lore MCP tools only.                                                                        |
 | **Tools**                | The MCP tools its playbook uses. Empty offers every allowed chat tool. See [Choosing its tools](#choosing-its-tools).                                                                                                                                          |
 | **Persona and playbook** | Markdown: who it is, what it does, how it answers.                                                                                                                                                                                                             |
 
@@ -89,8 +89,9 @@ nobody creates or deletes them; each shows only while the project can use it.
 
 Other built-in bots work like `@runner`, each with its own prompts and sprite, and
 appear when the project has what they need. A job bot never answers a
-mention in a room, and the floating assistant never offers it: the agent
-picker lists the bots you talk to first, then the job bots.
+mention in a room, and the floating assistant never offers it. In **Bots**
+mode, the agent picker lists `@lore` first, then the job bots, then the
+project's own bots.
 
 ### Changing a built-in bot
 
@@ -115,16 +116,16 @@ deleted.
 
 ## Code access (`source: read`)
 
-When a project has a repository connected, bots default to **Source:
-read-only**: Bay checks out the project's default branch read-only at `./src`
+When a project has a repository connected, bots default to
+**Read-only repository (./src)**: Bay checks out the project's default branch read-only at `./src`
 inside each session's isolated workspace (`chat-<sessionId>`), so the bot can
 answer questions directly from the code.
 
 ⚠️ **What `source: read` exposes:** any project member allowed to talk to
 bots (`ai:chat`) can read whatever the bot reads from `./src`, even if that
 member does not otherwise hold Git access to the repository. Switch a bot's
-source to **No repository** (`none`) if you want it to work exclusively from
-Lore's MCP tools without reading source files.
+source to **None (Lore tools only)** (`none`) if you want it to work
+exclusively from Lore's MCP tools without reading source files.
 
 ### A session that writes
 
@@ -134,8 +135,8 @@ The session then works in a git worktree of its own instead of `./src`, for
 good: start another session to go back to read-only.
 
 - **Where**: in a private session, from the Bots page or the assistant panel,
-  with a bot that reads the code. A bot set to **No repository**, a project
-  without one, and a bot named in a chat room never write.
+  with a bot that reads the code. A bot set to **None (Lore tools
+  only)**, a project without one, and a bot named in a chat room never write.
 - **Who**: a member holding `machine:read` and `quest:update`, as for Lore's
   build prompts, on top of `ai:chat`. The rights are checked at every message.
 - **How it lands**: the bot accepts a quest, commits on the quest's own branch
