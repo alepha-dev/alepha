@@ -166,8 +166,9 @@ release has it, and which environments run it.
 
 ### Branches
 
-Branches are grouped by what they are for: the default branch, epics, quests,
-runs, and the others. Each shows its quest or epic, how far it is ahead of and
+Branches are grouped by what they are for: the default branch, **Landing**
+(`lore/land`, where Lore stacks and verifies the branches it is about to land),
+epics, quests, runs, and the others. Each shows its quest or epic, how far it is ahead of and
 behind the default branch, and the bot working on it. Find one by its name, or
 by a quest's title or number.
 
