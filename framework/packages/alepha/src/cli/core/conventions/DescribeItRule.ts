@@ -19,12 +19,17 @@ import {
  * - A case inside a top-level loop or `if` IS reported: it is still at the
  *   top level of the file.
  * - Playwright files are exempt, by path (`e2e/`) and by
- *   import (any file importing `@playwright/test`): Playwright's API is
- *   `test`, with no `it` to move to.
+ *   import (any file importing `@playwright/test`, or Alepha's `test` over it,
+ *   `alepha/testing/e2e`): Playwright's API is `test`, with no `it` to move to.
  *
  * Reads spec files only (`*.spec.*`, `*.test.*`).
  */
 export class DescribeItRule extends ConventionRule {
+  protected static readonly PLAYWRIGHT = [
+    "@playwright/test",
+    "alepha/testing/e2e",
+  ];
+
   public readonly id = "describe-it";
   public readonly description = "A test case outside any describe().";
   public readonly fix =
@@ -101,7 +106,7 @@ export class DescribeItRule extends ConventionRule {
     return (program?.body ?? []).some(
       (node: any) =>
         node.type === "ImportDeclaration" &&
-        node.source?.value === "@playwright/test",
+        DescribeItRule.PLAYWRIGHT.includes(node.source?.value),
     );
   }
 }

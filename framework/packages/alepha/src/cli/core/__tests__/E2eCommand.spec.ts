@@ -450,7 +450,9 @@ describe("E2eCommand", () => {
   it("says where to write a first test", async () => {
     rmSync(join(app, "e2e"), { recursive: true });
 
-    await expect(create().run()).rejects.toThrow(/e2e\/home\.spec\.ts/);
+    await expect(create().run()).rejects.toThrow(
+      /e2e\/home\.spec\.ts.*@playwright\/test.*alepha\/testing\/e2e/,
+    );
   });
 
   it("leaves a Vitest suite in e2e/ to alepha test", async () => {
@@ -463,6 +465,25 @@ describe("E2eCommand", () => {
     // The import is often in one file of fixtures.
     write("e2e/fixtures.ts", 'export * from "@playwright/test";');
     expect(await runner.hasSpecs(app)).toBe(true);
+  });
+
+  it("finds specs that import only alepha/testing/e2e", async () => {
+    write(
+      "e2e/home.spec.ts",
+      'import { expect, test } from "alepha/testing/e2e";',
+    );
+
+    const { run, runner, commands } = create();
+    expect(await runner.hasSpecs(app)).toBe(true);
+    await run();
+    expect(commands().at(-1)).toContain("playwright test");
+
+    // The name in a comment is no import.
+    write(
+      "e2e/home.spec.ts",
+      '// Not alepha/testing/e2e.\nimport { test } from "vitest";',
+    );
+    expect(await runner.hasSpecs(app)).toBe(false);
   });
 
   it("lets go of its ports, even of a run that failed", async () => {

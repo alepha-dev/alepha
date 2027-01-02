@@ -145,7 +145,7 @@ describe("signup", () => {
 
 ### `describe-it`
 
-A case at the top level of a spec has no subject in the reporter and no handle for `vitest run -t`. Wrap the cases in a `describe` named after the unit. Playwright files are exempt (under `e2e/`, named `*.e2e.ts`, or importing `@playwright/test`): Playwright's API is `test`.
+A case at the top level of a spec has no subject in the reporter and no handle for `vitest run -t`. Wrap the cases in a `describe` named after the unit. Playwright files are exempt (under `e2e/`, named `*.e2e.ts`, or importing `@playwright/test` or `alepha/testing/e2e`): Playwright's API is `test`.
 
 ```typescript check
 import { expect, it } from "vitest";

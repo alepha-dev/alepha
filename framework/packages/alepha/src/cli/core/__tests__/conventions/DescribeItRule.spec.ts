@@ -77,6 +77,8 @@ describe("describe-it", () => {
         "apps/web/home.e2e.ts": 'test("home", async () => {});\n',
         "test/visual.spec.ts":
           'import { test } from "@playwright/test";\ntest("visual", async () => {});\n',
+        "browser/orders.spec.ts":
+          'import { test } from "alepha/testing/e2e";\ntest("orders", async () => {});\n',
       },
       RULE,
     );

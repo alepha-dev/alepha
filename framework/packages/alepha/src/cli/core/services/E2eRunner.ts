@@ -74,6 +74,13 @@ export class E2eRunner {
   protected static readonly CONFIG = /^playwright\.config\.[cm]?[jt]s$/;
 
   /**
+   * What tells a browser test from a Vitest suite: Playwright by name, or
+   * Alepha's `test` over it, which may be all a spec imports (#Q6891).
+   */
+  protected static readonly PLAYWRIGHT =
+    /\bplaywright\b|["']alepha\/testing\/e2e["']/;
+
+  /**
    * Where browser tests are when `e2e.dir` says nothing.
    */
   public static readonly DIR = "e2e";
@@ -119,8 +126,8 @@ export class E2eRunner {
 
   /**
    * Whether the app has browser tests: a spec in the folder, and a file there
-   * that names Playwright, so a Vitest suite in a folder called `e2e` stays
-   * with `alepha test`.
+   * that names Playwright or imports `alepha/testing/e2e`, so a Vitest suite in
+   * a folder called `e2e` stays with `alepha test`.
    *
    * @param dir - The folder of an app other than the one this process runs,
    *   whose `e2e.dir` is not in the store.
@@ -135,7 +142,7 @@ export class E2eRunner {
         continue;
       }
       const content = await this.fs.readTextFile(this.fs.join(root, dir, file));
-      if (/\bplaywright\b/.test(content)) {
+      if (E2eRunner.PLAYWRIGHT.test(content)) {
         return true;
       }
     }
@@ -177,7 +184,7 @@ export class E2eRunner {
 
     if (!(await this.hasSpecs(options.root))) {
       throw new CommandError(
-        `No browser test in ${this.dir}/. Write one as ${this.dir}/home.spec.ts, with \`test\` from "@playwright/test".`,
+        `No browser test in ${this.dir}/. Write one as ${this.dir}/home.spec.ts, with \`test\` from "@playwright/test" or "alepha/testing/e2e".`,
       );
     }
 
