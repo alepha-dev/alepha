@@ -25,6 +25,6 @@ and is not monitoring (no metrics, no baselines).
   within `coldStartWindowMs` of `ready`, are judged against the wider
   `coldStartLimit`: a first request pays for lazy imports, JIT and empty
   caches.
-- **Default reaction.** One `warn` log per rule and route every
+- **Default reaction.** One `warn` log per rule, route and target every
   `dedupWindowMs`, timed with `performance.now()`, as every rule is: a
   spec's `DateTimeProvider.travel()` never fakes a violation.

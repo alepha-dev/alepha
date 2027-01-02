@@ -107,6 +107,34 @@ describe("SigilServerErrors — runtime rule violations", () => {
     await alepha.stop();
   });
 
+  it("groups the stalls the process did not run through apart, with no route (#Q6938)", async () => {
+    const alepha = make();
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+    alepha.inject(RuntimeRulesProvider).report({
+      rule: "loop.blocked",
+      measured: 419,
+      limit: 200,
+      unit: "ms",
+      coldStart: false,
+      context: {
+        target: "process not running",
+        inFlight: 2,
+        cpuMs: 0,
+        stack: "none",
+      },
+    });
+    const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+    await expect.poll(() => sink.ingested.length).toBe(1);
+    const [error] = sink.ingested[0].errors;
+    expect(error).toMatchObject({
+      action: "loop.blocked process not running",
+      context: { cpuMs: "0" },
+    });
+    expect(error.route).toBeUndefined();
+    await alepha.stop();
+  });
+
   it("formats full-table db.unbounded-read violations without '0 over 0' (#Q5491)", async () => {
     const alepha = make();
     alepha.inject(SigilServerErrors);

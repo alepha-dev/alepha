@@ -18,10 +18,12 @@ const KEY =
 
 /**
  * Safe numeric telemetry keys emitted by runtime rules such as
- * `process.heap-growth` (`ServerMemoryProbe`): kept only when the value is a
+ * `process.heap-growth` (`ServerMemoryProbe`) and `loop.blocked`
+ * (`ServerEventLoopProbe`): kept only when the value is a
  * non-negative finite number (or its stringified form on sink re-scrubbing).
  */
-const NUMERIC_KEY = /^(?:startHeapMb|endHeapMb|rssMb|heapUsedMb|windows)$/;
+const NUMERIC_KEY =
+  /^(?:startHeapMb|endHeapMb|rssMb|heapUsedMb|windows|cpuMs)$/;
 const NUMERIC_VALUE = /^\d+(?:\.\d+)?$/;
 
 /**

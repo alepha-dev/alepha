@@ -303,6 +303,8 @@ describe("MCP HTTP runtime rules attribution (#Q5529)", () => {
       }));
     });
     try {
+      // A starved machine must not read as "not running": no route then.
+      probe.options.idleCpuRatio = 0;
       probe.start();
       await rpcPost(baseUrl, "tools/call", {
         name: "blocking_tool",

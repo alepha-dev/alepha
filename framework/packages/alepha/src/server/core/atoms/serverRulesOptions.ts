@@ -18,7 +18,7 @@ export const serverRulesOptions = $atom({
       "A response body's size in bytes, before compression. File replies (`z.file()`) and static files are not judged.",
     ),
     "loop.blocked": runtimeRuleSchema.describe(
-      "Synchronous work that held the event loop, in ms, measured by how late a timer fired. Attributed to the request in flight, or to the requests in flight as suspects. Node and Bun only, never under test. The default, 200, leaves room for a large page's server render, which holds the loop for its synchronous part (100 to 130 ms with React's development build).",
+      "Synchronous work that held the event loop, in ms, measured by how late a timer fired. Attributed to the request in flight, or to the requests in flight as suspects; to none when the process spent almost no CPU time during the stall, which means it was not running. Node and Bun only, never under test. The default, 200, leaves room for a large page's server render, which holds the loop for its synchronous part (100 to 130 ms with React's development build).",
     ),
     "http.repeated-call": runtimeRuleSchema.describe(
       "Maximum outbound HttpClient calls to the same `<METHOD host/path-template>` from one call site within a single runtime unit (N+1 outbound HTTP detection).",

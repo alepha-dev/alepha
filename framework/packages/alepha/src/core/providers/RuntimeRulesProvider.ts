@@ -35,7 +35,7 @@ export type RuntimeRuleOptions = Infer<typeof runtimeRuleSchema>;
  *   within `coldStartWindowMs` of `ready`, are judged against the wider
  *   `coldStartLimit`: a first request pays for lazy imports, JIT and empty
  *   caches.
- * - **Default reaction.** One `warn` log per rule and route every
+ * - **Default reaction.** One `warn` log per rule, route and target every
  *   `dedupWindowMs`, timed with `performance.now()`, as every rule is: a
  *   spec's `DateTimeProvider.travel()` never fakes a violation.
  */
@@ -108,8 +108,8 @@ export class RuntimeRulesProvider {
   });
 
   /**
-   * The default reaction: a `warn` log, once per rule and route per
-   * `dedupWindowMs`. Every occurrence still fires the event.
+   * The default reaction: a `warn` log, once per rule, route and
+   * `context.target` per `dedupWindowMs`. Every occurrence still fires the event.
    */
   protected readonly onViolation = $hook({
     on: "runtime:rule:violated",
@@ -117,7 +117,8 @@ export class RuntimeRulesProvider {
       if (!this.options.log) {
         return;
       }
-      const key = `${violation.rule} ${violation.method ?? ""} ${violation.route ?? ""}`;
+      const target = violation.context.target ?? "";
+      const key = `${violation.rule} ${violation.method ?? ""} ${violation.route ?? ""} ${target}`;
       const now = this.now();
       const last = this.logged.get(key);
       if (last !== undefined && now - last < this.options.dedupWindowMs) {

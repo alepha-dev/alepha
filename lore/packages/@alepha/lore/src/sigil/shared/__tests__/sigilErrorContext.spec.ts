@@ -126,6 +126,19 @@ describe("sigilErrorContext", () => {
     ).toBeUndefined();
   });
 
+  it("keeps the CPU time of a blocked event loop, zero included (#Q6938)", () => {
+    const sent = sigilErrorContext({
+      target: "process not running",
+      inFlight: 2,
+      cpuMs: 0,
+      stack: "none",
+    });
+    expect(sent).toEqual({ cpuMs: "0" });
+    // The sink scrubs what it received once more.
+    expect(sigilErrorContext(sent)).toEqual({ cpuMs: "0" });
+    expect(sigilErrorContext({ cpuMs: "a lot" })).toBeUndefined();
+  });
+
   it("reads plain objects only, and stops at its cap", () => {
     expect(sigilErrorContext(new Error("x"))).toBeUndefined();
     expect(sigilErrorContext("jobId")).toBeUndefined();

@@ -30,6 +30,16 @@ import { ServerRouterProvider } from "./ServerRouterProvider.ts";
  * the blocking code has returned by the time the probe runs, and any stack
  * taken here would be the probe's own.
  *
+ * A violation carries `cpuMs`, the CPU time the process spent since the
+ * timer was armed. Close to the stall, the process was working: a handler,
+ * or garbage collection. Near zero, it was not running at all: the machine
+ * had no CPU for it, or stopped it. No route is to blame then, so the
+ * violation names none, lists no suspect, and carries a `target` of its own,
+ * which keeps these stalls apart from the app's. A synchronous wait (a
+ * blocking read, `execSync`) spends no CPU either and reads the same. Every
+ * thread of the process counts, so the figure may exceed the stall: it tells
+ * working from not running, and nothing finer.
+ *
  * Off on workerd, whose clock does not move during synchronous work (and
  * which enforces its own CPU limits), and under test, where timers are a
  * spec's to control.
@@ -45,10 +55,22 @@ export class ServerEventLoopProbe {
      * How often the probe's timer is due, in ms.
      */
     intervalMs: 20,
+
+    /**
+     * The share of a stall spent on a CPU under which the process is said
+     * not to have been running.
+     */
+    idleCpuRatio: 0.1,
   };
 
   protected timer?: ReturnType<typeof setTimeout>;
   protected due = 0;
+
+  /**
+   * The CPU time of the process when the timer was armed, in ms, or
+   * `undefined` where the runtime does not say.
+   */
+  protected cpuAtSchedule?: number;
 
   /**
    * The requests that ended since the last tick. A block's own request
@@ -114,9 +136,35 @@ export class ServerEventLoopProbe {
 
   protected schedule(): void {
     this.due = this.runtimeRules.now() + this.options.intervalMs;
+    this.cpuAtSchedule = this.cpuTime();
     this.timer = setTimeout(() => this.tick(), this.options.intervalMs);
     // Never what keeps the process alive.
     (this.timer as { unref?: () => void }).unref?.();
+  }
+
+  /**
+   * The CPU time the process has spent since it started, all threads, user
+   * and system, in ms. About a microsecond a call.
+   */
+  protected cpuTime(): number | undefined {
+    if (
+      typeof process === "undefined" ||
+      typeof process.cpuUsage !== "function"
+    ) {
+      return undefined;
+    }
+    const { user, system } = process.cpuUsage();
+    return (user + system) / 1000;
+  }
+
+  /**
+   * The CPU time spent since the timer was armed, in whole ms.
+   */
+  protected cpuSinceSchedule(): number | undefined {
+    const now = this.cpuTime();
+    return now === undefined || this.cpuAtSchedule === undefined
+      ? undefined
+      : Math.max(0, Math.round(now - this.cpuAtSchedule));
   }
 
   /**
@@ -125,7 +173,7 @@ export class ServerEventLoopProbe {
   protected tick(): void {
     const blockedMs = this.runtimeRules.now() - this.due;
     if (blockedMs > 0) {
-      this.judge(blockedMs);
+      this.judge(blockedMs, this.cpuSinceSchedule());
     } else {
       this.runtimeRules.takeEndedRuns();
     }
@@ -135,7 +183,7 @@ export class ServerEventLoopProbe {
     }
   }
 
-  protected judge(blockedMs: number): void {
+  protected judge(blockedMs: number, cpuMs?: number): void {
     const units = new Set([
       ...this.router.inFlightRequests(),
       ...this.endedSinceTick,
@@ -154,6 +202,11 @@ export class ServerEventLoopProbe {
     }
     const inFlight = [...units];
     const options = this.rules["loop.blocked"];
+    const cpu: Record<string, number> = cpuMs === undefined ? {} : { cpuMs };
+    if (cpuMs !== undefined && cpuMs < blockedMs * this.options.idleCpuRatio) {
+      this.judgeNotRunning(blockedMs, cpuMs, inFlight);
+      return;
+    }
     if (inFlight.length === 1) {
       this.runtimeRules.judge({
         rule: "loop.blocked",
@@ -161,7 +214,12 @@ export class ServerEventLoopProbe {
         measured: blockedMs,
         unit: "ms",
         runtimeUnit: inFlight[0],
-        context: { inFlight: 1, kind: inFlight[0].kind, stack: "none" },
+        context: {
+          inFlight: 1,
+          kind: inFlight[0].kind,
+          ...cpu,
+          stack: "none",
+        },
       });
       return;
     }
@@ -171,10 +229,50 @@ export class ServerEventLoopProbe {
       measured: blockedMs,
       unit: "ms",
       // No unit: with none or several in flight, no route can be named.
-      runtimeUnit: undefined,
+      runtimeUnit: null,
       context: {
         inFlight: inFlight.length,
         ...(inFlight.length > 0 ? { suspects: this.suspects(inFlight) } : {}),
+        ...cpu,
+        stack: "none",
+      },
+    });
+  }
+
+  /**
+   * A stall the process did not run through: no route, no suspect, and a
+   * fixed `target`, by which a reporter groups it apart.
+   *
+   * Work alone in flight still sets the limit, by its own `rules` override: a
+   * handler known to wait synchronously, and allowed to, stays silent.
+   */
+  protected judgeNotRunning(
+    blockedMs: number,
+    cpuMs: number,
+    inFlight: RuntimeUnit[],
+  ): void {
+    let options = this.rules["loop.blocked"];
+    if (inFlight.length === 1) {
+      const limit = this.runtimeRules.limitOf(
+        "loop.blocked",
+        options,
+        inFlight[0],
+      );
+      if (limit === undefined) {
+        return;
+      }
+      options = { ...options, limit, coldStartLimit: undefined };
+    }
+    this.runtimeRules.judge({
+      rule: "loop.blocked",
+      options,
+      measured: blockedMs,
+      unit: "ms",
+      runtimeUnit: null,
+      context: {
+        target: "process not running",
+        inFlight: inFlight.length,
+        cpuMs,
         stack: "none",
       },
     });

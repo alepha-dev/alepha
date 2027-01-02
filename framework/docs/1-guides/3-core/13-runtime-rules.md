@@ -45,6 +45,21 @@ are reported at the line that called it, and count once toward
 `db.repeated-query`, so a batch of twenty distinct writes is not a loop, while
 a loop of batches is. Each statement still counts toward `db.too-many-queries`.
 
+### A blocked loop: the app or the machine
+
+A `loop.blocked` violation carries `context.cpuMs`, the CPU time the process
+spent during the stall, all its threads included:
+
+- **Close to the stall, or above it**: the process was working. A handler held
+  the loop, or the garbage collector did.
+- **Under a tenth of the stall**: the process was not running. The machine was
+  busy or had stopped it, so the violation names no route and no suspect, and
+  its `context.target` is `"process not running"`. A synchronous wait
+  (`execSync`, a blocking read on a slow disk) uses no CPU either and reads the
+  same way.
+- **Between the two**: the process ran part of the time. The violation names its
+  route as usual; compare `cpuMs` with `measured` before blaming it.
+
 ## What a violation looks like
 
 Each violation fires the `runtime:rule:violated` event, on every occurrence:
@@ -64,8 +79,8 @@ interface RuntimeViolation {
 }
 ```
 
-The default reaction is a `warn` log, at most once per rule and route every
-ten minutes. The event still fires every time, so a reporter can count them.
+The default reaction is a `warn` log, at most once per rule, route and
+`context.target` every ten minutes. The event still fires every time, so a reporter can count them.
 
 ```typescript
 import { $hook } from "alepha";

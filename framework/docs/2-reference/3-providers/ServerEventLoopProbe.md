@@ -27,6 +27,16 @@ as suspects. It carries no stack:
 the blocking code has returned by the time the probe runs, and any stack
 taken here would be the probe's own.
 
+A violation carries `cpuMs`, the CPU time the process spent since the
+timer was armed. Close to the stall, the process was working: a handler,
+or garbage collection. Near zero, it was not running at all: the machine
+had no CPU for it, or stopped it. No route is to blame then, so the
+violation names none, lists no suspect, and carries a `target` of its own,
+which keeps these stalls apart from the app's. A synchronous wait (a
+blocking read, `execSync`) spends no CPU either and reads the same. Every
+thread of the process counts, so the figure may exceed the stall: it tells
+working from not running, and nothing finer.
+
 Off on workerd, whose clock does not move during synchronous work (and
 which enforces its own CPU limits), and under test, where timers are a
 spec's to control.

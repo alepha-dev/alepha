@@ -63,10 +63,14 @@ const boot = async () => {
     "loop.blocked": { ...current["loop.blocked"], limit: 50 },
   }));
   await alepha.start();
+  const probe = alepha.inject(ServerEventLoopProbe);
+  // These blocks spin for real: on a starved machine one could get under a
+  // tenth of a CPU, and name no route. `loop-blocked-cpu.spec.ts` covers that.
+  probe.options.idleCpuRatio = 0;
   return {
     alepha,
     violations,
-    probe: alepha.inject(ServerEventLoopProbe),
+    probe,
     hostname: alepha.inject(ServerProvider).hostname,
   };
 };
