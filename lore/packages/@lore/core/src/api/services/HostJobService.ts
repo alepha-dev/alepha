@@ -513,28 +513,42 @@ export class HostJobService {
     }
     // The shared queue (#E274), to every machine that may take from it.
     await this.offerQuietly();
-    await this.bestEffort.run("end the jobs whose command ended", () =>
-      this.reconcile(),
+    // The job's own work, not what follows a write: cancelling the job stops
+    // it, and the next tick does the rest (#Q6942).
+    const cancellable = { cancellable: true };
+    await this.bestEffort.run(
+      "end the jobs whose command ended",
+      () => this.reconcile(),
+      cancellable,
     );
-    await this.bestEffort.run("end the jobs their machine lost", () =>
-      this.endLost(),
+    await this.bestEffort.run(
+      "end the jobs their machine lost",
+      () => this.endLost(),
+      cancellable,
     );
-    await this.bestEffort.run("poke the jobs past their last step", () =>
-      this.pokeOverruns(),
+    await this.bestEffort.run(
+      "poke the jobs past their last step",
+      () => this.pokeOverruns(),
+      cancellable,
     );
-    await this.bestEffort.run("flush pending Bay upgrades", async () => {
-      const pending = await this.machines.findMany({
-        where: { pendingUpgradeVersion: { isNotNull: true } },
-        columns: ["id"],
-      });
-      if (pending.length === 0) return;
-      const consoleService = this.alepha.inject(MachineConsoleService);
-      for (const row of pending) {
-        await this.bestEffort.run("flush pending Bay upgrade", () =>
-          consoleService.tryFlushPendingUpgrade(row.id),
-        );
-      }
-    });
+    await this.bestEffort.run(
+      "flush pending Bay upgrades",
+      async () => {
+        const pending = await this.machines.findMany({
+          where: { pendingUpgradeVersion: { isNotNull: true } },
+          columns: ["id"],
+        });
+        if (pending.length === 0) return;
+        const consoleService = this.alepha.inject(MachineConsoleService);
+        for (const row of pending) {
+          this.alepha.context.signal.throwIfAborted();
+          await this.bestEffort.run("flush pending Bay upgrade", () =>
+            consoleService.tryFlushPendingUpgrade(row.id),
+          );
+        }
+      },
+      cancellable,
+    );
   }
 
   /**
@@ -591,6 +605,7 @@ export class HostJobService {
     for (const job of running) {
       const overrun = AgentJobPace.overrun({ steps: steps.get(job.id), now });
       if (!overrun) continue;
+      this.alepha.context.signal.throwIfAborted();
       const sent = await this.bestEffort.run("poke a job past its steps", () =>
         this.pokeOverrun(job, overrun.lastStepAt),
       );
@@ -826,6 +841,8 @@ export class HostJobService {
     for (const job of running) {
       const command = job.commandId ? byId.get(job.commandId) : undefined;
       if (!command) continue;
+      // Between two jobs, never in the middle of ending one.
+      this.alepha.context.signal.throwIfAborted();
       this.log.warn("A running job's command had already ended", {
         jobId: job.id,
         commandId: command.id,

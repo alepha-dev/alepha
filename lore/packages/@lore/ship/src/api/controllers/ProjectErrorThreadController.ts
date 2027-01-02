@@ -1,5 +1,6 @@
 import {
   $ownsProject,
+  BestEffort,
   CommentService,
   MentionNotifier,
   type MentionSubject,
@@ -49,6 +50,7 @@ export class ProjectErrorThreadController {
   protected readonly comments = $inject(CommentService);
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly mentions = $inject(MentionNotifier);
+  protected readonly bestEffort = $inject(BestEffort);
   protected readonly kinds = $inject(ProjectErrorKinds);
 
   listProjectErrorThread = $action({
@@ -206,16 +208,19 @@ export class ProjectErrorThreadController {
       const updated = await this.comments.edit(comment.id, {
         body: body.body,
       });
-      // Only the handles the edit added: fixing a typo re-pings nobody.
+      // Only the handles the edit added: fixing a typo re-pings nobody. The
+      // edit is saved, so a client that left does not stop it (#Q6942).
       if (comment.body !== body.body) {
-        await this.mentions.notify({
-          subject: this.mentionSubject(
-            await this.access.load(params.projectId, params.errorId),
-          ),
-          authorId: user.id,
-          commentId: comment.id,
-          body: body.body,
-          previousBody: comment.body,
+        await this.bestEffort.finish(async () => {
+          await this.mentions.notify({
+            subject: this.mentionSubject(
+              await this.access.load(params.projectId, params.errorId),
+            ),
+            authorId: user.id,
+            commentId: comment.id,
+            body: body.body,
+            previousBody: comment.body,
+          });
         });
       }
       return await this.thread.entryOf(updated, user);

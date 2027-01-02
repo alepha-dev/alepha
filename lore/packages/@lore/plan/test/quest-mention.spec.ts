@@ -8,6 +8,8 @@ import {
   projectEvents,
   ProjectMergeService,
 } from "@lore/core/api";
+import { comments } from "@lore/core/schemas";
+import { leavingOnceSaved } from "@lore/core/testing";
 import { Alepha, z } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
 import {
@@ -52,6 +54,7 @@ class Probe {
   inbox = $repository(notificationInboxEntity);
   events = $repository(projectEvents);
   executions = $repository(jobExecutionEntity);
+  comments = $repository(comments);
 }
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
@@ -213,6 +216,40 @@ const comment = (
   );
 
 describe("a mention in a quest comment", () => {
+  it("reaches the member when its writer leaves at once, on a comment and on an edit (#Q6942)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { author, mentioned, bystander, questRowId } = await seed(ctx);
+
+    const created = await leavingOnceSaved(ctx.alepha, "comments", () =>
+      ctx.comments.createQuestComment.run(
+        { params: { id: questRowId }, body: { body: "@nfo have a look" } },
+        { user: author },
+      ),
+    );
+    expect(created).toBe(true);
+    await settle(ctx);
+    const first = await ctx.probe.inbox.findMany({});
+    expect(first.map((row) => row.userId)).toEqual([mentioned.id]);
+
+    const [row] = await ctx.probe.comments.findMany({});
+    const edited = await leavingOnceSaved(ctx.alepha, "comments", () =>
+      ctx.comments.updateQuestComment.run(
+        { params: { id: row.id }, body: { body: "@nfo @someone have a look" } },
+        { user: author },
+      ),
+    );
+    expect(edited).toBe(true);
+    await settle(ctx);
+    const both = await ctx.probe.inbox.findMany({});
+    expect(both.map((it) => it.userId).sort()).toEqual(
+      [mentioned.id, bystander.id].sort(),
+    );
+
+    await ctx.alepha.stop();
+  });
+
   it("files one message, with a clickable href and a readable chip", async ({
     expect,
   }) => {

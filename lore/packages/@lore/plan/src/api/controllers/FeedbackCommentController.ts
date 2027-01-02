@@ -1,4 +1,5 @@
 import {
+  BestEffort,
   CommentService,
   MentionNotifier,
   ProjectSecurityService,
@@ -79,6 +80,7 @@ export class FeedbackCommentController {
   protected readonly rateLimiter = $inject(FeedbackRateLimiter);
   protected readonly audits = $inject(PlanAudits);
   protected readonly mentions = $inject(MentionNotifier);
+  protected readonly bestEffort = $inject(BestEffort);
   protected readonly eventSources = $inject(WorkEventSources);
   protected readonly log = $logger();
   protected readonly security = $inject(ProjectSecurityService);
@@ -328,10 +330,12 @@ export class FeedbackCommentController {
       // A triage trigger hears it (#Q4331). Never thrown: the comment is
       // saved, and a failure here must not answer 500 for it, nor make a
       // retry post it twice.
-      await this.eventSources.commentFeedback(row, user.id).catch((error) =>
-        this.log.warn("A feedback comment's event could not be recorded", {
-          error,
-        }),
+      await this.bestEffort.finish(() =>
+        this.eventSources.commentFeedback(row, user.id).catch((error) =>
+          this.log.warn("A feedback comment's event could not be recorded", {
+            error,
+          }),
+        ),
       );
 
       // ⚠️ Its own `isMember` call, never inferred from which branch of
@@ -347,20 +351,26 @@ export class FeedbackCommentController {
       // A reporter outside the project is told nothing here (#Q4802): they
       // read the answer in their account's Feedback section, and a member
       // hears of the thread through a `feedback.commented` subscription.
-      if (await this.security.holds(row.projectId, user.id, "feedback:read")) {
-        await this.mentions.notify({
-          subject: await this.mentionSubject(row),
-          authorId: user.id,
-          commentId: created.id,
-          body: body.body,
-          // `feedback_comment_add` stamps `source`; only an agent's text
-          // may ping the key's owner (#Q2348, see `MentionNotifier`).
-          agent:
-            body.source?.kind === "mcp"
-              ? { client: body.source.client }
-              : undefined,
-        });
-      }
+      // It all runs to the end for a client that left (#Q6942): the comment
+      // is saved.
+      await this.bestEffort.finish(async () => {
+        if (
+          await this.security.holds(row.projectId, user.id, "feedback:read")
+        ) {
+          await this.mentions.notify({
+            subject: await this.mentionSubject(row),
+            authorId: user.id,
+            commentId: created.id,
+            body: body.body,
+            // `feedback_comment_add` stamps `source`; only an agent's text
+            // may ping the key's owner (#Q2348, see `MentionNotifier`).
+            agent:
+              body.source?.kind === "mcp"
+                ? { client: body.source.client }
+                : undefined,
+          });
+        }
+      });
 
       const [resource] = await this.answer(row.projectId, [created], user);
       return resource!;

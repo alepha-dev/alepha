@@ -4,6 +4,7 @@ import {
   ProjectController,
   ProjectEventDelivery,
 } from "@lore/core/api";
+import { leavingOnceSaved } from "@lore/core/testing";
 import { Alepha } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
 import {
@@ -159,6 +160,30 @@ const mentionsIn = async (ctx: {
   ).filter((row) => / mentioned you in /.test(row.title));
 
 describe("a mention in a feedback comment", () => {
+  it("reaches the member when its writer leaves at once (#Q6942)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const item = await ctx.report("It crashes", ctx.reporter.id);
+
+    const left = await leavingOnceSaved(ctx.alepha, "comments", () =>
+      ctx.commentApi.createFeedbackComment.run(
+        {
+          params: { id: item.id },
+          body: { body: "@teammate can you reproduce this" },
+        },
+        { user: { id: ctx.owner.id, roles: ["user"] } },
+      ),
+    );
+    expect(left).toBe(true);
+    await ctx.deliver();
+
+    const rows = await mentionsIn(ctx);
+    expect(rows.map((row) => row.userId)).toEqual([ctx.member.id]);
+
+    await ctx.alepha.stop();
+  });
+
   it("reaches the member a member named", async ({ expect }) => {
     const ctx = await setup();
     const item = await ctx.report("It crashes", ctx.reporter.id);

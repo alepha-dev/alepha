@@ -1,9 +1,10 @@
 import { ProjectController } from "@lore/core/api";
+import { leavingOnceSaved } from "@lore/core/testing";
 import { Alepha, AlephaError, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
-import { AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
@@ -17,6 +18,12 @@ import {
   FolioTableService,
 } from "../src/api/index.ts";
 import { LoreRememberApi } from "../src/api/index.ts";
+import { folioRevisions, folioRows, folios } from "../src/schemas/index.ts";
+
+/** What a listener reads. */
+class FolioReadProbe {
+  folios = $repository(folios);
+}
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 
@@ -27,6 +34,7 @@ const userDataSchema = z.object({
 
 interface TestContext {
   alepha: Alepha;
+  probe: FolioReadProbe;
   adminUserController: AdminUserController;
   projectController: ProjectController;
   folioController: FolioController;
@@ -50,11 +58,13 @@ const setup = async (): Promise<TestContext> => {
   alepha.with(AlephaApiUsers);
   alepha.with(AlephaFake);
   alepha.with(LoreRememberApi);
+  const probe = alepha.inject(FolioReadProbe);
 
   await alepha.start();
 
   return {
     alepha,
+    probe,
     adminUserController: alepha.inject(AdminUserController),
     projectController: alepha.inject(ProjectController),
     folioController: alepha.inject(FolioController),
@@ -641,4 +651,76 @@ describe("FolioController history (#63)", () => {
       expect(await names.isFree("Before", root)).toBe(false);
     },
   );
+});
+
+describe("folio:revision:created", () => {
+  it("lets its listeners finish when the client left once the revision was saved (#Q6942)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const owner = await createTestUser(ctx);
+    const project = await ctx.projectController.createProject.fetch(
+      { body: { title: "Revision probe" } },
+      { user: owner },
+    );
+    const heard: string[] = [];
+    ctx.alepha.events.on("folio:revision:created", async ({ folioId }) => {
+      heard.push((await ctx.probe.folios.getById(folioId)).title);
+    });
+
+    const left = await leavingOnceSaved(ctx.alepha, folioRevisions.name, () =>
+      ctx.folioController.create.run(
+        {
+          body: {
+            projectId: project.data.id,
+            title: "Saved",
+            content: "one",
+          },
+        },
+        { user: owner },
+      ),
+    );
+
+    expect(left).toBe(true);
+    expect(heard).toEqual(["Saved"]);
+
+    // A table's row: its revision is not the first, so the retention reads
+    // before the listeners are told.
+    const table = await ctx.folioController.create.fetch(
+      {
+        body: {
+          projectId: project.data.id,
+          title: "Hosts",
+          content: "",
+          type: "table",
+          columns: [{ name: "Host", type: "text" }],
+        },
+      },
+      { user: owner },
+    );
+    const [{ id: revisionId }] = (
+      await ctx.folioController.listHistory.fetch(
+        { params: { id: table.data.id } },
+        { user: owner },
+      )
+    ).data;
+    // Pinned, so the row is a revision of its own.
+    await ctx.folioController.pinHistory.fetch(
+      { params: { id: table.data.id, revisionId }, body: { pinned: true } },
+      { user: owner },
+    );
+    heard.length = 0;
+    const rowLeft = await leavingOnceSaved(ctx.alepha, folioRows.name, () =>
+      ctx.alepha
+        .inject(FolioTableService)
+        .addRows(
+          { ...table.data, type: "table" },
+          [{ cells: { Host: "a" } }],
+          owner.id,
+        ),
+    );
+    expect(rowLeft).toBe(true);
+    expect(heard).toEqual(["Hosts"]);
+    await ctx.alepha.stop();
+  });
 });

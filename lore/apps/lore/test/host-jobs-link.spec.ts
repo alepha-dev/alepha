@@ -15,7 +15,7 @@ import {
 import { ReadCounter } from "@lore/core/testing";
 import { LoreShipApi } from "@lore/ship/api";
 import { createTestProject, DeployTestEntities } from "@lore/ship/testing";
-import { Alepha } from "alepha";
+import { AbortedError, Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -516,6 +516,48 @@ describe("an agent job over the machine link", () => {
         status: "failed",
         reason: "No such command",
       });
+    });
+
+    it("stops between two jobs when the sweep is cancelled, and never halfway through one (#Q6942)", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      const { job, run } = await orphan(ctx);
+      const { id: _run, ...command } = await ctx.commandRow(run.id);
+      const copy = await ctx.repos.commands.create(command);
+      const { id: _job, ...row } = await ctx.jobRow(job.id);
+      const other = await ctx.repos.jobs.create({
+        ...row,
+        commandId: copy.id,
+      });
+      const cancelled = new AbortController();
+      const off = ctx.lore.events.on("repository:update:before", (event) => {
+        if (event.tableName !== hostJobs.name) return;
+        if (event.data.status !== "failed") return;
+        // While the first of them is being ended.
+        cancelled.abort(new AbortedError("Job cancelled"));
+      });
+      const statuses = async () =>
+        [
+          (await ctx.jobRow(job.id)).status,
+          (await ctx.jobRow(other.id)).status,
+        ].sort();
+      const ended: string[] = [];
+      ctx.lore.events.on("host:job:ended", (event) => {
+        ended.push(event.job.id);
+      });
+
+      await ctx.lore.context.run(() =>
+        ctx.lore.context.withSignal(cancelled.signal, () => ctx.jobs.sweep()),
+      );
+      off();
+
+      expect(await statuses()).toEqual(["failed", "running"]);
+      expect(ended).toHaveLength(1);
+
+      // The next tick does the rest.
+      await ctx.jobs.sweep();
+      expect(await statuses()).toEqual(["failed", "failed"]);
     });
 
     it("ends a job once when the sweep and a cancel race for it", async ({

@@ -40,5 +40,6 @@ export {
 } from "./MemoryGitHubTransport.ts";
 export { MemoryGitLabTransport } from "./MemoryGitLabTransport.ts";
 export { ExportBundleReader } from "./ExportBundleReader.ts";
+export { leavingOnceSaved } from "./leavingOnceSaved.ts";
 export { ReadCounter } from "./ReadCounter.ts";
 export { TripCounter } from "./TripCounter.ts";

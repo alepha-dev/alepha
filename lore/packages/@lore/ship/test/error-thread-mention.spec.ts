@@ -4,6 +4,7 @@ import {
   ProjectController,
   ProjectEventDelivery,
 } from "@lore/core/api";
+import { leavingOnceSaved } from "@lore/core/testing";
 import { Alepha, z } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
 import {
@@ -220,6 +221,28 @@ describe("a mention in an error comment", () => {
     );
     await w.settle();
     expect(await w.probe.inbox.findMany({})).toHaveLength(1);
+  });
+
+  it("reaches the member an edit names when its writer leaves at once (#Q6942)", async ({
+    expect,
+  }) => {
+    const comment = await w.thread.createProjectErrorComment.run(
+      { ...at(w), body: { body: "have a look" } },
+      { user: w.author },
+    );
+    const left = await leavingOnceSaved(w.alepha, "comments", () =>
+      w.thread.updateProjectErrorComment.run(
+        {
+          params: { ...at(w).params, commentId: comment.id },
+          body: { body: "@nfo have a look" },
+        },
+        { user: w.author },
+      ),
+    );
+    expect(left).toBe(true);
+    await w.settle();
+    const rows = await w.probe.inbox.findMany({});
+    expect(rows.map((row) => row.userId)).toEqual([w.mentioned.id]);
   });
 
   it("lets an agent's comment reach the member it works as", async ({

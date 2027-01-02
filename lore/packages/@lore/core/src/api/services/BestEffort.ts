@@ -12,9 +12,14 @@ import { DatabaseProvider } from "alepha/orm";
  * the `Error` itself as data, so the sigil reports it as an error with its
  * stack, and the action carries on.
  *
- * A step cut short with the work it ran in (the client left, the job was
- * cancelled) is logged as a warning instead (#Q6937): nothing is broken, so
- * the sigil is not told, and the line still says which step did not run.
+ * **The step finishes even when the client left (#Q6942).** The write before
+ * it stays whoever is listening, so it runs under {@link finish} rather than
+ * under the signal of its request, which would refuse its first read.
+ *
+ * The exception is a step that IS the work of a job, as the host jobs' sweep
+ * is: it passes `cancellable`, so cancelling the job stops it. Cut short, it
+ * is logged as a warning instead (#Q6937): nothing is broken, so the sigil is
+ * not told, and the line still says which step did not run.
  *
  * Audits do not come through here: `LoreAuditService.record` is best effort
  * on its own (and defers to `DatabaseProvider.afterCommit()` inside a
@@ -33,25 +38,54 @@ export class BestEffort {
 
   /**
    * Run `step` and answer its value; on a throw, log it at error level
-   * under `label` (see {@link report}) and answer
-   * `undefined`. Throws immediately if a database
-   * transaction is currently open.
+   * under `label` (see {@link report}) and answer `undefined`. Throws
+   * immediately if a database transaction is currently open.
+   *
+   * `cancellable` leaves the step under the signal of the request or job
+   * around it: for work nothing depends on, which the next run does again.
    */
   public async run<T>(
     label: string,
     step: () => Promise<T>,
+    options: { cancellable?: boolean } = {},
   ): Promise<T | undefined> {
     if (this.database.inTransaction) {
       throw new AlephaError(
         `BestEffort.run("${label}") cannot run inside an open transaction: on Postgres, catching a failed statement aborts the transaction (25P02). Move the step outside the transaction or defer it with database.afterCommit().`,
       );
     }
-    try {
-      return await step();
-    } catch (error) {
-      this.report(label, error);
-      return undefined;
-    }
+    // The `catch` runs under the step's own signal: a step nothing cuts short
+    // that throws an abort has failed, and is reported as such.
+    const attempt = async (): Promise<T | undefined> => {
+      try {
+        return await step();
+      } catch (error) {
+        this.report(label, error);
+        return undefined;
+      }
+    };
+    return options.cancellable ? attempt() : this.finish(attempt);
+  }
+
+  /**
+   * Run what follows a saved write as though its client had stayed (#Q6942),
+   * for a caller with a `catch` of its own, or with reads to do before its
+   * best-effort step. Neither a client that left, a request's timeout nor a
+   * cancelled job cuts it short.
+   *
+   * ⚠️ Not `context.detachSignal`: that is the app's signal, which aborts as
+   * soon as a stop begins, so a deploy would cut the outbound calls of a step
+   * it used to wait for. This signal never aborts: a stop waits for the step
+   * as long as it waits for the request or the job that awaits it. Beside a
+   * read that its client's leaving refuses (one `Promise.all`), the request
+   * ends first, and the step goes on alone.
+   */
+  public finish<R>(step: () => R): R {
+    return this.alepha.context.overlay(
+      "signal",
+      new AbortController().signal,
+      step,
+    );
   }
 
   /**

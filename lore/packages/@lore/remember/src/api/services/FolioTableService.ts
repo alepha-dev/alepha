@@ -1,4 +1,4 @@
-import { ResourceLinkService } from "@lore/core/api";
+import { BestEffort, ResourceLinkService } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -64,6 +64,7 @@ export class FolioTableService {
   protected readonly codec = $inject(FolioCellCodec);
   protected readonly history = $inject(FolioHistoryService);
   protected readonly links = $inject(ResourceLinkService);
+  protected readonly bestEffort = $inject(BestEffort);
   protected readonly cellService = $inject(FolioTableCellService);
   protected readonly columnService = $inject(FolioTableColumnService);
   protected readonly rowService = $inject(FolioTableRowService);
@@ -244,8 +245,10 @@ export class FolioTableService {
     this.assertTable(folio);
     if (!userId || folio.title === undefined) {
       const result = await write();
-      await this.syncReferenceLinks(folio, links);
-      if (userId) await this.announce(folio, undefined, page);
+      await this.bestEffort.finish(async () => {
+        await this.syncReferenceLinks(folio, links);
+        if (userId) await this.announce(folio, undefined, page);
+      });
       return result;
     }
     const plan = await this.history.prepareRevisionLazy(
@@ -255,16 +258,20 @@ export class FolioTableService {
       () => this.encodeSnapshot(folio.id),
     );
     const result = await write();
-    const [readers] = await Promise.all([
-      this.live.readersOf(folio.projectId),
-      this.history.recordRevision(
-        { id: folio.id, title: folio.title, summary: folio.summary ?? "" },
-        userId,
-        plan,
-      ),
-      this.syncReferenceLinks(folio, links),
-    ]);
-    await this.announce(folio, readers, page);
+    const { title, summary = "" } = folio;
+    // The rows are saved: what follows them finishes, client or not (#Q6942).
+    await this.bestEffort.finish(async () => {
+      const [readers] = await Promise.all([
+        this.live.readersOf(folio.projectId),
+        this.history.recordRevision(
+          { id: folio.id, title, summary },
+          userId,
+          plan,
+        ),
+        this.syncReferenceLinks(folio, links),
+      ]);
+      await this.announce(folio, readers, page);
+    });
     return result;
   }
 

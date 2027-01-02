@@ -1,5 +1,6 @@
 import {
   $ownsProject,
+  BestEffort,
   ProjectSecurityService,
   auditActor,
   auditScope,
@@ -16,7 +17,6 @@ import {
   releaseTagSchema,
 } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
-import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { $action, BadRequestError, okSchema } from "alepha/server";
 
@@ -94,7 +94,7 @@ export class AppController {
   protected readonly teardown = $inject(TeardownService);
   protected readonly monitorOwners = $inject(UptimeMonitorOwners);
   protected readonly bay = $inject(BayRemovalService);
-  protected readonly log = $logger();
+  protected readonly bestEffort = $inject(BestEffort);
   protected readonly accountRows = $repository(accounts);
   protected audits = $inject(ShipAudits);
 
@@ -835,22 +835,26 @@ export class AppController {
       // invisible. This exact call shipped naming an action the audit did not
       // declare, and the 500 it raised hid a Worker and a database that had
       // just been deleted.
-      try {
-        await this.audits.app.logSuccess("destroy", {
-          ...auditActor(user),
-          ...auditScope(params.projectId),
-          severity: "warning",
-          resourceType: "app",
-          resourceId: instance.id,
-          description: `${expected}: removed ${result.removed.join(", ") || "nothing"}, kept ${result.kept.join(", ") || "nothing"}`,
-        });
-      } catch (error) {
-        this.log.error("Could not audit a destroy that already happened", {
-          instanceId: instance.id,
-          removed: result.removed,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+      //
+      // Nor does a client that left stop it (#Q6942).
+      await this.bestEffort.finish(async () => {
+        try {
+          await this.audits.app.logSuccess("destroy", {
+            ...auditActor(user),
+            ...auditScope(params.projectId),
+            severity: "warning",
+            resourceType: "app",
+            resourceId: instance.id,
+            description: `${expected}: removed ${result.removed.join(", ") || "nothing"}, kept ${result.kept.join(", ") || "nothing"}`,
+          });
+        } catch (error) {
+          this.bestEffort.report(
+            "Could not audit a destroy that already happened",
+            error,
+            { instanceId: instance.id, removed: result.removed },
+          );
+        }
+      });
 
       return result;
     },

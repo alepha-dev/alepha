@@ -92,7 +92,8 @@ export class MentionNotifier {
    * Ping everybody newly named in `body`, and nobody else.
    *
    * Never throws: a comment that saved must not fail because a message could
-   * not be queued.
+   * not be queued. Nor does it stop when the writer leaves: the comment is
+   * there, so the people it names are told (#Q6942).
    *
    * Returns the user ids it recorded a mention for. Empty on the cheap gate
    * and on failure.
@@ -122,6 +123,15 @@ export class MentionNotifier {
      */
     agent?: { client?: string };
   }): Promise<string[]> {
+    return this.bestEffort.finish(() => this.deliver(options));
+  }
+
+  /**
+   * The work of {@link notify}.
+   */
+  protected async deliver(
+    options: Parameters<MentionNotifier["notify"]>[0],
+  ): Promise<string[]> {
     try {
       // The cheap gate, before any query. See the class docstring.
       if (!options.body.includes("@")) return [];

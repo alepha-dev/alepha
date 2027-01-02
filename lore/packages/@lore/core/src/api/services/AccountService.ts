@@ -963,19 +963,27 @@ export class AccountService {
    * Asks the account's provider how much of its allowance is spent, when
    * the provider can say (a Copilot account's month, #Q5297), and lays the
    * answer over the account's windows. Best effort: a provider that cannot
-   * be reached never fails the action that asked.
+   * be reached never fails the action that asked. `cancellable` is for the
+   * sweep: see `BestEffort.run`.
    */
-  public async readQuota(account: Account): Promise<void> {
+  public async readQuota(
+    account: Account,
+    options: { cancellable?: boolean } = {},
+  ): Promise<void> {
     const provider = this.providers.get(account.provider);
     if (!provider?.quota || account.revokedAt) return;
-    await this.bestEffort.run("account quota read failed", async () => {
-      const windows = await provider.quota!({
-        secret: await this.secretOf(account),
-        config: account.config,
-        capabilities: account.capabilities,
-      });
-      if (windows?.length) await this.quotas.record(account.id, windows);
-    });
+    await this.bestEffort.run(
+      "account quota read failed",
+      async () => {
+        const windows = await provider.quota!({
+          secret: await this.secretOf(account),
+          config: account.config,
+          capabilities: account.capabilities,
+        });
+        if (windows?.length) await this.quotas.record(account.id, windows);
+      },
+      options,
+    );
   }
 
   /**
@@ -996,7 +1004,9 @@ export class AccountService {
         revokedAt: { isNull: true },
       },
     });
-    for (const account of rows) await this.readQuota(account);
+    for (const account of rows) {
+      await this.readQuota(account, { cancellable: true });
+    }
     return rows.length;
   }
 

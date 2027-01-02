@@ -1,5 +1,6 @@
 import {
   $ownsProject,
+  BestEffort,
   CommentService,
   MentionNotifier,
   auditActor,
@@ -68,6 +69,7 @@ export class QuestCommentController {
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly ranks = $inject(RankService);
   protected readonly mentions = $inject(MentionNotifier);
+  protected readonly bestEffort = $inject(BestEffort);
 
   /**
    * How many files one comment may carry: the feedback comment's cap.
@@ -353,21 +355,24 @@ export class QuestCommentController {
       //
       // The quest is read here rather than taken from the gate, which
       // resolves the COMMENT and whose authority is the project. One read, and
-      // only on a body that changed.
+      // only on a body that changed, which a client that left does not stop
+      // (#Q6942).
       if (comment.body !== body.body) {
-        const quest = await this.quests.findById(comment.subjectId);
-        if (quest) {
-          // No `agent`, even on a comment an agent wrote: there is no MCP
-          // edit tool, so an edit is typed by a person, and a person's own
-          // name is a note to self.
-          await this.mentions.notify({
-            subject: this.mentionSubject(quest),
-            authorId: user.id,
-            commentId: comment.id,
-            body: body.body,
-            previousBody: comment.body,
-          });
-        }
+        await this.bestEffort.finish(async () => {
+          const quest = await this.quests.findById(comment.subjectId);
+          if (quest) {
+            // No `agent`, even on a comment an agent wrote: there is no MCP
+            // edit tool, so an edit is typed by a person, and a person's own
+            // name is a note to self.
+            await this.mentions.notify({
+              subject: this.mentionSubject(quest),
+              authorId: user.id,
+              commentId: comment.id,
+              body: body.body,
+              previousBody: comment.body,
+            });
+          }
+        });
       }
 
       return await this.answer(updated, user);

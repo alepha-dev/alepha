@@ -1,9 +1,8 @@
-import { BotSignatures } from "@lore/core/api";
+import { BestEffort, BotSignatures } from "@lore/core/api";
 import type { BotSignature, CommentSource } from "@lore/core/schemas";
 import { $inject, Alepha, AlephaError } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
-import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
 import { folioHistoryAtom } from "../atoms/folioHistoryAtom.ts";
@@ -98,7 +97,7 @@ export class FolioHistoryService {
   protected readonly revisions = $repository(folioRevisions);
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly alepha = $inject(Alepha);
-  protected readonly log = $logger();
+  protected readonly bestEffort = $inject(BestEffort);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly writeSource = $inject(FolioWriteSource);
   protected readonly signatures = $inject(BotSignatures);
@@ -373,25 +372,29 @@ export class FolioHistoryService {
   /**
    * Tell whoever listens that a folio's body moved (#E153): Plan's
    * Requirements compares the section a requirement cites. Remember knows
-   * nothing of its listeners, and a failing one never fails the save.
+   * nothing of its listeners, and a failing one never fails the save. They
+   * hear of it even when the client left (#Q6942).
    */
   protected async announce(
     folioId: string,
     revisionId: string,
     created: boolean,
   ): Promise<void> {
-    try {
-      await this.alepha.events.emit("folio:revision:created", {
-        folioId,
-        revisionId,
-        created,
-      });
-    } catch (error) {
-      this.log.error("A folio:revision:created listener failed", {
-        folioId,
-        error,
-      });
-    }
+    await this.bestEffort.finish(async () => {
+      try {
+        await this.alepha.events.emit("folio:revision:created", {
+          folioId,
+          revisionId,
+          created,
+        });
+      } catch (error) {
+        this.bestEffort.report(
+          "A folio:revision:created listener failed",
+          error,
+          { folioId },
+        );
+      }
+    });
   }
   public async trim(folioId: string): Promise<void> {
     const cap = this.alepha.store.get(folioHistoryAtom).maxRevisions;
