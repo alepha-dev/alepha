@@ -423,8 +423,9 @@ its production not, and it is independent of
   with its first deploy.
 - When that redeploy cannot go out (the build the copy runs is no longer
   stored, for example), the section says **Lore could not redeploy this copy**,
-  with the reason. Fix it (here, deploy a tag from the **Deploy** tab), then
-  press **Try again**. The same goes for a change to persona sign-in.
+  with the reason. Deploy a tag from the **Deploy** tab: once it succeeds, the
+  change is live and the message goes. For any other reason, fix it, then press
+  **Try again**. The same goes for a change to persona sign-in.
 - A browser asks for the password once, then remembers it for 30 days. A
   script sends it in a header, `x-site-gate: <username>:<password>`, beside
   its own `Authorization`.

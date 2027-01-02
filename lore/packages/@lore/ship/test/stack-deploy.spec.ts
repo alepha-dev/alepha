@@ -684,6 +684,33 @@ describe("stack deploys", () => {
       expect(command.payload.artifact?.id).toBe(first.revisionId);
     });
 
+    it("clears the copy's blocked redeploy once the stack's deploy ends well, never when it fails (#Q6923)", async ({
+      expect,
+    }) => {
+      const { w, machineId, params } = await arrange();
+      const copy = await pairedCopy(w);
+      await w.rows.instances.updateById(copy.id, {
+        redeployDueAt: null,
+        redeployReason: "protection changed",
+        redeployError: "The machine is no longer lent to this project.",
+      } as never);
+      const shipped = async (status: "done" | "failed") => {
+        const { commandId } = (await deploy(w, params)).data;
+        await alepha
+          .inject(MachineCommandService)
+          .ack(machineId, { type: "ack", id: commandId, status } as never);
+        return await w.rows.instances.getById(copy.id);
+      };
+
+      expect(await shipped("failed")).toMatchObject({
+        redeployReason: "protection changed",
+        redeployError: "The machine is no longer lent to this project.",
+      });
+      const live = await shipped("done");
+      expect(live.redeployReason ?? null).toBeNull();
+      expect(live.redeployError ?? null).toBeNull();
+    });
+
     it("leaves a copy that names no service, or of another environment, alone", async ({
       expect,
     }) => {

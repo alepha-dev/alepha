@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { MachinePullController } from "../src/api/controllers/MachinePullController.ts";
 import {
   AppController,
+  AppRedeployService,
   ArtifactController,
   BackupController,
   DeployService,
@@ -174,6 +175,89 @@ describe("an app deploy to a machine", () => {
     const copy = await a.w.rows.instances.getById(a.instance.id);
     expect(copy.resourceHostId).toBe(a.box.id);
     expect(copy.resourceName).toBe(`${a.w.project.slug}-shop-production`);
+  });
+
+  describe("a copy whose redeploy was blocked (#Q6923)", () => {
+    const blocked = async () => {
+      const a = await arrange();
+      await a.w.rows.instances.updateById(a.instance.id, {
+        redeployReason: "protection changed",
+        redeployError: "The build this copy runs is no longer stored.",
+      });
+      const ack = (commandId: string | undefined, status: "done" | "failed") =>
+        alepha
+          .inject(MachineCommandService)
+          .ack(a.box.id, { id: commandId, status } as never);
+      const owed = async () => {
+        const copy = await a.w.rows.instances.getById(a.instance.id);
+        return {
+          error: copy.redeployError ?? null,
+          reason: copy.redeployReason ?? null,
+          due: Boolean(copy.redeployDueAt),
+        };
+      };
+      return { a, ack, owed };
+    };
+    const notice = {
+      error: "The build this copy runs is no longer stored.",
+      reason: "protection changed",
+      due: false,
+    };
+
+    it("says so until a deploy ends well, and no longer after", async ({
+      expect,
+    }) => {
+      const { a, ack, owed } = await blocked();
+      const failing = await deploy(a);
+      expect(await owed()).toEqual(notice);
+      await ack(failing.commandId, "failed");
+      expect(await owed()).toEqual(notice);
+
+      const row = await deploy(a);
+      await ack(row.commandId, "done");
+      expect(await owed()).toEqual({ error: null, reason: null, due: false });
+    });
+
+    it("keeps a newer block, written as the deploy's end is", async ({
+      expect,
+    }) => {
+      const { a, ack, owed } = await blocked();
+      const row = await deploy(a);
+      const newer = {
+        redeployReason: "persona mode changed",
+        redeployError: "The machine is no longer lent to this project.",
+      };
+      alepha.events.on("repository:update:before", async (event) => {
+        const data = event.data as { status?: string };
+        if (event.tableName !== "deployments" || data.status !== "succeeded") {
+          return;
+        }
+        await a.w.rows.instances.updateById(a.instance.id, newer);
+      });
+      await ack(row.commandId, "done");
+      expect(await owed()).toEqual({
+        error: newer.redeployError,
+        reason: newer.redeployReason,
+        due: false,
+      });
+    });
+
+    it("is still owed what changed after that deploy was queued", async ({
+      expect,
+    }) => {
+      const { a, ack, owed } = await blocked();
+      const row = await deploy(a);
+      await alepha
+        .inject(AppRedeployService)
+        .schedule(a.instance as never, "persona mode changed");
+      await ack(row.commandId, "done");
+      // The blocked change is live, the new one waits for its own redeploy.
+      expect(await owed()).toEqual({
+        error: null,
+        reason: "protection changed, persona mode changed",
+        due: true,
+      });
+    });
   });
 
   it("refuses a machine that does not run apps, or is no longer lent", async ({

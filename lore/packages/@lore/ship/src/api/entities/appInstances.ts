@@ -291,7 +291,7 @@ export const appInstances = $entity({
      * Why the last owed redeploy could not be queued (the build the
      * copy runs is no longer stored, for example), shown on the copy's
      * personas and its Settings (#Q4796). Cleared by the next redeploy that
-     * queues.
+     * queues, and by any deploy of the copy that ends well (#Q6923).
      */
     redeployError: z.string().max(1_000).optional(),
     /**

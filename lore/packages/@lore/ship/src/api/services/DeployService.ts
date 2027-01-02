@@ -9,6 +9,7 @@ import { type AppInstance, appInstances } from "../entities/appInstances.ts";
 import { type Artifact, artifacts } from "../entities/artifacts.ts";
 import { type Deployment, deployments } from "../entities/deployments.ts";
 import { AppPersonaModeService } from "./AppPersonaModeService.ts";
+import { AppRedeployService } from "./AppRedeployService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 import { AppService } from "./AppService.ts";
 import { ArtifactService } from "./ArtifactService.ts";
@@ -40,6 +41,7 @@ export class DeployService {
   protected readonly registry = $inject(DeployRegistry);
   protected readonly names = $inject(ResourceNameService);
   protected readonly stackDeploys = $inject(StackDeployService);
+  protected readonly redeploys = $inject(AppRedeployService);
   protected readonly onMachines = $inject(StackMachines);
   protected readonly dateTime = $inject(DateTimeProvider);
 
@@ -648,6 +650,7 @@ export class DeployService {
       // The write is best-effort for the same reason - a copy that is live must
       // not be reported as failed because a bookkeeping update did not land.
       await this.recordResources(instance.id, result.resources);
+      await this.redeploys.delivered(instance);
     } catch (error) {
       // `DeployRunner` already marks its own failures; this catches everything
       // that happens before it starts, and marking twice is harmless because

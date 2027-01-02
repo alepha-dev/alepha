@@ -23,8 +23,9 @@ import { DeployService } from "./DeployService.ts";
  *   waits for it, then is redeployed, since what a deploy carries is taken
  *   when it is queued.
  * - **Blocked, with the reason**: a refusal is kept on the copy and shown
- *   on its personas and its Settings (Protect the app), until the next change
- *   or a redeploy from there ({@link redeployNow}, #Q4796).
+ *   on its personas and its Settings (Protect the app), until a redeploy from
+ *   there ({@link redeployNow}, #Q4796) or any deploy of the copy that ends
+ *   well ({@link delivered}, #Q6923).
  */
 export class AppRedeployService {
   protected readonly alepha = $inject(Alepha);
@@ -156,6 +157,46 @@ export class AppRedeployService {
     await this.settle(instance);
     await this.dispatch(row);
     return row;
+  }
+
+  /**
+   * A deploy of the copy ended well: what was blocked is live, so the copy
+   * stops saying otherwise (#Q6923).
+   *
+   * That deploy was queued after the blocked change, whichever it is:
+   * {@link runOne} never tries a redeploy, so never blocks one, while a deploy
+   * is pending. A change made since the deploy was queued is still waiting in
+   * `redeployDueAt`, and stays owed with its reason.
+   *
+   * `copy` is the row as it was read before that deploy's end was written:
+   * once it is, a tick may block a newer change, and only the block read then
+   * is cleared.
+   *
+   * ⚠️ Not for a fast rollback, which puts an old version back with the
+   * bindings it had. Never throws: the deploy is live whatever this writes.
+   */
+  public async delivered(
+    copy: Pick<AppInstance, "id" | "redeployError">,
+  ): Promise<void> {
+    if (!copy.redeployError) return;
+    const blocked = {
+      id: { eq: copy.id },
+      redeployError: { eq: copy.redeployError },
+    };
+    try {
+      await this.instances.updateMany(
+        { ...blocked, redeployDueAt: { isNull: true } },
+        { redeployReason: null, redeployError: null } as never,
+      );
+      await this.instances.updateMany(blocked, {
+        redeployError: null,
+      } as never);
+    } catch (error) {
+      this.log.warn("A blocked redeploy could not be cleared", {
+        instanceId: copy.id,
+        error,
+      });
+    }
   }
 
   /**

@@ -21,6 +21,7 @@ import { LORE_MANAGED_SECRET_KEYS } from "../schemas/loreManagedSecretKeys.ts";
 import type { StackDeployOutcome } from "../schemas/stackDeployOutcomeSchema.ts";
 import type { StackModel } from "../schemas/stackModelSchema.ts";
 import { AppPersonaModeService } from "./AppPersonaModeService.ts";
+import { AppRedeployService } from "./AppRedeployService.ts";
 import { AppSecretService } from "./AppSecretService.ts";
 import { AppService } from "./AppService.ts";
 import { ArtifactService } from "./ArtifactService.ts";
@@ -78,6 +79,7 @@ export class StackDeployService {
   protected readonly variables = $inject(StackVariableService);
   protected readonly appSecrets = $inject(AppSecretService);
   protected readonly apps = $inject(AppService);
+  protected readonly redeploys = $inject(AppRedeployService);
   protected readonly gate = $inject(DeployGate);
   protected readonly registries = $inject(RegistryCredentialService);
   protected readonly targets = $inject(StackTargets);
@@ -676,6 +678,11 @@ export class StackDeployService {
         // A stack deploy's address is the stack's, not a paired copy's.
         const address =
           command.kind === "stack-deploy" ? undefined : this.addressOf(url);
+        if (status === "succeeded") {
+          // Before the row is terminal: no newer block can be there yet.
+          const copy = await this.instances.findById(appRow.instanceId);
+          if (copy) await this.redeploys.delivered(copy);
+        }
         await this.appDeployments.updateById(appRow.id, {
           status,
           ...(status !== "queued" && !appRow.startedAt

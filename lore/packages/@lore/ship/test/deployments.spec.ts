@@ -1420,6 +1420,85 @@ describe("a deployment", () => {
     });
   });
 
+  describe("a copy whose redeploy was blocked (#Q6923)", () => {
+    const blocked = {
+      redeployReason: "protection changed",
+      redeployError: "The build this copy runs is no longer stored.",
+    };
+
+    /**
+     * A Cloudflare copy with a blocked redeploy, and a deploy of it whose run
+     * ends as `run` says.
+     */
+    const deployed = async (run: () => Promise<unknown>) => {
+      const w = await world();
+      const rows = alepha.inject(TestRows);
+      const account = await alepha
+        .inject(DeployTargetRows)
+        .cloudflareAccount(w.project.id);
+      await rows.instances.updateById(w.instance.id, {
+        accountId: account.id,
+        ...blocked,
+      });
+      const row = await rows.deployments.create({
+        projectId: w.project.id,
+        instanceId: w.instance.id,
+        app: "my-app",
+        tag: "latest",
+        sha256: "a".repeat(64),
+        status: "queued",
+      });
+      await rows.artifacts.create({
+        projectId: w.project.id,
+        app: "my-app",
+        tag: "latest",
+        runtime: "workerd",
+        format: "archive",
+        sha256: row.sha256,
+        fileId: crypto.randomUUID(),
+      });
+      const service = alepha.inject(DeployService);
+      Object.assign(service as unknown as Record<string, unknown>, {
+        runner: { run },
+      });
+      await service.run(row).catch(() => undefined);
+      return await rows.instances.getById(w.instance.id);
+    };
+
+    it("stops saying so once a deploy to Cloudflare ends well", async ({
+      expect,
+    }) => {
+      const copy = await deployed(async () => ({ urls: [] }));
+      expect(copy.redeployError ?? null).toBeNull();
+      expect(copy.redeployReason ?? null).toBeNull();
+    });
+
+    it("keeps a newer block, written once the deploy's end was", async ({
+      expect,
+    }) => {
+      const newer = "This copy's account is no longer lent.";
+      const copy = await deployed(async () => {
+        const rows = alepha.inject(TestRows);
+        await rows.instances.updateMany(
+          { redeployError: { isNotNull: true } },
+          { redeployReason: "persona mode changed", redeployError: newer },
+        );
+        return { urls: [] };
+      });
+      expect(copy).toMatchObject({
+        redeployReason: "persona mode changed",
+        redeployError: newer,
+      });
+    });
+
+    it("still says so when that deploy fails", async ({ expect }) => {
+      const copy = await deployed(async () => {
+        throw new Error("Cloudflare refused the upload");
+      });
+      expect(copy).toMatchObject(blocked);
+    });
+  });
+
   /**
    * The name a copy's resources carry, decided on its first deploy.
    *
