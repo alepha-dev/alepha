@@ -8,9 +8,9 @@ import { $route, AlephaServer, HttpClient, ServerProvider } from "../index.ts";
  * left stops the calls it made, without anyone threading a signal.
  */
 describe("HttpClient ambient signal", () => {
-  const deferred = () => {
-    let resolve!: () => void;
-    const promise = new Promise<void>((r) => {
+  const deferred = <T = void>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => {
       resolve = r;
     });
     return { promise, resolve };
@@ -54,7 +54,7 @@ describe("HttpClient ambient signal", () => {
   }) => {
     const { Upstream, reached, left } = upstream("POST");
     const started = deferred();
-    let outcome: unknown;
+    const failed = deferred<unknown>();
 
     class Front {
       http = $inject(HttpClient);
@@ -69,7 +69,7 @@ describe("HttpClient ambient signal", () => {
               method: "POST",
             });
           } catch (error) {
-            outcome = error;
+            failed.resolve(error);
             throw error;
           }
           return "front answer";
@@ -94,8 +94,8 @@ describe("HttpClient ambient signal", () => {
 
     // The upstream saw its own client (our HttpClient) leave.
     await left.promise;
-    await new Promise((r) => setTimeout(r, 20));
-    expect(alepha.context.isAbortError(outcome)).toBe(true);
+    // The front route's own call fails on its own time, often after that.
+    expect(alepha.context.isAbortError(await failed.promise)).toBe(true);
   });
 
   it("composes an explicit signal with the ambient one: either aborts the call", async ({
@@ -135,7 +135,7 @@ describe("HttpClient ambient signal", () => {
   it("serves a deduplicated GET to the caller that stayed when the other one leaves", async ({
     expect,
   }) => {
-    const { Upstream, hits, reached, left, release } = upstream();
+    const { Upstream, hits, reached, release } = upstream();
     const alepha = Alepha.create().with(Upstream).with(AlephaServer);
     await alepha.start();
     const http = alepha.inject(HttpClient);
@@ -158,15 +158,9 @@ describe("HttpClient ambient signal", () => {
     release();
     const answer = await second;
     expect(answer.data).toBe("upstream answer");
-    // One call served both: a second would have been answered by now.
+    // One call served both, and was never cut short: an aborted fetch has no
+    // answer to give, and a second one would have been a second hit.
     expect(hits).toEqual(["shared"]);
-    // The shared fetch was never cut short.
-    let upstreamLeft = false;
-    void left.promise.then(() => {
-      upstreamLeft = true;
-    });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(upstreamLeft).toBe(false);
   });
 
   it("aborts a deduplicated GET once its last caller has left", async ({
