@@ -388,50 +388,76 @@ test.describe("the assistant", () => {
     await page.getByRole("menuitem", { name: "New session" }).click();
     await page.waitForURL(`**/${slug}/sessions/new**`);
 
-    const pills = ["machine", "model", "source"].map((it) =>
-      page.getByTestId(`assistant-pill-${it}`),
-    );
+    const machinePill = page.getByTestId("assistant-pill-machine");
     const controls = [
-      ...pills,
-      page.getByTestId("assistant-composer-more"),
-      page.getByTestId("assistant-composer-dictate"),
-      page.getByTestId("assistant-composer-send"),
+      "assistant-pill-machine",
+      "assistant-pill-model",
+      "assistant-pill-source",
+      "assistant-composer-more",
+      "assistant-composer-dictate",
+      "assistant-composer-send",
     ];
+    // Every box in one read: measured one by one, a box from before the
+    // composer was laid out again is compared with one from after (#Q6932).
+    const measure = () =>
+      page.evaluate(
+        (ids) =>
+          ids.map((id) => {
+            const el = document.querySelector(`[data-testid="${id}"]`);
+            const box = el?.getBoundingClientRect();
+            return {
+              id,
+              left: box?.left ?? 0,
+              right: box?.right ?? 0,
+              top: box?.top ?? 0,
+              bottom: box?.bottom ?? 0,
+              width: box?.width ?? 0,
+              text: el?.querySelector(".truncate")?.clientWidth ?? 0,
+            };
+          }),
+        controls,
+      );
     const expectClear = async () => {
       for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 844 });
         for (const control of controls) {
-          await expect(control).toBeVisible();
+          await expect(page.getByTestId(control)).toBeVisible();
         }
-        const boxes = await Promise.all(
-          controls.map(async (it) => (await it.boundingBox())!),
-        );
-        for (const [index, box] of boxes.entries()) {
-          expect(box.x).toBeGreaterThanOrEqual(0);
-          expect(box.x + box.width).toBeLessThanOrEqual(width);
-          for (const other of boxes.slice(index + 1)) {
-            const apart =
-              box.x + box.width <= other.x + 0.5 ||
-              other.x + other.width <= box.x + 0.5 ||
-              box.y + box.height <= other.y + 0.5 ||
-              other.y + other.height <= box.y + 0.5;
-            expect(apart, `at ${width}px`).toBe(true);
+        await expect(async () => {
+          const boxes = await measure();
+          // Settled: the same two frames later.
+          await page.evaluate(
+            () =>
+              new Promise((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(done)),
+              ),
+          );
+          expect(await measure()).toEqual(boxes);
+          for (const [index, box] of boxes.entries()) {
+            const at = `at ${width}px: ${JSON.stringify(box)}`;
+            expect(box.width, at).toBeGreaterThan(0);
+            expect(box.left, at).toBeGreaterThanOrEqual(0);
+            expect(box.right, at).toBeLessThanOrEqual(width);
+            for (const other of boxes.slice(index + 1)) {
+              const apart =
+                box.right <= other.left + 0.5 ||
+                other.right <= box.left + 0.5 ||
+                box.bottom <= other.top + 0.5 ||
+                other.bottom <= box.top + 0.5;
+              expect(
+                apart,
+                `${box.id} and ${other.id} overlap ${at} ${JSON.stringify(other)}`,
+              ).toBe(true);
+            }
           }
-        }
-        // Cut, a long name still says more than its first letters.
-        for (const pill of pills) {
-          const box = (await pill.boundingBox())!;
-          expect(box.width, `at ${width}px`).toBeGreaterThan(50);
-        }
-        const [machine, model] = await Promise.all(
-          pills
-            .slice(0, 2)
-            .map((it) =>
-              it.locator(".truncate").evaluate((e) => e.clientWidth),
-            ),
-        );
-        expect(machine, `the machine at ${width}px`).toBeGreaterThan(20);
-        expect(model, `the model at ${width}px`).toBeGreaterThan(35);
+          // Cut, a long name still says more than its first letters.
+          const [machine, model, source] = boxes;
+          for (const pill of [machine, model, source]) {
+            expect(pill.width, `${pill.id} at ${width}px`).toBeGreaterThan(50);
+          }
+          expect(machine.text, `the machine at ${width}px`).toBeGreaterThan(20);
+          expect(model.text, `the model at ${width}px`).toBeGreaterThan(35);
+        }).toPass({ timeout: 10_000 });
       }
     };
     // Measured in the page's own font, not the one shown while it loads.
@@ -440,13 +466,13 @@ test.describe("the assistant", () => {
     });
     await expectClear();
 
-    await pills[0].click();
+    await machinePill.click();
     await page
       .getByTestId(
         "assistant-pill-machine-production-frankfurt-build-machine-02",
       )
       .click();
-    await expect(pills[0]).toContainText("production");
+    await expect(machinePill).toContainText("production");
     await expectClear();
   });
 
