@@ -53,7 +53,7 @@ Each has a name, a status and a default message:
 | `InternalServerError`     | `INTERNAL_SERVER_ERROR` | 500    | "Internal Server Error"                 |
 | `ServiceUnavailableError` | `SERVICE_UNAVAILABLE`   | 503    | "Service Unavailable"                   |
 
-The server raises one more on its own: `ServerNotReadyError` (`SERVER_NOT_READY`, a `ServiceUnavailableError`), the 503 with `Retry-After: 5` it answers to every request before the app is ready, and to `/readyz` while it stops. It is an expected answer, not a fault, so the server logs it at `warn` without a stack (at `debug` on a `silent` route such as `/health`), never at `error`. An error reporter hooked on `server:request:error` can skip it with `error instanceof ServerNotReadyError`, while `!alepha.isReady() || alepha.isStopping()`: an upstream server's not-ready 503, rebuilt by `HttpClient` and re-thrown by a ready server, is the same class and a real failure. A 503 your own code throws stays an error.
+The server raises one more on its own: `ServerNotReadyError` (`SERVER_NOT_READY`, a `ServiceUnavailableError`), the 503 with `Retry-After: 5` it answers to every request but `/livez` before the app is ready, and to `/readyz` while it stops. It is an expected answer, not a fault, so the server logs it at `warn` without a stack (at `debug` on a `silent` route such as `/health`), never at `error`. An error reporter hooked on `server:request:error` can skip it with `error instanceof ServerNotReadyError`, while `!alepha.isReady() || alepha.isStopping()`: an upstream server's not-ready 503, rebuilt by `HttpClient` and re-thrown by a ready server, is the same class and a real failure. A 503 your own code throws stays an error.
 
 ## Your Own Errors
 
@@ -77,7 +77,7 @@ export const ProjectNotFound = NotFoundError.extend({
 throw new SlugTaken({ slug: "home" });
 ```
 
-There are no error classes to write: `check:conventions` refuses one. See [Typed errors](/docs/guides-server-typed-errors) for the full `$error` API.
+There are no error classes to write: [`alepha check`](/docs/guides-testing-conventions) refuses one. See [Typed errors](/docs/guides-server-typed-errors) for the full `$error` API.
 
 ## Error Identification
 
@@ -153,14 +153,25 @@ This rule applies to every path an error can take to a client, including batched
 ```json
 [
   { "action": "getUser", "status": 200, "data": { "id": "1" } },
-  { "action": "chargeCard", "status": 500, "error": "Internal Server Error" },
   {
-    "action": "updateAge",
-    "status": 400,
-    "error": "age must be a positive integer"
+    "action": "chargeCard",
+    "status": 500,
+    "error": "Internal Server Error",
+    "name": "INTERNAL_SERVER_ERROR",
+    "requestId": "abc-123"
+  },
+  {
+    "action": "updateSlug",
+    "status": 409,
+    "error": "Slug 'home' is already taken",
+    "name": "SLUG_TAKEN",
+    "requestId": "abc-123",
+    "errorData": { "slug": "home" }
   }
 ]
 ```
+
+A failed entry carries what the action's own response would, its `cause` excepted: `name` is the error's name, `requestId` is the batch request's, and `errorData` is the error's data without `status` and `requestId`, absent when nothing is left. The client rebuilds the declared class from them, so `instanceof SlugTaken` holds for a batched call too.
 
 Use the `server:request:error` hook below to ship the unsanitized error to your logger or Sentry.
 
@@ -235,4 +246,42 @@ A failing sub-action of `POST /api/_batch` fires the hook too, with a stub `rout
 
 ## Schema Validation Errors
 
-When a request fails schema validation (invalid body, params, or query), Alepha throws a `ValidationError` (`VALIDATION_FAILED`, status 400) automatically, its `data.details` naming the path that failed. You do not need to validate request data manually.
+When a request fails schema validation (invalid params, query, headers or body), Alepha throws a `ValidationError` (`VALIDATION_FAILED`, status 400) automatically. You do not need to validate request data manually.
+
+```json
+{
+  "name": "VALIDATION_FAILED",
+  "message": "Invalid request body: 'email' is required (/email)",
+  "data": {
+    "status": 400,
+    "requestId": "abc-123",
+    "part": "body",
+    "issues": [
+      { "path": "/email", "message": "'email' is required" },
+      { "path": "/address/city", "message": "'address/city' is required" }
+    ],
+    "details": "/email"
+  },
+  "cause": {
+    "name": "SCHEMA_VALIDATION",
+    "message": "Invalid input: 'email' is required at /email"
+  }
+}
+```
+
+- `part` is the part of the request that was refused: `params`, `query`, `headers` or `body`.
+- `issues` lists the fields that failed in it, as `{ path, message }`: all of them (at most 50), except that in `query` and `headers` a value of the wrong type is reported alone. It is absent when a text body is not a string. `path` is a JSON pointer into that part, and `""` is the part as a whole.
+- `details` is the path of the first issue, absent when that path is empty.
+
+A handler refuses a field the schema cannot judge by throwing the same error, and the client reads `part` and `issues` the same way:
+
+```typescript check
+import { ValidationError } from "alepha/server";
+
+throw new ValidationError({
+  part: "body",
+  issues: [{ path: "/email", message: "Email already in use" }],
+});
+```
+
+A form built with `useActionForm` shows each issue under its field: see [Forms](/docs/guides-frontend-forms).
