@@ -105,7 +105,7 @@ test.describe("A bot's mockup", () => {
         timeout: 15_000,
       });
 
-      const db = new DatabaseSync(file);
+      const db = new DatabaseSync(file, { timeout: 15_000 });
       const room = db
         .prepare("SELECT id FROM chat_rooms WHERE project_id = ? AND name = ?")
         .get(projectId, "general") as { id: string };
