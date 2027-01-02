@@ -106,10 +106,12 @@ so a deploy that restarts the app pages nobody.
 | Up      | The last check passed, or failures since are below the threshold. |
 | Slow    | Up, and the last check was over its latency budget.               |
 | Down    | An outage is open.                                                |
-| Paused  | **Pause** stops the checks. **Resume** starts them again.         |
+| Paused  | The checks are stopped, and the history is kept.                  |
 
-Pausing a monitor keeps an outage that was already open, and resuming shows it
-**Down** again until a check passes.
+The **Monitor this app** switch, in the app's **Settings ▸ Monitor**, pauses a
+monitor and resumes it, and so do `lore monitor pause` and
+`lore monitor resume`. Pausing a monitor keeps an outage that was already open,
+and resuming shows it **Down** again until a check passes.
 
 When an outage opens:
 
@@ -133,8 +135,8 @@ reminder while a monitor stays down.
 ### Who is alerted
 
 Nobody, until someone asks. The bell on a monitor's page opens a dialog that
-subscribes you to its outages and its recoveries, in the app, by email or both,
-leaves either one out, or stops it. The bell on **Apps** does the same for every monitor of
+subscribes you to its outages and its recoveries, in the app, on your phone, by
+email, or several of them, leaves either event out, or stops it. The bell on **Apps** does the same for every monitor of
 the project, and for its deploys. **Settings ▸ Notifications** lists these subscriptions, and is
 where a manager notifies someone else or a Discord or webhook channel: see
 [Notifications](/lore/docs/project-notifications).
