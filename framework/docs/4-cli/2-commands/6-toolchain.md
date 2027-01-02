@@ -4,7 +4,7 @@ Test, lint, typecheck, clean. The everyday commands, each backed by a tool that 
 
 ## Two toolchains
 
-`toolchain` in `alepha.config.ts` says which tools check the app:
+`toolchain` in `alepha.config.ts` says which tools check, build and serve the app:
 
 ```typescript check
 import { defineConfig } from "alepha/cli/config";
@@ -14,30 +14,65 @@ export default defineConfig({
 });
 ```
 
-| Command                         | `node` (the default)             | `bun`                          |
-| ------------------------------- | -------------------------------- | ------------------------------ |
-| `alepha lint`                   | oxlint, then oxfmt               | `bun lint`, then `bun fmt`     |
-| `alepha typecheck`              | `tsrs`                           | `bun lint --type-check`        |
-| `alepha test`                   | Vitest                           | `bun test`                     |
-| `alepha test --coverage`        | `@vitest/coverage-v8`            | `bun test --coverage`          |
-| `alepha db migrations create`   | formats the migration with oxfmt | formats it with `bun fmt`      |
-| `alepha dev`, `build` and `e2e` | Vite and Playwright              | Vite and Playwright, unchanged |
+| Command                       | `node` (the default)             | `bun`                      |
+| ----------------------------- | -------------------------------- | -------------------------- |
+| `alepha lint`                 | oxlint, then oxfmt               | `bun lint`, then `bun fmt` |
+| `alepha typecheck`            | `tsrs`                           | `bun lint --type-check`    |
+| `alepha test`                 | Vitest                           | `bun test`                 |
+| `alepha test --coverage`      | `@vitest/coverage-v8`            | `bun test --coverage`      |
+| `alepha db migrations create` | formats the migration with oxfmt | formats it with `bun fmt`  |
+| `alepha build`                | Vite                             | `Bun.build`                |
+| `alepha dev`                  | Vite, with hot reload            | `Bun.serve`, no hot reload |
+| `alepha e2e`                  | Playwright                       | Playwright                 |
 
 The commands, their options and `alepha.config.ts` are the same on both: `lint`, `fmt` and `test` mean the same thing, and a spec still imports `vitest`.
 
 - **Nothing to install.** `alepha` installs Bun 1.5.0 beside its other tools, and never uses the `bun` of your machine: two versions would lint and format one commit differently. See [Where the tools live](#where-the-tools-live).
-- **It is not what the app runs on.** That is [`build.runtime`](/docs/cli-commands-build), and the two are independent: an app checked with Bun still ships on Node.js by default. The package manager is a third choice, also independent.
+- **It is not what the app runs on.** That is [`build.runtime`](/docs/cli-commands-build), and the two are independent: an app checked and built with Bun still ships on Node.js by default. The package manager is a third choice, also independent.
 - **A workspace has one toolchain.** Set it in the `alepha.config.ts` of the root, and every app follows it. An app that sets another value is refused.
 - **`ALEPHA_TOOLCHAIN`** overrides the setting for one command: `ALEPHA_TOOLCHAIN=bun alepha verify`.
 
 A new project takes it from the start with [`alepha init --toolchain bun`](/docs/cli-commands-init).
+
+### Build and dev on toolchain `bun`
+
+`alepha build` writes the same `dist/` with Bun's bundler, for every runtime, Tailwind included. Expect a faster build, and client JavaScript a few percent larger than Vite's.
+
+`alepha dev` has no hot reload: save, then reload the page, and the request rebuilds what changed. A build that fails answers with the error.
+
+Neither loads Vite, so `vite.config.*` and the `vite` key of `alepha.config.ts` are not read. The `bun` key takes their place:
+
+```typescript check
+import { defineConfig } from "alepha/cli/config";
+
+export default defineConfig({
+  toolchain: "bun",
+  bun: {
+    publicDir: "assets/public", // "public" by default, false for none
+    external: ["sharp"], // packages the server bundle leaves to node_modules
+    plugins: [], // Bun.build plugins
+  },
+});
+```
+
+These are not supported on `bun`:
+
+- CSS modules, in `alepha dev` and in prerendered pages.
+- A base path other than `/`.
+- Files a Vite plugin adds to the build, such as generated favicons: put them in `public/`.
+- An app that serves HTTPS itself under `alepha dev`.
+- Workers and assets that a dependency loads through `new URL(..., import.meta.url)`.
+- The dev page of an [MCP view](/docs/guides-ai-mcp).
+
+`alepha db migrations`, `alepha gen`, `alepha docs` and [Capacitor](/docs/guides-deployment-capacitor) still use Vite.
 
 ### Switch an existing app
 
 1. Try it, with nothing changed: `ALEPHA_TOOLCHAIN=bun alepha verify`.
 2. In the specs, replace the Node.js provider names, as the [table of differences](/docs/guides-testing-unit-tests#on-toolchain-bun) shows.
 3. Move what a Vitest config file, or the `[test]` section of a `bunfig.toml`, holds to `test` in `alepha.config.ts`, and delete the file. `alepha test` names each file it does not read.
-4. Set `toolchain: "bun"`.
+4. Move what a `vite.config.*` or the `vite` key holds to the [`bun` key](#build-and-dev-on-toolchain-bun), and try `ALEPHA_TOOLCHAIN=bun alepha build`.
+5. Set `toolchain: "bun"`.
 
 The first `alepha lint` may touch a few files. `bun fmt` lays out four things differently from oxfmt: a union after the `?` or `:` of a conditional type, a comma expression in parentheses, a call chain with a comment inside, and a callback with destructured parameters whose first line is exactly 80 columns wide. `bun lint` runs the same rules and may report a few more findings.
 

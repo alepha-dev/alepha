@@ -240,7 +240,9 @@ export class BuildServerTask extends BuildTask {
     return true;
   }
 
-  protected async buildServer(opts: BuildServerOptions): Promise<BuiltSlice> {
+  protected async buildServer(
+    opts: BuildServerOptions,
+  ): Promise<ServerSliceBuild> {
     const serverDir = this.slices.serverDir(opts.runtime);
     const conditions: string[] = [];
     if (opts.runtime === "bun") {
@@ -522,7 +524,7 @@ export class BuildServerTask extends BuildTask {
       externals: string[];
       base: string;
     },
-  ): Promise<BuiltSlice> {
+  ): Promise<ServerSliceBuild> {
     const { entry, entryFile, externals } = slice;
     const serverDir = this.slices.serverDir(opts.runtime);
 
@@ -1183,7 +1185,7 @@ export interface BuildServerOptions {
 /**
  * One linked slice.
  */
-export interface BuiltSlice {
+export interface ServerSliceBuild {
   entryFile: string;
   externals: string[];
   ssr?: SsrManifest;

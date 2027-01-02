@@ -262,7 +262,7 @@ export default defineConfig({
 });
 ```
 
-A project that keeps its own `vite.config.ts` still works: Vite loads and merges it as usual.
+A project that keeps its own `vite.config.ts` still works: Vite loads and merges it as usual. On toolchain `bun`, `alepha dev` and `alepha build` read neither it nor the `vite` key: see [Build and dev on toolchain `bun`](/docs/cli-commands-toolchain#build-and-dev-on-toolchain-bun).
 
 ### Linting and formatting
 

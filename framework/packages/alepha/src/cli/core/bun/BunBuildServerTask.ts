@@ -6,7 +6,7 @@ import { $inject, AlephaError } from "alepha";
 import {
   type BuildServerOptions,
   BuildServerTask,
-  type BuiltSlice,
+  type ServerSliceBuild,
 } from "../tasks/BuildServerTask.ts";
 import { type BunBundle, BunBundler } from "./BunBundler.ts";
 import { BunParser } from "./BunParser.ts";
@@ -28,7 +28,7 @@ export class BunBuildServerTask extends BuildServerTask {
 
   protected override async buildServer(
     opts: BuildServerOptions,
-  ): Promise<BuiltSlice> {
+  ): Promise<ServerSliceBuild> {
     const { runtime } = opts;
     const workerd = runtime === "workerd";
     if (process.env.ALEPHA_LAZY_CHUNKS === "true") {

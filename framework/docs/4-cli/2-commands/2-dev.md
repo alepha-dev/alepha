@@ -21,7 +21,7 @@ That's it. Your app is running. Make changes and watch them appear instantly.
 
 ## What It Does
 
-The `dev` command runs your app through a Vite dev server:
+The `dev` command runs your app through a Vite dev server (on [toolchain `bun`](/docs/cli-commands-toolchain#build-and-dev-on-toolchain-bun), through Bun's own, without hot reload):
 
 ```bash
 alepha dev
