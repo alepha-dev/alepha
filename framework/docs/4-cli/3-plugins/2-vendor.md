@@ -181,6 +181,8 @@ The plugin strips non-production files during sync and ignores them during diff:
 
 `tsdown.config.ts` is kept, because a vendored package builds itself with it, but the diff ignores it, as it does the `dist/` that build produces.
 
+What a native build writes in a vendored package is not counted as a local change either: `android/build/`, `android/.gradle/`, `ios/.build/` and `.build/`, at the package's root only.
+
 ## Workflow
 
 A typical workflow:
