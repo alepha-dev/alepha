@@ -116,12 +116,19 @@ test.describe("Epics list on a phone", () => {
     await test.step("from md up the badge is the sentence again", async () => {
       await page.setViewportSize({ width: 1280, height: 800 });
       const badge = page.getByTestId(`epic-open-questions-${asked.number}`);
-      const box = await badge.boundingBox();
-      expect(box!.width).toBeGreaterThan(100);
-      const after = await badge.evaluate(
-        (el) => getComputedStyle(el, "::after").content,
-      );
-      expect(after).toBe("none");
+      // Past `md` the table replaces the phone's cards, badge included:
+      // measured in between, the old one has no box and no style (#Q6930).
+      await expect(async () => {
+        const box = await badge.boundingBox({ timeout: 1000 });
+        expect(box).not.toBeNull();
+        expect(box!.width).toBeGreaterThan(100);
+        const after = await badge.evaluate(
+          (el) => getComputedStyle(el, "::after").content,
+          undefined,
+          { timeout: 1000 },
+        );
+        expect(after).toBe("none");
+      }).toPass({ timeout: 15_000 });
     });
   });
 });
