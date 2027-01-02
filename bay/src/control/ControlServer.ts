@@ -40,11 +40,22 @@ export type ControlHandler<Body = unknown> = (request: {
  */
 export class ControlServer {
   public static readonly GROUP = "bay-control";
+  /**
+   * How long a stopping server still takes what reached it before its socket
+   * file was gone.
+   */
+  public static readonly SETTLE_MILLIS = 50;
+  /**
+   * How long {@link stop} then waits for the answers in progress. A handler
+   * may run for minutes: past this, its connection is cut.
+   */
+  public static readonly DRAIN_MILLIS = 2_000;
 
   protected readonly log = $logger();
   protected readonly client = $inject(ControlClient);
   protected readonly routes = new Map<string, ControlHandler>();
   protected server?: ReturnType<typeof Bun.serve>;
+  protected socket?: string;
 
   public route<M extends ControlMethod, P extends ControlPathFor<M>>(
     method: M,
@@ -91,8 +102,16 @@ export class ControlServer {
       // (oven-sh/bun#51770), while its handler still works: an image pull, a
       // backup bucket's check (#Q6879). Only local commands reach the socket.
       idleTimeout: 0,
-      fetch: (request) => this.handle(request),
+      fetch: async (request) => {
+        const response = await this.handle(request);
+        // One connection, one request: a client never sends its next one on
+        // a connection that stop() is about to cut.
+        response.headers.set("connection", "close");
+        return response;
+      },
     });
+
+    this.socket = socket;
 
     const gid = paths.mode === "system" ? await this.groupId() : undefined;
     if (gid !== undefined) {
@@ -106,10 +125,29 @@ export class ControlServer {
     );
   }
 
+  /**
+   * Stop, and answer first what is in flight, for a bounded time (#Q6888): a
+   * request this Bay refuses because it leaves has to get that refusal, or
+   * `ControlClient.requestWaiting` fails on the lost connection.
+   */
   public async stop(): Promise<void> {
     const server = this.server;
+    const socket = this.socket;
     this.server = undefined;
-    await server?.stop(true);
+    this.socket = undefined;
+    if (!server || !socket) return;
+    // The file goes first, so nobody connects any more, and the server still
+    // listens for a moment: closing it at once resets a connection it has not
+    // accepted yet. ⚠️ `stop(false)` unlinks the path once more, whoever owns
+    // it by then: a Bay that starts within that moment loses its file. A
+    // successor does not, it waits for this process to exit.
+    await rm(socket, { force: true });
+    await Bun.sleep(ControlServer.SETTLE_MILLIS);
+    await Promise.race([
+      server.stop(false),
+      Bun.sleep(ControlServer.DRAIN_MILLIS),
+    ]);
+    await server.stop(true);
   }
 
   protected async handle(request: Request): Promise<Response> {

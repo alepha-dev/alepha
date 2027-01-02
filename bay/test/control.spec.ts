@@ -106,6 +106,35 @@ describe("control socket", () => {
     }
   }, 30_000);
 
+  it("stops within a fixed time when a handler does not finish (#Q6888)", async () => {
+    const alepha = Alepha.create();
+    const server = alepha.inject(ControlServer);
+    const client = alepha.inject(ControlClient);
+    const where = await paths();
+    const quick = Promise.withResolvers<unknown>();
+    server.route("POST", "/v1/never", () => new Promise(() => {}));
+    server.route("POST", "/v1/quick", () => quick.promise);
+    await server.start(where);
+    try {
+      const never = client
+        .request(where.socket, "POST", "/v1/never")
+        .catch((error) => error);
+      const answered = client.request(where.socket, "POST", "/v1/quick");
+      await Bun.sleep(50);
+      const startedAt = performance.now();
+      const stopped = server.stop();
+      setTimeout(() => quick.resolve({ done: true }), 200);
+      expect(await answered).toEqual({ done: true });
+      await stopped;
+      expect(performance.now() - startedAt).toBeLessThan(
+        ControlServer.DRAIN_MILLIS + 5_000,
+      );
+      expect(await never).toBeInstanceOf(Error);
+    } finally {
+      await rm(where.dataDir, { recursive: true, force: true });
+    }
+  });
+
   it("refuses to start over a live Bay, and replaces a stale socket", async () => {
     const where = await paths();
     const first = Alepha.create().inject(ControlServer);
@@ -231,6 +260,26 @@ describe("a request that meets an upgrade (#Q6586)", () => {
       }
     });
   }
+
+  it("gets its refusal when it is in flight as the old Bay stops (#Q6888)", async () => {
+    const ctx = await create();
+    ctx.client.retryMillis = 1;
+    try {
+      let server = await ctx.serve();
+      for (let i = 0; i < 50; i++) {
+        ctx.ledger.freeze();
+        const answer = ctx.send();
+        await Bun.sleep(10 + (i % 3));
+        await server.stop();
+        ctx.ledger.unfreeze();
+        server = await ctx.serve();
+        expect(await answer).toEqual({ done: true });
+      }
+      await server.stop();
+    } finally {
+      await rm(ctx.where.dataDir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("gives up with the refusal once the time is over", async () => {
     const ctx = await create();
