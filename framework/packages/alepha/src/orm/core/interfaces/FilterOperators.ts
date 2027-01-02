@@ -298,7 +298,7 @@ export interface FilterOperators<TValue> {
    * repository.findMany({ where: { name: { ilike: "%Turbo%" } } })
    * ```
    *
-   * @see like for a case-sensitive version of this condition
+   * @see like for the database's own `LIKE`, case-sensitive on PostgreSQL only
    */
   ilike?: string;
 
@@ -338,7 +338,8 @@ export interface FilterOperators<TValue> {
    * ```
    *
    * @see ilike for the inverse condition
-   * @see notLike for a case-sensitive version of this condition
+   * @see notLike for the database's own `NOT LIKE`, case-sensitive on
+   * PostgreSQL only
    */
   notIlike?: string;
 

@@ -205,7 +205,7 @@ A raw statement skips everything the other methods do for a write: it does not s
 
 ### aggregate
 
-Grouped aggregations (`sum`, `avg`, `min`, `max`, `count`) without writing raw SQL.
+Grouped aggregations (`sum`, `avg`, `min`, `max`, `count`, `countDistinct`) without writing raw SQL.
 It cannot be combined with `with` joins.
 
 A select key is normally a column, and `true` selects it as-is (which is what a
@@ -220,6 +220,19 @@ await this.repo.aggregate({
 ```
 
 The query also takes `where` (applied before grouping, with the soft-delete filter), `having` (per aggregate, e.g. `{ amount: { sum: { gt: 100 } } }`), `orderBy` (dot notation reaches an aggregate: `"amount.sum"`), `limit` and `offset`.
+
+`countDistinct` counts the distinct values of a column, `COUNT(DISTINCT x)`:
+
+```typescript
+await this.visits.aggregate({
+  select: {
+    day: true,
+    visitorId: { count: true, countDistinct: true },
+  },
+  groupBy: ["day"],
+});
+// -> [{ day: "2026-03-09", visitorId: { count: 130, countDistinct: 42 } }]
+```
 
 **Conditional buckets.** An operation can instead take `{ column, where }`,
 which compiles to `COUNT(CASE WHEN <where> THEN <column> END)`. Supplying
@@ -262,8 +275,21 @@ Four things to know about that form:
   `c`. For "how many rows match", point `column` at a column that is never null,
   such as the primary key. Pointing it at a nullable one asks a different (also
   useful) question.
-- A bucket that matches nothing is `0` for `count` / `sum` / `avg`, and `null`
-  for `min` / `max` - the same empty-set answers as an unconditioned aggregate.
+- A bucket that matches nothing is `0` for `count` / `countDistinct` / `sum` /
+  `avg`, and `null` for `min` / `max` - the same empty-set answers as an
+  unconditioned aggregate.
+
+`countDistinct` takes the same form, and then counts the distinct values of the
+matching rows only:
+
+```typescript
+await this.visits.aggregate({
+  select: {
+    humans: { countDistinct: { column: "visitorId", where: { bot: false } } },
+  },
+});
+// -> [{ humans: { countDistinct: 42 } }]
+```
 
 **Computed values.** A select key may carry `{ expr }`, an SQL expression to
 group and order by, and an operation may aggregate an expression with `{ expr }`
@@ -295,7 +321,8 @@ await this.quests.aggregate({
   `expr` in the same `CASE`, and `having` compares the same expression.
 - The result type comes from the expression's `SQL<T>` (`dateDay` is
   `SQL<string>`, `dateDiff` `SQL<number>`, `` sql<number>`...` `` your own);
-  an untyped `SQL` is `unknown`. `count` / `sum` / `avg` stay `number`.
+  an untyped `SQL` is `unknown`. `count` / `countDistinct` / `sum` / `avg` stay
+  `number`.
 
 ## Create Methods
 
@@ -322,6 +349,15 @@ const items = await this.repo.createMany(
   ],
   { batchSize: 500 },
 );
+```
+
+A row that collides with a unique key fails its batch. `onConflictDoNothing: true` skips it instead (`ON CONFLICT DO NOTHING`), leaving the stored row as it is. Only the rows actually inserted are returned: still in input order, but no longer index-aligned with the input, so do not pair the two arrays by position.
+
+```typescript
+const inserted = await this.repo.createMany(rows, {
+  onConflictDoNothing: true,
+});
+// inserted.length <= rows.length
 ```
 
 ### upsert
@@ -613,8 +649,8 @@ Large lists (above 32 items) automatically compile to a single bound parameter (
 
 | Operator            | Description                                               |
 | ------------------- | --------------------------------------------------------- |
-| `like`              | Pattern match (case-sensitive)                            |
-| `notLike`           | Negated pattern match (case-sensitive)                    |
+| `like`              | Pattern match, with the database's own `LIKE` (see below) |
+| `notLike`           | Negated `like`                                            |
 | `ilike`             | Pattern match (case-insensitive)                          |
 | `notIlike`          | Negated pattern match (case-insensitive)                  |
 | `eqInsensitive`     | Case-insensitive equality                                 |
@@ -622,6 +658,8 @@ Large lists (above 32 items) automatically compile to a single bound parameter (
 | `containsSensitive` | Case-sensitive substring match                            |
 | `startsWith`        | Case-insensitive prefix match, like `ilike: 'value%'`     |
 | `endsWith`          | Case-insensitive suffix match, like `ilike: '%value'`     |
+
+`like` and `notLike` are case-sensitive on PostgreSQL and ignore the case of ASCII letters on SQLite and D1. To treat case the same way on every database, use `containsSensitive` (case-sensitive, and a literal substring rather than a pattern) or `ilike` (case-insensitive; SQLite and D1 fold ASCII letters only).
 
 `contains`, `containsSensitive`, `startsWith` and `endsWith` escape `%` and `_` in the value, so user input is matched literally; `like` / `ilike` take a pattern as-is. On a column whose text is already lowercase, search the lowercased value with `containsSensitive`: PostgreSQL then skips the case folding `contains` pays for on every row. Every pattern operator matches text: on PostgreSQL a uuid, an enum, an array or a JSON column is read as its text (an array and a JSON column as their JSON text, which is what SQLite stores). A pattern on any other non-text column (a timestamp, a date, a boolean, a number) is refused by PostgreSQL, whose text for those differs from SQLite's. Use `eqInsensitive`, never `ilike`, for a case-insensitive identifier lookup.
 
