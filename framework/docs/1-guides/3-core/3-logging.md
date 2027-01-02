@@ -221,6 +221,14 @@ A server logs one line per request at `info`, `Request completed`, with the
 method, the path (credential-bearing query values redacted), the status and the
 duration. In production it also carries the client's `agent` and `ip`.
 
+A route marked `silent` writes neither this line nor `Incoming request`. These
+are silent already: the health probes (`/health`, `/healthz`, `/livez`,
+`/readyz`), `/version`, `/metrics`, and the files of `$sitemap`, `$robots`,
+`$manifest` and `$serviceWorker`. Set `silent: true` on a `$route` or
+an `$action` of your own to do the same. Only the request lines go: what its
+handler logs, and an error it throws, are still logged. A silent route is also left
+out of the [runtime rules](/docs/guides-core-runtime-rules).
+
 `Incoming request`, written when the request arrives, is at `debug`: at `info`
 the two lines said the same thing twice. Turn it on with
 `LOG_LEVEL=alepha.server:debug,info` to see a request that never completes.
