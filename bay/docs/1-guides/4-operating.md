@@ -255,7 +255,7 @@ out) names its section the same way.
 | `apps.hostBackup`                 | a key is set to encrypt backups of the host's own configuration and secrets, and when the last one ran; see [Host backups](/bay/docs/guides-backups#host-backups) |
 | `apps.ingress`                    | Caddy runs and its certificates are not about to expire, or the tunnel is connected |
 | `metrics.*`                       | the link to Lore, the units watched, lingering for a user-mode Bay               |
-| `runners.*`                       | the jobs user and its agent CLIs                                                 |
+| `runners.*`                       | the jobs user, its agent CLIs, and whether jobs can use Docker as `runners:docker` says |
 | `upgrade.registry`, `upgrade.bun` | the npm registry and Bun's releases are reachable, so an upgrade can run         |
 
 It exits with an error when a check fails; a `warn` does not, so it fits a
