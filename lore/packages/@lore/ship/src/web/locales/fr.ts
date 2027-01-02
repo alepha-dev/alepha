@@ -617,7 +617,7 @@ export default {
   "app.settings.redeployBlocked.title":
     "Lore n'a pas pu redéployer cette copie",
   "app.settings.redeployBlocked.description":
-    "Un changement de son environnement (protection, connexion en persona ou personas) n'est pas encore en ligne. Corrigez ce qui est indiqué ci-dessous, ou réessayez.",
+    "Un changement de son environnement (protection ou connexion par persona) n'est pas encore en ligne. Corrigez ce qui est indiqué ci-dessous, ou réessayez.",
   "app.settings.redeployBlocked.retry": "Réessayer",
   "app.settings.redeployBlocked.queued":
     "Redéploiement en file : le changement passe en ligne avec lui",

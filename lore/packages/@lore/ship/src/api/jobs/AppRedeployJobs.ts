@@ -16,7 +16,7 @@ export class AppRedeployJobs {
   public readonly tick = $job({
     name: "apps.redeploy",
     description:
-      "Redeploys the copies whose personas, persona mode or protection changed a minute ago, and deploys the tag a following copy is owed.",
+      "Redeploys the copies whose persona mode or protection changed a minute ago, and deploys the tag a following copy is owed.",
     cron: "* * * * *",
     lock: true,
     timeout: [2, "minutes"],

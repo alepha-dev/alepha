@@ -22,8 +22,8 @@ export const personaResourceSchema = personas.schema
      */
     signInEmail: z.string().optional(),
     /**
-     * Why the redeploy its copy owes is blocked (#Q4603): a snapshot over
-     * its cap, a persona whose role the copy does not run. Absent otherwise.
+     * Why the redeploy its copy owes is blocked (#Q4603): the build
+     * the copy runs is no longer stored, for example. Absent otherwise.
      */
     redeployBlocked: z.string().optional(),
   });

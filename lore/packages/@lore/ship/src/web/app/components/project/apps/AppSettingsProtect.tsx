@@ -29,8 +29,8 @@ import AppProtectFormDialog from "./AppProtectFormDialog.tsx";
  * Cloudflare the gate covers what the worker serves, and the section says
  * which files stay public.
  *
- * A redeploy Lore owed and could not queue (a snapshot over its cap, a
- * persona whose role the copy does not run) is said here too, with its
+ * A redeploy Lore owed and could not queue (the build the copy runs is
+ * no longer stored, for example) is said here too, with its
  * reason and a Try again (#Q4796): the toast above promised the redeploy,
  * and the persona page was the only other place that told it was blocked.
  */

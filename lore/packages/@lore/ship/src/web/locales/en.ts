@@ -612,7 +612,7 @@ export default {
   "app.settings.protect.reveal.copied": "Copied",
   "app.settings.redeployBlocked.title": "Lore could not redeploy this copy",
   "app.settings.redeployBlocked.description":
-    "A change to its environment (protection, persona sign-in or personas) is not live yet. Fix what is said below, or try again.",
+    "A change to its environment (protection or persona sign-in) is not live yet. Fix what is said below, or try again.",
   "app.settings.redeployBlocked.retry": "Try again",
   "app.settings.redeployBlocked.queued":
     "Redeploy queued: the change goes live with it",

@@ -51,10 +51,8 @@ import { StackVariableService } from "./StackVariableService.ts";
  * the revision's services in an environment of the same name (`hub` /
  * `production` beside the stack environment `production` that runs the
  * service `hub`), is **paired** with it: the stack deploy is its deploy.
- * Lore writes what the copy's set must carry (the persona snapshot) before
- * the command is queued, records a `deployments` row for the copy on the
- * same command, and hands its Lore-managed rows (`TEST_ACCOUNTS_KEY`, ...)
- * to the machine as stack variables suffixed with the service's name
+ * Lore records a `deployments` row for the copy on the same command, and
+ * hands its Lore-managed rows (`TEST_ACCOUNTS_KEY`, ...) to the machine as stack variables suffixed with the service's name
  * (`TEST_ACCOUNTS_KEY_HUB`), which the compose file passes on. A change to
  * such a copy's environment redeploys the stack environment's revision.
  *

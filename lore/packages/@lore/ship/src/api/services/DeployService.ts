@@ -82,7 +82,7 @@ export class DeployService {
     replicas?: number;
     /**
      * Why Lore queued it itself, written first on the deployment's log
-     * ("protection changed", "personas updated").
+     * ("protection changed", "persona mode changed").
      */
     reason?: string;
   }): Promise<Deployment> {
@@ -359,7 +359,7 @@ export class DeployService {
    * Deploy again the build the copy runs (#Q4615, #Q4603): an ordinary
    * deploy, through the gate and the queue like any other, of the artifact
    * of its latest succeeded deployment, so the secret set is opened again
-   * (a new site gate credential, a new persona snapshot) on Cloudflare and on
+   * (a new site gate credential, a new persona sign-in key) on Cloudflare and on
    * a Bay alike. Not the version rollback, which keeps the old bindings.
    *
    * Refused, saying why, for a copy that never deployed or whose build is no

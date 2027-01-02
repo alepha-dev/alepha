@@ -606,7 +606,7 @@ export class AppController {
 
   /**
    * Deploy again the build the copy runs, so a change to its environment
-   * (protection, persona mode, personas) takes effect now (#Q4615, #Q4603).
+   * (protection, persona mode) takes effect now (#Q4615, #Q4603).
    * A change redeploys the copy on its own a minute later; this is the
    * "Try again" Settings offers when that redeploy was blocked (#Q4796), and
    * it clears what the copy was owed once it queues.

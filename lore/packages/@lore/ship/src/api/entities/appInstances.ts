@@ -281,15 +281,15 @@ export const appInstances = $entity({
     personaModeConfirmed: z.boolean().optional(),
     /**
      * A redeploy Lore owes this copy (#Q4603): its environment changed (its
-     * personas, its persona mode, its protection) and the running build does
-     * not carry it yet. Pushed back by every change, so edits within a
+     * persona mode, its protection) and the running build does not carry it
+     * yet. Pushed back by every change, so edits within a
      * minute of each other give one redeploy; run by `AppRedeployJobs`.
      */
     redeployDueAt: z.datetime().optional(),
     redeployReason: z.string().max(200).optional(),
     /**
-     * Why the last owed redeploy could not be queued (a snapshot over its
-     * cap, a persona whose role the copy does not run), shown on the copy's
+     * Why the last owed redeploy could not be queued (the build the
+     * copy runs is no longer stored, for example), shown on the copy's
      * personas and its Settings (#Q4796). Cleared by the next redeploy that
      * queues.
      */
