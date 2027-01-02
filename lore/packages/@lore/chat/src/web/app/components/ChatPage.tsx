@@ -456,10 +456,10 @@ const ChatPage = () => {
           params: { projectId, roomId: message.roomId, messageId: message.id },
           body: { emoji },
         });
-        conversation.add(updated);
+        conversation.update(updated);
       },
     },
-    [messagesApi, projectId, conversation.add],
+    [messagesApi, projectId, conversation.update],
   );
 
   const editMessage = useAction<
@@ -472,11 +472,11 @@ const ChatPage = () => {
           params: { projectId, roomId: message.roomId, messageId: message.id },
           body: { body },
         });
-        conversation.add(updated);
+        conversation.update(updated);
         queries.invalidate(["chat-room-links", projectId, message.roomId]);
       },
     },
-    [messagesApi, projectId, conversation.add, queries],
+    [messagesApi, projectId, conversation.update, queries],
   );
 
   const deleteMessage = useAction<[message: ChatMessageResource], void>(

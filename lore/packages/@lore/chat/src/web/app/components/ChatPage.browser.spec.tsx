@@ -26,6 +26,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import {
   ChatFeedKind,
+  ChatReplyQuote,
   type ChatMessageResource,
   type ChatRoomResource,
   type ChatServerFrame,
@@ -583,6 +584,51 @@ describe("ChatPage navigation (#Q5604)", () => {
     expect(shown()).toHaveLength(1);
     expect(view.container.textContent).not.toContain("the old text");
   });
+
+  for (const { what, change } of [
+    { what: "an edit", change: { body: "the new text" } },
+    {
+      what: "a reaction",
+      change: { reactions: [{ emoji: "👍", userIds: ["someone"] }] },
+    },
+  ] as Array<{ what: string; change: Partial<ChatMessageResource> }>) {
+    it(`keeps ${what} of a message older than every page loaded out of the room until its page is in (#Q6935)`, async ({
+      expect,
+    }) => {
+      const { a, answers, frame, shown, view } = await readingSecret();
+      const old = messageIn(SECRET_ROOM, 1, "the old text");
+      const between = messageIn(SECRET_ROOM, 3, "said between");
+      const reply = {
+        ...messageIn(SECRET_ROOM, 5, "an answer"),
+        replyTo: ChatReplyQuote.of(old),
+      };
+      await act(async () => answers[0]([reply], true));
+      await waitFor(() => expect(shown()).toHaveLength(1));
+      expect(shown()[0]).toContain("the old text");
+
+      await frame(updated({ ...old, ...change }));
+      expect(shown()).toHaveLength(1);
+      expect(shown()[0]).toContain(change.body ?? "the old text");
+
+      // Newer than the oldest held: its change came before its creation.
+      await frame(updated(messageIn(SECRET_ROOM, 7, "said just now")));
+      expect(shown()).toHaveLength(2);
+      expect(shown()[1]).toContain("said just now");
+
+      // The page that holds it brings it, in its place.
+      await act(async () => a.inject(QueryCache).refetchMounted("reconnect"));
+      await waitFor(() => expect(answers).toHaveLength(2));
+      await act(async () =>
+        answers[1]([reply, between, { ...old, ...change }]),
+      );
+      await waitFor(() => expect(shown()).toHaveLength(3));
+      expect(shown()[0]).toContain(change.body ?? "the old text");
+      expect(shown()[1]).toContain("said between");
+      expect(view.queryAllByTestId("chat-reactions")).toHaveLength(
+        change.reactions ? 1 : 0,
+      );
+    });
+  }
 
   it("shows a message that arrived while its room was being read, after leaving one still reading its pages", async ({
     expect,

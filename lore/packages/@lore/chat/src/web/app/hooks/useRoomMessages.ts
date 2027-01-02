@@ -101,6 +101,40 @@ export const requoted = (
   );
 
 /**
+ * The pages with this message as it reads now: in place wherever it is held,
+ * else in the newest page.
+ */
+const placed = (
+  pages: MessagePage[],
+  message: ChatMessageResource,
+): MessagePage[] => {
+  if (pages.some((page) => page.items.some((it) => it.id === message.id))) {
+    return pages.map((page) => ({
+      ...page,
+      items: page.items.map((it) => (it.id === message.id ? message : it)),
+    }));
+  }
+  const [first, ...rest] = pages;
+  return first
+    ? [{ ...first, items: [message, ...first.items] }, ...rest]
+    : pages;
+};
+
+/**
+ * Whether a message is older than every one held while the room has more to
+ * load: it is on a page not loaded yet. One newer than the oldest held is
+ * not: its change can come before its `message.created`.
+ */
+const isBeforePages = (pages: MessagePage[], messageId: string): boolean => {
+  const items = pages.flatMap((page) => page.items);
+  return (
+    !!pages.at(-1)?.hasMore &&
+    items.length > 0 &&
+    items.every((it) => messageId.localeCompare(it.id) < 0)
+  );
+};
+
+/**
  * The messages of the open room (#E161, #Q3929), oldest first, as the
  * conversation draws them.
  *
@@ -214,29 +248,21 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
   };
 
   const add = (message: ChatMessageResource) =>
-    write(message.id, (pages) => {
-      const held = pages.some((page) =>
-        page.items.some((it) => it.id === message.id),
-      );
-      if (held) {
-        return requoted(
-          pages.map((page) => ({
-            ...page,
-            items: page.items.map((it) =>
-              it.id === message.id ? message : it,
-            ),
-          })),
-          ChatReplyQuote.of(message),
-        );
-      }
-      const [first, ...rest] = pages;
-      return first
-        ? requoted(
-            [{ ...first, items: [message, ...first.items] }, ...rest],
-            ChatReplyQuote.of(message),
-          )
-        : pages;
-    });
+    write(message.id, (pages) =>
+      requoted(placed(pages, message), ChatReplyQuote.of(message)),
+    );
+
+  /**
+   * A message that changed. One of a page not loaded yet changes only the
+   * replies that quote it: that page brings it, in its place (#Q6935).
+   */
+  const update = (message: ChatMessageResource) =>
+    write(message.id, (pages) =>
+      requoted(
+        isBeforePages(pages, message.id) ? pages : placed(pages, message),
+        ChatReplyQuote.of(message),
+      ),
+    );
 
   /**
    * Fold a live frame into what the room shows. Frames of another room or
@@ -246,8 +272,10 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
     if (!roomId || frame.projectId !== projectId || frame.roomId !== roomId) {
       return;
     }
-    if (frame.type === "message.created" || frame.type === "message.updated") {
+    if (frame.type === "message.created") {
       add(frame.message);
+    } else if (frame.type === "message.updated") {
+      update(frame.message);
     } else if (frame.type === "message.deleted") {
       const deletedAt = dateTime.nowISOString();
       write(frame.messageId, (pages) =>
@@ -291,6 +319,10 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
      * A message this tab just sent, shown before its frame arrives.
      */
     add,
+    /**
+     * A message this tab just changed, shown before its frame arrives.
+     */
+    update,
     /**
      * Show a message as pending while its send is in flight; returns its
      * local id, for {@link settle}.
