@@ -439,9 +439,9 @@ export class StripePaymentProvider implements PaymentProvider {
       "payment_intent.amount_capturable_updated": "authorized",
       "payment_intent.payment_failed": "failed",
       "payment_intent.canceled": "failed",
-      // Checkout-session events are the only reliable capture signal when
-      // the session's PaymentIntent is created lazily (Stripe Checkout on
-      // CONNECTED accounts): the stored intent ref is the session id, and
+      // Checkout-session events are the only reliable capture signal of a
+      // Checkout payment, on every account: its PaymentIntent is created once
+      // the buyer pays, so the stored intent ref is the session id, and
       // `payment_intent.succeeded` alone would never match it.
       "checkout.session.completed": "captured",
       "checkout.session.expired": "failed",

@@ -94,7 +94,7 @@ Enable the events below. They are the ones the provider maps to a status; any ot
 | `checkout.session.async_payment_failed`    | `failed`                                                          |
 | `checkout.session.expired`                 | `failed`                                                          |
 
-A Checkout event carries both the session id and its PaymentIntent id, and `PaymentService.handleParsedWebhook()` matches the intent on either. That matters on connected accounts, where Stripe creates the PaymentIntent lazily and the intent first stores the session id (`cs_...`).
+A Checkout event carries both the session id and its PaymentIntent id, and `PaymentService.handleParsedWebhook()` matches the intent on either. That matters for every Checkout payment, on the platform account and on a connected one alike: Stripe creates the PaymentIntent once the buyer pays, so the intent first stores the session id (`cs_...`), and the first `checkout.session.*` event that names the PaymentIntent replaces it.
 
 `parseConnectWebhook(request)` verifies an event from a `connect: true` endpoint with `STRIPE_CONNECT_WEBHOOK_SECRET`, and returns the emitting account in `account`. No built-in route calls it: mount your own action that passes its result to `PaymentService.handleParsedWebhook()`.
 
@@ -110,7 +110,7 @@ Earlier versions shipped an `AlephaCliPlatformStripePlugin` that registered a `P
 
 ### Checkout sessions
 
-`createSession` opens a Stripe Checkout session in `mode: "payment"` with one line item named after `label` (`"Payment"` when absent), and sends the payer back to `returnUrl` whether they pay or cancel. `authorize: true` sets `capture_method: "manual"`, and `saveCard: true` sets `setup_future_usage: "off_session"`. The stored `providerRef` is the session's PaymentIntent id, or the session id when Stripe has not created the PaymentIntent yet.
+`createSession` opens a Stripe Checkout session in `mode: "payment"` with one line item named after `label` (`"Payment"` when absent), and sends the payer back to `returnUrl` whether they pay or cancel. `authorize: true` sets `capture_method: "manual"`, and `saveCard: true` sets `setup_future_usage: "off_session"`. The stored `providerRef` is the session id, on every account: on the API version the provider pins, the PaymentIntent does not exist yet when the session is created. A `checkout.session.*` webhook then replaces it with the PaymentIntent id, and until that event arrives `capturePayment`, `voidPayment` and `refundPayment` resolve the PaymentIntent from the session.
 
 `retrieveSessionStatus` asks Stripe for that session or PaymentIntent, so the stale-intent sweep settles a payment whose webhook never arrived. `expireSession` expires an open Checkout session, or cancels the PaymentIntent (`cancellation_reason: "abandoned"`).
 
