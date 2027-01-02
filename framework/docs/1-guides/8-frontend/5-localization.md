@@ -342,6 +342,8 @@ The `date` option accepts:
 - `"fromNow"` for relative time
 - `Intl.DateTimeFormatOptions` for native formatting
 
+⚠️ The first two are translated in Arabic, English, French and Spanish only. In any other language they keep English month names, day names and relative times. Use `Intl.DateTimeFormatOptions` there: it follows every language the browser or the server knows.
+
 The `timezone` option accepts IANA timezone names.
 
 **Validation error localization:**
